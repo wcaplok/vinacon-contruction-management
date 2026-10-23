@@ -1,0 +1,287 @@
+/**
+ * Dạng dữ liệu trả về của các truy vấn chính. Máy chủ trả đúng các khóa này (camelCase), ngày yyyy-mm-dd,
+ * thời điểm ISO 8601 có múi giờ. Ứng dụng định dạng hiển thị (dd/mm/yyyy, dấu phẩy thập phân) khi vẽ.
+ */
+import { z } from 'zod';
+import {
+  APPLY_STATUSES,
+  CATALOG_STATUSES,
+  CHECKLIST_GROUPS,
+  CONCLUSIONS,
+  EXCEPTION_STATUSES,
+  INSPECTION_REQUEST_STATUSES,
+  INSPECTION_REQUEST_TYPES,
+  ISSUE_CATEGORIES,
+  ISSUE_LEVELS,
+  ISSUE_STATUSES,
+  POINT_TIMINGS,
+  PROGRESS_STEPS,
+  PROJECT_STATUSES,
+  REVIEW_REASONS,
+  REVIEW_STATUSES,
+  ROLES,
+  TASK_STATUSES,
+} from './enums';
+import { blockerSchema } from './errors';
+import { TASK_ACTIONS } from './task-actions';
+
+const date = z.string();
+const dateTime = z.string();
+
+export const projectSummarySchema = z.object({
+  id: z.number(),
+  code: z.string(),
+  name: z.string(),
+  status: z.enum(PROJECT_STATUSES),
+  /** Vai trò hiệu lực của người dùng trong dự án; CREW_LEADER khi Tổ của họ đang tham gia */
+  roles: z.array(z.enum(ROLES)),
+  /** Tổ mà người dùng là Tổ trưởng trong dự án này */
+  crewIds: z.array(z.number()),
+  /** Khu vực phụ trách khi là Điều phối viên */
+  areaIds: z.array(z.number()),
+});
+
+export const meSchema = z.object({
+  accountId: z.number(),
+  fullName: z.string(),
+  phone: z.string(),
+  isAdmin: z.boolean(),
+  mustChangePassword: z.boolean(),
+  channel: z.enum(['WEB', 'MOBILE']),
+  projects: z.array(projectSummarySchema),
+});
+export type MeDto = z.infer<typeof meSchema>;
+
+export const allowedActionSchema = z.object({
+  action: z.enum(TASK_ACTIONS),
+  label: z.string(),
+  command: z.string().nullable(),
+  screen: z.string().nullable(),
+  primary: z.boolean(),
+  enabled: z.boolean(),
+  /** Lý do khóa hiện ngay cạnh nút (GD-04) */
+  disabledReason: z.string().nullable(),
+  blockers: z.array(blockerSchema),
+});
+export type AllowedAction = z.infer<typeof allowedActionSchema>;
+
+export const taskWarningsSchema = z.object({
+  dueSoon: z.boolean(),
+  overdue: z.boolean(),
+  blockingIssue: z.object({ content: z.string(), daysOpen: z.number() }).nullable(),
+  /** Các lý do Cần chú ý (TP-08) */
+  attention: z.array(z.enum(['ACCEPTANCE_OVERDUE', 'INSPECTION_WAIT_OVERDUE', 'CONSECUTIVE_FAIL'])),
+});
+
+/** TP-03 Thẻ Công việc; cũng là một dòng của bảng theo dõi (MH-W13, MH-M17) */
+export const taskCardSchema = z.object({
+  id: z.number(),
+  code: z.string(),
+  name: z.string(),
+  areaId: z.number(),
+  areaCode: z.string(),
+  areaName: z.string(),
+  sectionId: z.number(),
+  workTypeId: z.number(),
+  crewId: z.number().nullable(),
+  crewName: z.string().nullable(),
+  status: z.enum(TASK_STATUSES),
+  plannedStartDate: date,
+  /** Hạn hiệu lực (GD-14) */
+  effectiveDueDate: date,
+  dueDate: date,
+  suspendedDays: z.number(),
+  progressStep: z.enum(PROGRESS_STEPS).nullable(),
+  cumulativeQuantity: z.number(),
+  plannedQuantity: z.number().nullable(),
+  unit: z.string().nullable(),
+  warnings: taskWarningsSchema,
+  /** Ở Yêu cầu làm lại: tiêu chí và mô tả lỗi đầu tiên của lần kiểm Không đạt gần nhất */
+  firstDefect: z.object({ inspectionId: z.number(), criterion: z.string(), description: z.string() }).nullable(),
+  /** Ở Tạm dừng: lý do dừng */
+  suspendReason: z.string().nullable(),
+  /** Chữ thay nút chính (CREW_CARD_NOTE) */
+  cardNote: z.string().nullable(),
+  /** Chỉ có ở truy vấn MY_CREW_TASKS (thẻ của Tổ trưởng) */
+  actions: z.array(allowedActionSchema).optional(),
+});
+export type TaskCardDto = z.infer<typeof taskCardSchema>;
+
+export const checklistRowSchema = z.object({
+  itemId: z.number(),
+  group: z.enum(CHECKLIST_GROUPS),
+  content: z.string(),
+  isMandatory: z.boolean(),
+  result: z.enum(['PASS', 'NOT_PASS']).nullable(),
+  waived: z.boolean(),
+  note: z.string().nullable(),
+  recordedAt: dateTime.nullable(),
+});
+
+export const inspectionSummarySchema = z.object({
+  id: z.number(),
+  pointId: z.number(),
+  conclusion: z.enum(CONCLUSIONS),
+  applyStatus: z.enum(APPLY_STATUSES),
+  inspectorName: z.string(),
+  recordedAt: dateTime,
+  receivedAt: dateTime,
+  previousInspectionId: z.number().nullable(),
+});
+
+export const pointRowSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  timing: z.enum(POINT_TIMINGS),
+  criteria: z.array(z.object({ id: z.number(), content: z.string(), methodTolerance: z.string().nullable() })),
+  latestConclusion: z.enum(CONCLUSIONS).nullable(),
+  waitingRequest: z
+    .object({ id: z.number(), type: z.enum(INSPECTION_REQUEST_TYPES), isSupplementary: z.boolean(), status: z.enum(INSPECTION_REQUEST_STATUSES), queuedAt: dateTime })
+    .nullable(),
+  inspections: z.array(inspectionSummarySchema),
+});
+
+export const taskDetailSchema = taskCardSchema.extend({
+  projectId: z.number(),
+  description: z.string().nullable(),
+  technicalRequirements: z.string().nullable(),
+  referenceDocuments: z.string().nullable(),
+  workTypeCode: z.string(),
+  workTypeName: z.string(),
+  catalogVersionNo: z.number(),
+  assignment: z
+    .object({
+      id: z.number(),
+      crewId: z.number(),
+      crewName: z.string(),
+      leaderName: z.string().nullable(),
+      assignedByName: z.string(),
+      assignedAt: dateTime,
+      acceptedByName: z.string().nullable(),
+      acceptedAt: dateTime.nullable(),
+    })
+    .nullable(),
+  everAssigned: z.boolean(),
+  predecessors: z.array(z.object({ id: z.number(), code: z.string(), name: z.string(), status: z.enum(TASK_STATUSES) })),
+  checklist: z.array(checklistRowSchema),
+  points: z.array(pointRowSchema),
+  pendingReview: z.object({ id: z.number(), reasonCode: z.enum(REVIEW_REASONS), note: z.string().nullable(), requestedAt: dateTime }).nullable(),
+  exceptions: z.array(z.object({ id: z.number(), status: z.enum(EXCEPTION_STATUSES), requestedByName: z.string(), requestedAt: dateTime, reason: z.string() })),
+  openIssueCount: z.number(),
+  latestCrewReport: z
+    .object({ id: z.number(), submissionNo: z.number(), summary: z.string(), hasBacklog: z.boolean(), backlogNote: z.string().nullable(), isProxy: z.boolean(), revisionReason: z.string().nullable() })
+    .nullable(),
+  allowedActions: z.array(allowedActionSchema),
+});
+export type TaskDetailDto = z.infer<typeof taskDetailSchema>;
+
+/** TP-07 Dòng thời gian (FR-48); mục ghi khi mất kết nối có cả deviceTime và receivedAt */
+export const timelineItemSchema = z.object({
+  at: dateTime,
+  deviceTime: dateTime.nullable(),
+  receivedAt: dateTime.nullable(),
+  actorName: z.string(),
+  actorRole: z.string().nullable(),
+  kind: z.enum(['STATUS', 'ASSIGNMENT', 'CHECKLIST', 'EXCEPTION', 'REVIEW', 'PROGRESS', 'LOG', 'INSPECTION', 'ISSUE', 'CREW_REPORT', 'CHANGE']),
+  title: z.string(),
+  reason: z.string().nullable(),
+  refId: z.number().nullable(),
+});
+export type TimelineItem = z.infer<typeof timelineItemSchema>;
+
+export const inspectionQueueRowSchema = z.object({
+  requestId: z.number(),
+  taskId: z.number(),
+  taskCode: z.string(),
+  taskName: z.string(),
+  areaCode: z.string(),
+  crewCode: z.string().nullable(),
+  pointName: z.string(),
+  timing: z.enum(POINT_TIMINGS),
+  requestType: z.enum(INSPECTION_REQUEST_TYPES),
+  isSupplementary: z.boolean(),
+  queuedAt: dateTime,
+  waitingHours: z.number(),
+  overdue: z.boolean(),
+});
+
+export const issueSchema = z.object({
+  id: z.number(),
+  taskId: z.number(),
+  taskCode: z.string(),
+  category: z.enum(ISSUE_CATEGORIES),
+  level: z.enum(ISSUE_LEVELS),
+  status: z.enum(ISSUE_STATUSES),
+  content: z.string(),
+  isBlocking: z.boolean(),
+  reporterId: z.number(),
+  reporterName: z.string(),
+  handlerId: z.number(),
+  handlerName: z.string(),
+  resolution: z.string().nullable(),
+  externalCause: z.boolean().nullable(),
+  inspectionId: z.number().nullable(),
+  checklistItemId: z.number().nullable(),
+  escalationCount: z.number(),
+  recordedAt: dateTime,
+  receivedAt: dateTime,
+  /** Nút cho người xem: ACCEPT, ESCALATE, RESOLVE, CLOSE, REJECT, MARK_EXTERNAL */
+  allowedActions: z.array(z.enum(['ACCEPT', 'ESCALATE', 'RESOLVE', 'CLOSE', 'REJECT', 'MARK_EXTERNAL'])),
+});
+export type IssueDto = z.infer<typeof issueSchema>;
+
+export const notificationSchema = z.object({
+  id: z.number(),
+  projectId: z.number().nullable(),
+  projectName: z.string().nullable(),
+  content: z.string(),
+  objectType: z.string(),
+  objectId: z.number(),
+  createdAt: dateTime,
+  readAt: dateTime.nullable(),
+  /** Màn hình mở khi chạm, theo kênh hiện tại; null = chỉ hiện nội dung (GD-11) */
+  target: z.object({ screen: z.string(), params: z.record(z.string(), z.union([z.string(), z.number()])) }).nullable(),
+});
+export type NotificationDto = z.infer<typeof notificationSchema>;
+
+export const catalogVersionSchema = z.object({
+  id: z.number(),
+  workTypeId: z.number(),
+  versionNo: z.number(),
+  status: z.enum(CATALOG_STATUSES),
+  changeNote: z.string().nullable(),
+  returnReason: z.string().nullable(),
+  checklistItems: z.array(z.object({ id: z.number(), group: z.enum(CHECKLIST_GROUPS), content: z.string(), isMandatory: z.boolean() })),
+  inspectionPoints: z.array(
+    z.object({ id: z.number(), name: z.string(), timing: z.enum(POINT_TIMINGS), criteria: z.array(z.object({ id: z.number(), content: z.string(), methodTolerance: z.string().nullable() })) }),
+  ),
+});
+
+export const reviewRequestRowSchema = z.object({
+  id: z.number(),
+  taskId: z.number(),
+  taskCode: z.string(),
+  taskName: z.string(),
+  crewName: z.string(),
+  reasonCode: z.enum(REVIEW_REASONS),
+  proposal: z.enum(['RESCHEDULE', 'CHANGE_CREW']).nullable(),
+  note: z.string().nullable(),
+  status: z.enum(REVIEW_STATUSES),
+  requestedAt: dateTime,
+  overdue: z.boolean(),
+});
+
+/** Kết quả của mọi lệnh thành công */
+export const commandResultSchema = z.object({
+  ok: z.literal(true),
+  /** id đối tượng chính vừa tạo hoặc đổi */
+  id: z.number().nullable(),
+  /** FR-53: kết quả áp dụng của thao tác ghi khi mất kết nối */
+  applied: z.enum(['APPLIED', 'HELD', 'NOT_APPLIED']).optional(),
+  notAppliedReason: z.string().optional(),
+  /** Gửi lại cùng clientUuid: máy chủ đã nhận trước đó */
+  duplicate: z.boolean().optional(),
+  /** Dữ liệu thêm theo lệnh (mật khẩu tạm, danh sách việc đang giữ, Công việc phụ thuộc…) */
+  data: z.record(z.string(), z.unknown()).optional(),
+});
+export type CommandResult = z.infer<typeof commandResultSchema>;

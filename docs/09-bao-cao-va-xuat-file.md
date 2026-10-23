@@ -1,0 +1,81 @@
+# 09. Báo cáo, truy vết, xuất file (FR-44–FR-50)
+
+Quy tắc chung (SRS 3.2.16): chỉ dữ liệu trong phạm vi quyền; dữ liệu chưa có hiện "Chưa có", không tự điền; Công việc Đã hủy không tính vào tỷ lệ tiến độ và PPC; mọi số bấm được, mở danh sách Công việc tạo nên số đó (GD-10) bằng cách chuyển sang MH-W25 (Web) hoặc MH-M17 (Mobile) với bộ lọc tương ứng.
+
+## 1. Bảng tổng quan – `OVERVIEW` (FR-44)
+
+Phạm vi: dự án; lọc hạng mục, khu vực; Điều phối viên mặc định khu vực phụ trách. Số liệu tính lúc mở.
+
+| Chỉ số | Cách tính | Bộ lọc mở danh sách |
+|---|---|---|
+| Số Công việc theo trạng thái | `count(*) GROUP BY status` trên `task` (gồm cả Đã hủy, hiện riêng) | `status` |
+| Tỷ lệ Hoàn tất theo khu vực | `COMPLETED ÷ (tổng − CANCELLED)` theo `area_id` | `areaId`, `status=COMPLETED` |
+| Công việc quá hạn | `v_task_tracking.is_overdue` | `warning=OVERDUE` |
+| Vướng mắc đang mở theo cấp; số quá hạn | `issue.status <> 'CLOSED'` theo `level`; quá hạn: `handler_since < now() − issue_resolve_hours` (NEW, IN_PROGRESS) hoặc `resolved_at < now() − issue_resolve_hours` (RESOLVED) | danh sách vướng mắc |
+| Hàng chờ QC, thời gian chờ lâu nhất | `v_inspection_queue`: `count(*)`, `max(waiting_hours)` | MH-W20 / MH-M13 |
+| Tỷ lệ Đạt ở lần kiểm đầu của tuần | `v_first_inspection` có `recorded_at` trong tuần hiện tại (thứ Hai–Chủ nhật, giờ VN): `PASS ÷ tổng` | danh sách Công việc của các lần kiểm đó |
+
+## 2. Báo cáo tiến độ – `REPORT_PROGRESS` (FR-45)
+
+| Kỳ | Nội dung |
+|---|---|
+| Ngày | Công việc có hoạt động trong ngày (có dòng `task_status_history`, `progress_update`, `daily_log`, `issue`, `inspection` trong ngày); tiến độ; nhật ký (dùng chung với `DAILY_LOGS`); vướng mắc phát sinh; lần kiểm |
+| Tuần, tháng | Số Công việc theo trạng thái cuối kỳ; số Thi công xong đúng hạn và trễ hạn theo hạn hiệu lực; PPC từng tuần |
+
+PPC tuần = `ppc(projectId, weekStart, areaId, crewId, workTypeId)` (002 M19). Tuần bắt đầu thứ Hai. Định nghĩa (SRS FR-45 (3)): số Công việc có hạn trong tuần đạt Thi công xong đúng hạn ÷ tổng số Công việc có hạn trong tuần; hạn = hạn hiệu lực tại đầu tuần (Công việc lập trong tuần lấy hạn lúc lập) cộng số ngày Tạm dừng trong tuần; đổi hạn trong tuần không làm đổi PPC tuần đó; Thi công xong tính theo lần báo đầu tiên không bị rút lại, theo thời điểm ghi trên máy. Kiểm thử TC-45: 10 Công việc có hạn trong tuần, 7 đúng hạn → 70,0%.
+
+Đúng hạn / trễ hạn trong kỳ: Công việc có lần báo Thi công xong đầu tiên không bị rút lại nằm trong kỳ; đúng hạn khi ngày báo ≤ hạn hiệu lực tại thời điểm báo (`task_value_at(id, 'due_date', t) + task_value_at(id, 'suspended_days', t)`).
+
+## 3. Báo cáo chất lượng – `REPORT_QUALITY` (FR-46)
+
+| Chỉ số | Cách tính |
+|---|---|
+| Tỷ lệ Đạt ở lần kiểm đầu | Trên `v_first_inspection` (đã bỏ lần kiểm NOT_APPLIED): số mốc Đạt ngay lần đầu ÷ số mốc đã kiểm ít nhất một lần; nhóm theo Tổ (`crew_id` của lần kiểm), Loại công việc, khu vực, loại mốc |
+| Số lần làm lại theo Tổ | Số lần kiểm FAIL (`apply_status <> 'NOT_APPLIED'`), tính cho `inspection.crew_id`; **trừ** lần FAIL có vướng mắc `inspection_id` trỏ tới, `external_cause = true`, `status = 'CLOSED'` (RL-18) – các lần này hiện ở cột riêng "Do nguyên nhân ngoài Tổ" |
+| Thời gian chờ kiểm | Với `inspection_request` đã INSPECTED: `inspection.received_at − queued_at` (giờ); trung bình, lớn nhất |
+| Danh sách lần Không đạt | Mỗi lần: Công việc, mốc, tiêu chí lỗi, mô tả, Tổ, người kiểm, thời điểm, ảnh (mở được), cờ nguyên nhân ngoài Tổ |
+| Theo tuần | Các chỉ số trên theo tuần trong khoảng |
+
+## 4. Báo cáo vướng mắc – `REPORT_ISSUES` (FR-47)
+
+| Chỉ số | Cách tính |
+|---|---|
+| Số theo loại, cấp, trạng thái | `issue` có `recorded_at` trong khoảng |
+| Thời gian xử lý | `closed_at − recorded_at` của vướng mắc Đã đóng: trung bình, lớn nhất (giờ) |
+| Đang mở quá hạn | Như mục 1 |
+| Số lần chuyển cấp | `escalation_count` (002 M15) |
+| Vướng mắc theo Công việc trễ hạn | Vướng mắc của Công việc `is_overdue` hoặc Thi công xong trễ hạn trong khoảng |
+
+## 5. Truy vết – `TASK_TIMELINE` (FR-48)
+
+Gộp các nguồn, sắp theo thời điểm (thời điểm ghi trên máy nếu có, rồi thời điểm máy chủ):
+
+| Nguồn | `kind` | Tiêu đề |
+|---|---|---|
+| `task_status_history` | STATUS | `TRANSITION_ACTION_LABEL[action]` + "→ " + nhãn trạng thái đích; `reason` |
+| `crew_assignment` | ASSIGNMENT | "Giao <Tổ>", "Tiếp nhận", "Thu hồi khỏi <Tổ>" |
+| `checklist_result` (qua `audit_log`) | CHECKLIST | "Rà điều kiện: <mục> – Đạt/Chưa đạt/Được miễn" |
+| `start_exception` | EXCEPTION | "Xin ngoại lệ", "Duyệt/Không duyệt ngoại lệ" |
+| `review_request` | REVIEW | "Yêu cầu xem xét: <lý do>", "Xét: <quyết định>" |
+| `progress_update` | PROGRESS | "Cập nhật tiến độ <bước>" (+ khối lượng); `is_applied = false` ghi "không áp dụng" |
+| `daily_log` | LOG | Nội dung; dòng đính chính ghi "Đính chính" |
+| `inspection` | INSPECTION | "Kiểm <mốc>: Đạt/Không đạt" (+ nhãn cách áp dụng khi khác APPLIED) |
+| `issue` (qua `audit_log`) | ISSUE | "Vướng mắc: <nội dung> – <trạng thái>" |
+| `crew_report` | CREW_REPORT | "Gửi báo cáo cấp tổ lần <n>" (+ "gửi thay"), "Yêu cầu xem lại" |
+| `audit_log` của `task` không đổi trạng thái | CHANGE | "Đổi lịch, hạn, nội dung" với giá trị cũ → mới |
+
+Người thực hiện: họ tên + vai trò lúc thao tác (`audit_log.actor_role`); tác vụ nền ghi "Hệ thống". Tài khoản đã khóa vẫn hiện đủ (RL-19).
+
+## 6. Lịch sử thay đổi – `AUDIT_LOG` (FR-49)
+
+Đọc `audit_log`. Tên đối tượng theo tên thực thể tiếng Việt (bảng docs/02 mục 6); tên trường theo nhãn ô nhập của màn hình hoặc chú thích cột trong `comments.sql`; thao tác `INSERT` Tạo, `UPDATE` Sửa, `DELETE` Xóa, hoặc nhãn của `app.action` khi có. Không bao giờ hiện mật khẩu (trigger đã bỏ). Quản trị viên chỉ thấy dòng có `project_id IS NULL` hoặc đối tượng cấp công ty (`account`, `crew`, `crew_member`, `trade`, `project`).
+
+## 7. Xuất file – FR-50
+
+**Excel** (`exceljs`): một trang tính cho mỗi báo cáo; hàng 1 ghi "Xuất bởi <họ tên>, lúc <hh:mm dd/mm/yyyy>"; hàng 2 ghi bộ lọc; từ hàng 4 là bảng đúng phạm vi đang xem; ngày kiểu Date định dạng `dd/mm/yyyy`; số dùng định dạng có dấu phẩy thập phân. Tên tệp: `<mã dự án>_<báo cáo>_<yyyymmdd-hhmm>.xlsx`.
+
+**PDF phiếu kết quả một lần kiểm** (`pdfkit`, phông Noto Sans nhúng): tiêu đề "Phiếu kết quả tự kiểm chất lượng" (không dùng chữ "nghiệm thu", RL-12, CT-01); mã lần kiểm; dự án; Công việc (mã, tên, khu vực, Tổ); mốc kiểm và thời điểm; bảng tiêu chí – kết quả – mô tả lỗi; ảnh (tối đa 2 ảnh một hàng, kèm thời điểm chụp); nhận xét; người kiểm; thời điểm ghi, thời điểm máy chủ nhận; dòng cuối "Xuất bởi <họ tên> lúc <thời điểm>. Bản gốc là bản ghi trong hệ thống."
+
+## 8. Hiệu năng (NFR-01)
+
+Báo cáo một dự án ≤ 5 giây với quy mô AS-11 (2.000 Công việc mỗi dự án). Các chỉ mục đã có trong `001`; nếu một truy vấn chậm, thêm chỉ mục bằng migration mới, không đổi công thức.

@@ -1,0 +1,15 @@
+# Môi trường dev: chỉ CSDL. Production xem docs/12 mục 6.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: vinacon
+      POSTGRES_USER: vinacon_owner
+      POSTGRES_PASSWORD: dev
+      TZ: Asia/Ho_Chi_Minh
+    ports: ['5432:5432']
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+      - ./db:/db:ro
+volumes:
+  dbdata: {}

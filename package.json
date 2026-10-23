@@ -1,0 +1,16 @@
+{
+  "name": "vinacon",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "db:reset": "bash db/reset.sh",
+    "db:test": "bash db/test.sh",
+    "db:types": "kysely-codegen --dialect postgres --default-schema vinacon --out-file apps/api/src/db/types.ts",
+    "check": "pnpm -r typecheck && pnpm --filter @vinacon/shared check",
+    "gen-docs": "pnpm --filter @vinacon/shared gen-docs",
+    "dev:api": "pnpm --filter @vinacon/api dev",
+    "dev:app": "pnpm --filter @vinacon/app start",
+    "test": "pnpm --filter @vinacon/api test"
+  }
+}

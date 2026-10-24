@@ -1,0 +1,114 @@
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { Context, Hono } from 'hono';
+import { COMMANDS, QUERIES, type CommandCode, type QueryCode } from '@vinacon/shared';
+import { config } from '../config';
+import { commandHandlers } from '../commands';
+import type { CommandHandler } from '../commands/types';
+import { queryHandlers } from '../queries';
+import type { QueryHandler } from '../queries/types';
+import { authenticateRequest } from '../auth/session';
+import { authorize } from '../authz/authorize';
+import { ApiError } from '../db/errors';
+import { errorResponse } from './respond-error';
+
+const apiRoot = '/api/v1';
+const maxJsonBytes = 1_000_000;
+const loginWindows = new Map<string, { startedAt: number; count: number }>();
+
+export function registerRoutes(app: Hono): void {
+  for (const code of Object.keys(COMMANDS) as CommandCode[]) {
+    const def = COMMANDS[code];
+    const handler = commandHandlers[code] as CommandHandler<CommandCode> | undefined;
+    if (!handler) {
+      if (!config.ALLOW_MISSING_HANDLERS) throw new Error(`Thiếu bộ xử lý lệnh ${code}`);
+      continue;
+    }
+    app.on(def.method, `${apiRoot}${def.path}`, async (c) => {
+      try {
+        if (code === 'AUTH_LOGIN' && !allowLoginRequest(clientIp(c))) {
+          return c.json(
+            { error: { code: 'UNAUTHENTICATED', message: 'Đã vượt quá số lần đăng nhập cho phép. Thử lại sau một phút.' } },
+            429,
+          );
+        }
+          const params = coercePathParams(c.req.param());
+        const body = await readJson(c);
+        const input = def.input.parse({ ...asRecord(body), ...params });
+          const deviceTime = asRecord(input).deviceTime;
+          const ctx = def.actors === 'PUBLIC' ? null : await authenticateRequest(c, {
+            offlineCommand: def.offline === true,
+            ...(typeof deviceTime === 'string' ? { deviceTime } : {}),
+          });
+        await authorize(ctx, def, input, code);
+        return c.json(await handler(ctx, input as never));
+      } catch (error) {
+        const result = errorResponse(error);
+        return c.json(result.body, result.status as ContentfulStatusCode);
+      }
+    });
+  }
+
+  for (const code of Object.keys(QUERIES) as QueryCode[]) {
+    const def = QUERIES[code];
+    const handler = queryHandlers[code] as QueryHandler<QueryCode> | undefined;
+    if (!handler) {
+      if (!config.ALLOW_MISSING_HANDLERS) throw new Error(`Thiếu bộ xử lý truy vấn ${code}`);
+      continue;
+    }
+    app.get(`${apiRoot}${def.path}`, async (c) => {
+      try {
+          const params = { ...c.req.query(), ...coercePathParams(c.req.param()) };
+        const input = def.params.parse(params);
+        const ctx = await authenticateRequest(c);
+        await authorize(ctx, def, input, code);
+        return c.json(await handler(ctx, input as never));
+      } catch (error) {
+        const result = errorResponse(error);
+        return c.json(result.body, result.status as ContentfulStatusCode);
+      }
+    });
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
+  return value as Record<string, unknown>;
+}
+
+function coercePathParams(values: Record<string, string>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(values).map(([key, value]) => {
+      if (value === 'true') return [key, true];
+      if (value === 'false') return [key, false];
+      if (/^-?\d+$/.test(value)) return [key, Number(value)];
+      return [key, value];
+    }),
+  );
+}
+
+async function readJson(c: Context): Promise<unknown> {
+  if (!['POST', 'PUT', 'PATCH'].includes(c.req.method)) return {};
+  const length = Number(c.req.header('content-length') ?? 0);
+  if (length > maxJsonBytes) throw new ApiError('VALIDATION', 'Dữ liệu gửi lên vượt quá 1 MB');
+  try {
+    return await c.req.json();
+  } catch {
+    throw new ApiError('VALIDATION', 'Nội dung JSON không hợp lệ');
+  }
+}
+
+function clientIp(c: Context): string {
+  return c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+}
+
+function allowLoginRequest(ip: string): boolean {
+  const now = Date.now();
+  const window = loginWindows.get(ip);
+  if (!window || now - window.startedAt >= 60_000) {
+    loginWindows.set(ip, { startedAt: now, count: 1 });
+    return true;
+  }
+  if (window.count >= 10) return false;
+  window.count += 1;
+  return true;
+}

@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "VINACON",
+    "slug": "vinacon",
+    "scheme": "vinacon",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-status-bar"
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "android": {
+      "package": "vn.vinacon.app"
+    },
+    "ios": {
+      "bundleIdentifier": "vn.vinacon.app"
+    }
+  }
+}

@@ -6,11 +6,30 @@ cd "$(dirname "$0")"
 OWNER_URL="${OWNER_URL:-postgres://vinacon_owner:dev@localhost:5432/vinacon}"
 ADMIN_URL="${OWNER_URL%/*}/postgres"
 DB="${OWNER_URL##*/}"
-psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -q -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" -c "CREATE DATABASE $DB"
+OWNER_USER="${OWNER_URL#postgres://}"
+OWNER_USER="${OWNER_USER%%:*}"
+if [[ ! "$DB" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
+  echo "Tên CSDL không hợp lệ trong OWNER_URL" >&2
+  exit 2
+fi
+
+if command -v psql >/dev/null 2>&1; then
+  psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -q -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" -c "CREATE DATABASE $DB"
+  psql_owner() { psql "$OWNER_URL" -v ON_ERROR_STOP=1 -q "$@"; }
+else
+  docker compose exec -T db psql -U "$OWNER_USER" -d postgres -v ON_ERROR_STOP=1 -q -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" -c "CREATE DATABASE $DB"
+  psql_owner() { docker compose exec -T db psql -U "$OWNER_USER" -d "$DB" -v ON_ERROR_STOP=1 -q "$@"; }
+fi
+
 for f in migrations/001_schema.sql migrations/002_truoc_lap_trinh.sql seed.sql comments.sql; do
-  echo "→ $f"; psql "$OWNER_URL" -v ON_ERROR_STOP=1 -q -o /dev/null -f "$f"
+  echo "→ $f"
+  if command -v psql >/dev/null 2>&1; then
+    psql_owner -o /dev/null -f "$f"
+  else
+    psql_owner -o /dev/null -f "/db/$f"
+  fi
 done
-psql "$OWNER_URL" -v ON_ERROR_STOP=1 -q <<SQL
+psql_owner <<SQL
 DO \$\$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vinacon_api') THEN
     CREATE ROLE vinacon_api LOGIN PASSWORD '${API_PASSWORD:-dev}' IN ROLE vinacon_app;

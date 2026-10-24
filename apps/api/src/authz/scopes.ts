@@ -1,8 +1,14 @@
 import type { Role, Scope } from '@vinacon/shared';
 import { db } from '../db/kysely';
+import { reporterRightsHolders } from '../services/issue-handler';
 import type { RequestCtx } from './context';
 
-type ScopeTarget = { sourceId: string | number; projectId: string | number; areaId?: string | number };
+type ScopeTarget = {
+  sourceId: string | number;
+  projectId?: string | number;
+  areaId?: string | number;
+  taskId?: string | number;
+};
 type IdGroup = { present: boolean; valid: boolean; ids: number[] };
 
 export async function scopeAllows(
@@ -36,53 +42,79 @@ export async function scopeAllows(
   }
 }
 
+export async function roleIsEffective(ctx: RequestCtx, role: Role): Promise<boolean> {
+  if (role === 'ADMIN') return ctx.isAdmin;
+  if ([...ctx.projects.values()].some((project) => project.roles.has(role))) return true;
+  if (role !== 'CREW_LEADER') return false;
+  return (await activeCrewsLedBy(ctx.accountId)).length > 0;
+}
+
 async function hasProjectScope(ctx: RequestCtx, role: Role, data: Record<string, unknown>): Promise<boolean> {
-  const projectId = readId(data.projectId);
-  if (Object.hasOwn(data, 'projectId') && projectId === null) return false;
+  const selected = selectedProjectId(data);
+  if (!selected.valid) return false;
   const targets = await resolveTargets(data);
-  if (!targets || (!targets.length && projectId === null)) return false;
-  const projectIds = new Set(targets.map((target) => Number(target.projectId)));
-  if (projectId !== null) projectIds.add(projectId);
-  if (targets.some((target) => projectId !== null && Number(target.projectId) !== projectId)) return false;
-  return [...projectIds].every((id) => ctx.projects.get(id)?.roles.has(role) ?? false);
+  if (!targets) return false;
+  const targetProjectIds = new Set(
+    targets.flatMap((target) => target.projectId === undefined ? [] : [Number(target.projectId)]),
+  );
+  if (selected.id !== null && [...targetProjectIds].some((id) => id !== selected.id)) return false;
+  if (selected.id !== null) targetProjectIds.add(selected.id);
+  if (!targetProjectIds.size) {
+    return [...ctx.projects.values()].some((project) => project.roles.has(role));
+  }
+  return [...targetProjectIds].every((id) => ctx.projects.get(id)?.roles.has(role) ?? false);
 }
 
 async function hasAreaScope(ctx: RequestCtx, role: Role, data: Record<string, unknown>): Promise<boolean> {
   if (role !== 'COORDINATOR') return false;
-  const projectId = readId(data.projectId);
-  if (Object.hasOwn(data, 'projectId') && projectId === null) return false;
+  const selected = selectedProjectId(data);
+  if (!selected.valid) return false;
   const targets = await resolveTargets(data);
   if (!targets?.length) return false;
-  if (targets.some((target) => target.areaId === undefined)) return false;
-  if (targets.some((target) => projectId !== null && Number(target.projectId) !== projectId)) return false;
-  return targets.every((target) => {
-    const project = ctx.projects.get(Number(target.projectId));
-    return project?.roles.has(role) === true && project.areaIds.has(Number(target.areaId));
-  });
+  const areaTargets = targets.filter((target) => target.areaId !== undefined);
+  if (!areaTargets.length) return false;
+  const targetProjectIds = new Set(
+    targets.flatMap((target) => target.projectId === undefined ? [] : [Number(target.projectId)]),
+  );
+  if (selected.id !== null && [...targetProjectIds].some((id) => id !== selected.id)) return false;
+  if (selected.id !== null) targetProjectIds.add(selected.id);
+  if (targetProjectIds.size !== 1) return false;
+  const [projectId] = targetProjectIds;
+  const project = projectId === undefined ? undefined : ctx.projects.get(projectId);
+  return project?.roles.has(role) === true && areaTargets.every(
+    (target) => Number(target.projectId) === projectId && project.areaIds.has(Number(target.areaId)),
+  );
 }
 
 async function hasOwnCrewScope(ctx: RequestCtx, role: Role, data: Record<string, unknown>): Promise<boolean> {
   if (role !== 'CREW_LEADER') return false;
-  const crewId = readId(data.crewId);
-  if (crewId !== null) {
-    return [...ctx.projects.values()].some((project) => project.roles.has(role) && project.crewIds.has(crewId));
+  const crews = readIdGroup(data, 'crewId');
+  const members = readIdGroup(data, 'crewMemberId');
+  if ((!crews.present && !members.present) || !crews.valid || !members.valid) return false;
+  if ((crews.present && crews.ids.length === 0) || (members.present && members.ids.length === 0)) return false;
+
+  const targetCrewIds = new Set(crews.ids);
+  if (members.present) {
+    const rows = await db
+      .selectFrom('crew_member')
+      .select(['id as memberId', 'crew_id as crewId'])
+      .where('id', 'in', members.ids.map(String))
+      .execute();
+    if (rows.length !== members.ids.length) return false;
+    const memberCrewIds = rows.map((row) => Number(row.crewId));
+    if (crews.present && memberCrewIds.some((crewId) => !crews.ids.includes(crewId))) return false;
+    for (const crewId of memberCrewIds) targetCrewIds.add(crewId);
   }
-  const crewMember = readId(data.crewMemberId);
-  if (crewMember === null || Object.hasOwn(data, 'crewMemberId') === false) return false;
-  const row = await db
-    .selectFrom('crew_member')
-    .select('crew_id as crewId')
-    .where('id', '=', String(crewMember))
-    .executeTakeFirst();
-  return row !== undefined && [...ctx.projects.values()].some(
-    (project) => project.roles.has(role) && project.crewIds.has(Number(row.crewId)),
-  );
+  if (!targetCrewIds.size) return false;
+
+  const ownCrewIds = new Set(await activeCrewsLedBy(ctx.accountId));
+  return [...targetCrewIds].every((crewId) => ownCrewIds.has(crewId));
 }
 
 async function hasCrewOfTaskScope(ctx: RequestCtx, role: Role, data: Record<string, unknown>): Promise<boolean> {
   if (role !== 'CREW_LEADER') return false;
-  const taskIds = readIdGroup(data, 'taskId', 'taskIds');
-  if (!taskIds.present || !taskIds.valid || taskIds.ids.length === 0) return false;
+  const taskIds = await resolveTaskIds(data);
+  if (!taskIds?.length) return false;
   const rows = await db
     .selectFrom('task as task')
     .innerJoin('crew_assignment as assignment', (join) => join
@@ -100,11 +132,11 @@ async function hasCrewOfTaskScope(ctx: RequestCtx, role: Role, data: Record<stri
       'task.project_id as projectId',
       'assignment.crew_id as crewId',
     ])
-    .where('task.id', 'in', taskIds.ids.map(String))
+    .where('task.id', 'in', taskIds.map(String))
     .execute();
   const byTask = new Map(rows.map((row) => [Number(row.taskId), row]));
-  if (taskIds.ids.some((id) => !byTask.has(id))) return false;
-  return taskIds.ids.every((id) => {
+  if (taskIds.some((id) => !byTask.has(id))) return false;
+  return taskIds.every((id) => {
     const row = byTask.get(id);
     const project = row ? ctx.projects.get(Number(row.projectId)) : undefined;
     return project?.roles.has(role) === true && project.crewIds.has(Number(row?.crewId));
@@ -137,6 +169,7 @@ async function hasIssueReporterScope(ctx: RequestCtx, role: Role, data: Record<s
     .selectFrom('issue as issue')
     .innerJoin('task as task', 'task.id', 'issue.task_id')
     .select([
+      'issue.id as issueId',
       'issue.reporter_id as reporterId',
       'issue.crew_id as crewId',
       'issue.task_id as taskId',
@@ -146,58 +179,15 @@ async function hasIssueReporterScope(ctx: RequestCtx, role: Role, data: Record<s
     .where('issue.id', '=', String(issueId))
     .executeTakeFirst();
   if (!issue) return false;
-
-  const projectId = Number(issue.projectId);
-  const areaId = Number(issue.areaId);
-  const reporterId = Number(issue.reporterId);
-  const rights = new Set<string>();
-    // Cần xác thực khi khảo sát thực tế: Nếu người ghi có nhiều vai trò trong dự án, vai trò nào quyết định nhánh reporterRightsHolders? Bảng issue không lưu vai trò lúc ghi.
-  const historicalRoles = await db
-    .selectFrom('project_member')
-    .select('role')
-    .where('project_id', '=', String(projectId))
-    .where('account_id', '=', String(reporterId))
-    .execute();
-  const reporterProjectRoles = new Set(historicalRoles.map((item) => item.role));
-
-  if (issue.crewId !== null) {
-    const reporterLedThatCrew = await db
-      .selectFrom('crew_member')
-      .select('id')
-      .where('crew_id', '=', String(issue.crewId))
-      .where('account_id', '=', String(reporterId))
-      .where('role', '=', 'LEADER')
-      .executeTakeFirst();
-    if (reporterLedThatCrew) {
-      const holdingLeader = await activeLeaderForTaskCrew(Number(issue.taskId), projectId, Number(issue.crewId));
-      if (holdingLeader !== null) addRight(rights, holdingLeader, 'CREW_LEADER');
-      else await addAreaOrProjectHandlers(rights, projectId, areaId);
-    }
-  }
-
-  if (reporterProjectRoles.has('QC')) {
-    const stillQc = await isActiveProjectMember(reporterId, projectId, 'QC');
-    const holders = stillQc ? [reporterId] : await activeProjectMembers(projectId, 'QC');
-    for (const holder of holders) addRight(rights, holder, 'QC');
-  }
-
-  if (reporterProjectRoles.has('COORDINATOR')) {
-    const reporterAssigned = await isActiveAreaCoordinator(reporterId, projectId, areaId);
-    const coordinators = reporterAssigned ? [reporterId] : await activeAreaCoordinators(projectId, areaId);
-    if (coordinators.length) {
-      for (const holder of coordinators) addRight(rights, holder, 'COORDINATOR');
-    } else {
-      for (const holder of await activeProjectMembers(projectId, 'PROJECT_MANAGER')) addRight(rights, holder, 'PROJECT_MANAGER');
-    }
-  }
-
-  if (reporterProjectRoles.has('PROJECT_MANAGER')) {
-    const reporterIsManager = await isActiveProjectMember(reporterId, projectId, 'PROJECT_MANAGER');
-    const managers = reporterIsManager ? [reporterId] : await activeProjectMembers(projectId, 'PROJECT_MANAGER');
-    for (const holder of managers) addRight(rights, holder, 'PROJECT_MANAGER');
-  }
-
-  return rights.has(`${ctx.accountId}:${role}`);
+  const rights = await reporterRightsHolders({
+    id: Number(issue.issueId),
+    reporterId: Number(issue.reporterId),
+    taskId: Number(issue.taskId),
+    projectId: Number(issue.projectId),
+    areaId: Number(issue.areaId),
+    crewId: issue.crewId === null ? null : Number(issue.crewId),
+  });
+  return rights.some((right) => right.accountId === ctx.accountId && right.role === role);
 }
 
 async function hasRequesterScope(ctx: RequestCtx, role: Role, data: Record<string, unknown>): Promise<boolean> {
@@ -232,7 +222,7 @@ async function resolveTargets(data: Record<string, unknown>): Promise<ScopeTarge
     .selectFrom('area').select(['id as sourceId', 'project_id as projectId', 'id as areaId'])
     .where('id', 'in', ids.map(String)).execute());
   addTargetQuery(queries, data, 'taskId', 'taskIds', (ids) => db
-    .selectFrom('task').select(['id as sourceId', 'project_id as projectId', 'area_id as areaId'])
+    .selectFrom('task').select(['id as sourceId', 'id as taskId', 'project_id as projectId', 'area_id as areaId'])
     .where('id', 'in', ids.map(String)).execute());
   addTargetQuery(queries, data, 'sectionId', undefined, (ids) => db
     .selectFrom('project_section').select(['id as sourceId', 'project_id as projectId'])
@@ -247,8 +237,8 @@ async function resolveTargets(data: Record<string, unknown>): Promise<ScopeTarge
     .where('member.id', 'in', ids.map(String))
     .execute());
   addTargetQuery(queries, data, 'crewId', undefined, (ids) => db
-    .selectFrom('project_crew').select(['crew_id as sourceId', 'project_id as projectId'])
-    .where('crew_id', 'in', ids.map(String)).execute());
+      .selectFrom('crew').select('id as sourceId')
+      .where('id', 'in', ids.map(String)).execute());
   addTargetQuery(queries, data, 'projectCrewId', undefined, (ids) => db
     .selectFrom('project_crew').select(['id as sourceId', 'project_id as projectId'])
     .where('id', 'in', ids.map(String)).execute());
@@ -266,6 +256,10 @@ async function resolveTargets(data: Record<string, unknown>): Promise<ScopeTarge
   addTargetQuery(queries, data, 'requestId', undefined, (ids) => taskTargetsFor('inspection_request', ids));
   addTargetQuery(queries, data, 'inspectionId', undefined, (ids) => taskTargetsFor('inspection', ids));
   addTargetQuery(queries, data, 'issueId', undefined, (ids) => taskTargetsFor('issue', ids));
+    addTargetQuery(queries, data, 'excludeProjectId', undefined, (ids) => db
+      .selectFrom('project').select(['id as sourceId', 'id as projectId'])
+      .where('id', 'in', ids.map(String)).execute());
+    addFileKeyTargetQuery(queries, data);
   const results = await Promise.all(queries);
   if (results.some((result) => result === null)) return null;
   return results.flatMap((result) => result ?? []);
@@ -277,27 +271,72 @@ function taskTargetsFor(
 ): Promise<ScopeTarget[]> {
   if (table === 'review_request') {
     return db.selectFrom('review_request as request').innerJoin('task as task', 'task.id', 'request.task_id')
-      .select(['request.id as sourceId', 'task.project_id as projectId', 'task.area_id as areaId'])
+      .select(['request.id as sourceId', 'task.id as taskId', 'task.project_id as projectId', 'task.area_id as areaId'])
       .where('request.id', 'in', ids.map(String)).execute();
   }
   if (table === 'start_exception') {
     return db.selectFrom('start_exception as exception').innerJoin('task as task', 'task.id', 'exception.task_id')
-      .select(['exception.id as sourceId', 'task.project_id as projectId', 'task.area_id as areaId'])
+      .select(['exception.id as sourceId', 'task.id as taskId', 'task.project_id as projectId', 'task.area_id as areaId'])
       .where('exception.id', 'in', ids.map(String)).execute();
   }
   if (table === 'inspection_request') {
     return db.selectFrom('inspection_request as request').innerJoin('task as task', 'task.id', 'request.task_id')
-      .select(['request.id as sourceId', 'task.project_id as projectId', 'task.area_id as areaId'])
+      .select(['request.id as sourceId', 'task.id as taskId', 'task.project_id as projectId', 'task.area_id as areaId'])
       .where('request.id', 'in', ids.map(String)).execute();
   }
   if (table === 'inspection') {
     return db.selectFrom('inspection as inspection').innerJoin('task as task', 'task.id', 'inspection.task_id')
-      .select(['inspection.id as sourceId', 'task.project_id as projectId', 'task.area_id as areaId'])
+      .select(['inspection.id as sourceId', 'task.id as taskId', 'task.project_id as projectId', 'task.area_id as areaId'])
       .where('inspection.id', 'in', ids.map(String)).execute();
   }
   return db.selectFrom('issue as issue').innerJoin('task as task', 'task.id', 'issue.task_id')
-    .select(['issue.id as sourceId', 'task.project_id as projectId', 'task.area_id as areaId'])
+    .select(['issue.id as sourceId', 'task.id as taskId', 'task.project_id as projectId', 'task.area_id as areaId'])
     .where('issue.id', 'in', ids.map(String)).execute();
+}
+
+function addFileKeyTargetQuery(
+  queries: Array<Promise<ScopeTarget[] | null>>,
+  data: Record<string, unknown>,
+): void {
+  if (!Object.hasOwn(data, 'fileKey')) return;
+  const fileKey = data.fileKey;
+  if (typeof fileKey !== 'string' || fileKey.length === 0) {
+    queries.push(Promise.resolve(null));
+    return;
+  }
+  queries.push(db
+    .selectFrom('inspection_photo as photo')
+    .innerJoin('inspection as inspection', 'inspection.id', 'photo.inspection_id')
+    .innerJoin('task as task', 'task.id', 'inspection.task_id')
+    .select([
+      'photo.file_key as sourceId',
+      'task.id as taskId',
+      'task.project_id as projectId',
+      'task.area_id as areaId',
+    ])
+    .where('photo.file_key', '=', fileKey)
+    .execute()
+    .then((rows) => rows.length ? rows : null));
+}
+
+async function resolveTaskIds(data: Record<string, unknown>): Promise<number[] | null> {
+  const direct = readIdGroup(data, 'taskId', 'taskIds');
+  if (!direct.valid) return null;
+  const targets = await resolveTargets(data);
+  if (!targets) return null;
+  const taskIds = [
+    ...direct.ids,
+    ...targets.flatMap((target) => target.taskId === undefined ? [] : [Number(target.taskId)]),
+  ];
+  return taskIds.length ? [...new Set(taskIds)] : null;
+}
+
+function selectedProjectId(data: Record<string, unknown>): { valid: boolean; id: number | null } {
+  const values = ['projectId', 'excludeProjectId']
+    .filter((key) => Object.hasOwn(data, key))
+    .map((key) => readId(data[key]));
+  if (values.some((id) => id === null) || new Set(values).size > 1) return { valid: false, id: null };
+  return { valid: true, id: values[0] ?? null };
 }
 
 function addTargetQuery(
@@ -343,99 +382,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-async function activeLeaderForTaskCrew(taskId: number, projectId: number, crewId: number): Promise<number | null> {
-  const row = await db
-    .selectFrom('crew_assignment as assignment')
-    .innerJoin('project_crew as projectCrew', (join) => join
-      .onRef('projectCrew.crew_id', '=', 'assignment.crew_id')
-      .on('projectCrew.left_on', 'is', null))
-    .innerJoin('crew as crew', (join) => join.onRef('crew.id', '=', 'assignment.crew_id').on('crew.status', '=', 'ACTIVE'))
-    .innerJoin('crew_member as member', (join) => join
-      .onRef('member.crew_id', '=', 'crew.id')
-      .on('member.role', '=', 'LEADER')
-      .on('member.valid_to', 'is', null))
-    .innerJoin('account as account', (join) => join
-      .onRef('account.id', '=', 'member.account_id')
-      .on('account.status', '=', 'ACTIVE'))
-    .select('member.account_id as accountId')
-    .where('assignment.task_id', '=', String(taskId))
-    .where('assignment.crew_id', '=', String(crewId))
-    .where('assignment.revoked_at', 'is', null)
-    .where('projectCrew.project_id', '=', String(projectId))
-    .executeTakeFirst();
-  return row?.accountId === null || row === undefined ? null : Number(row.accountId);
-}
-
-async function addAreaOrProjectHandlers(rights: Set<string>, projectId: number, areaId: number): Promise<void> {
-  const coordinators = await activeAreaCoordinators(projectId, areaId);
-  if (coordinators.length) {
-    for (const accountId of coordinators) addRight(rights, accountId, 'COORDINATOR');
-  } else {
-    for (const accountId of await activeProjectMembers(projectId, 'PROJECT_MANAGER')) addRight(rights, accountId, 'PROJECT_MANAGER');
-  }
-}
-
-async function activeAreaCoordinators(projectId: number, areaId: number): Promise<number[]> {
+async function activeCrewsLedBy(accountId: number): Promise<number[]> {
   const rows = await db
-    .selectFrom('area_assignment as assignment')
-    .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
-    .innerJoin('account as account', 'account.id', 'member.account_id')
-    .select('member.account_id as accountId')
-    .where('assignment.project_id', '=', String(projectId))
-    .where('assignment.area_id', '=', String(areaId))
-    .where('assignment.valid_to', 'is', null)
-    .where('member.project_id', '=', String(projectId))
-    .where('member.role', '=', 'COORDINATOR')
-    .where('member.valid_to', 'is', null)
-    .where('account.status', '=', 'ACTIVE')
+    .selectFrom('crew_member as leader')
+    .innerJoin('crew as crew', 'crew.id', 'leader.crew_id')
+    .select('crew.id as crewId')
+    .where('leader.account_id', '=', String(accountId))
+    .where('leader.role', '=', 'LEADER')
+    .where('leader.valid_to', 'is', null)
+    .where('crew.status', '=', 'ACTIVE')
     .execute();
-  return rows.map((row) => Number(row.accountId));
-}
-
-async function activeProjectMembers(projectId: number, role: string): Promise<number[]> {
-  const rows = await db
-    .selectFrom('project_member as member')
-    .innerJoin('account as account', 'account.id', 'member.account_id')
-    .select('member.account_id as accountId')
-    .where('member.project_id', '=', String(projectId))
-    .where('member.role', '=', role)
-    .where('member.valid_to', 'is', null)
-    .where('account.status', '=', 'ACTIVE')
-    .execute();
-  return rows.map((row) => Number(row.accountId));
-}
-
-async function isActiveAreaCoordinator(accountId: number, projectId: number, areaId: number): Promise<boolean> {
-  const row = await db
-    .selectFrom('area_assignment as assignment')
-    .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
-    .innerJoin('account as account', 'account.id', 'member.account_id')
-    .select('member.id')
-    .where('assignment.project_id', '=', String(projectId))
-    .where('assignment.area_id', '=', String(areaId))
-    .where('assignment.valid_to', 'is', null)
-    .where('member.account_id', '=', String(accountId))
-    .where('member.role', '=', 'COORDINATOR')
-    .where('member.valid_to', 'is', null)
-    .where('account.status', '=', 'ACTIVE')
-    .executeTakeFirst();
-  return row !== undefined;
-}
-
-async function isActiveProjectMember(accountId: number, projectId: number, role: string): Promise<boolean> {
-  const row = await db
-    .selectFrom('project_member as member')
-    .innerJoin('account as account', 'account.id', 'member.account_id')
-    .select('member.id')
-    .where('member.project_id', '=', String(projectId))
-    .where('member.account_id', '=', String(accountId))
-    .where('member.role', '=', role)
-    .where('member.valid_to', 'is', null)
-    .where('account.status', '=', 'ACTIVE')
-    .executeTakeFirst();
-  return row !== undefined;
-}
-
-function addRight(rights: Set<string>, accountId: number, role: Role): void {
-  rights.add(`${accountId}:${role}`);
+  return rows.map((row) => Number(row.crewId));
 }

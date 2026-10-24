@@ -14,7 +14,7 @@ export function ProjectPicker() {
     <>
       <Pressable onPress={() => setVisible(true)} style={styles.trigger} accessibilityRole="button">
         <Text style={styles.label}>Dự án</Text>
-        <Text style={styles.value}>{selected?.code} · {selected?.name}{selected?.status === 'CLOSED' ? ' · chỉ xem' : ''}</Text>
+        <Text numberOfLines={1} style={styles.value}>{selected?.code} · {selected?.name}{selected?.status === 'CLOSED' ? ' · chỉ xem' : ''}</Text>
       </Pressable>
       <Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}>
         <View style={styles.overlay}>
@@ -32,4 +32,4 @@ export function ProjectPicker() {
   );
 }
 
-const styles = StyleSheet.create({ trigger: { gap: 2, paddingVertical: 6, paddingHorizontal: 10, borderWidth: 1, borderColor: color.border, borderRadius: 8 }, label: { color: color.textMuted, fontSize: 12 }, value: { color: color.text, fontWeight: '600' }, status: { color: color.textMuted, fontSize: 13 }, overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: color.overlay }, list: { maxHeight: '70%', backgroundColor: color.bg, borderRadius: 10 }, option: { gap: 4, padding: 16, borderBottomWidth: 1, borderColor: color.border } });
+const styles = StyleSheet.create({ trigger: { width: '100%', minWidth: 0, flexShrink: 1, gap: 2, paddingVertical: 6, paddingHorizontal: 10, borderWidth: 1, borderColor: color.border, borderRadius: 8 }, label: { color: color.textMuted, fontSize: 12 }, value: { minWidth: 0, flexShrink: 1, color: color.text, fontWeight: '600' }, status: { color: color.textMuted, fontSize: 13 }, overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: color.overlay }, list: { maxHeight: '70%', backgroundColor: color.bg, borderRadius: 10 }, option: { gap: 4, padding: 16, borderBottomWidth: 1, borderColor: color.border } });

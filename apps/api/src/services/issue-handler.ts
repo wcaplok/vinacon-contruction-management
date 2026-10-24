@@ -1,7 +1,70 @@
+import type { Role } from '@vinacon/shared';
+import { db } from '../db/kysely';
 import { setAction, type Trx } from '../db/withAction';
 import { notify } from './notify';
 
 const noHandlerPermissionReason = 'Người xử lý không còn quyền trên Công việc';
+
+export interface ReporterIssue {
+  id: number;
+  reporterId: number;
+  taskId: number;
+  projectId: number;
+  areaId: number;
+  crewId: number | null;
+}
+
+export interface ReporterRight {
+  accountId: number;
+  role: Role;
+}
+
+export async function reporterRightsHolders(issue: ReporterIssue): Promise<ReporterRight[]> {
+  const origin = await db
+    .selectFrom('audit_log')
+    .select(['actor_id as actorId', 'actor_role as actorRole'])
+    .where('object_type', '=', 'issue')
+    .where('object_id', '=', String(issue.id))
+    .where('action', '=', 'ISSUE_CREATE')
+    .orderBy('id', 'asc')
+    .executeTakeFirst();
+  if (!origin || origin.actorId === null || Number(origin.actorId) !== issue.reporterId) return [];
+
+  const rights = new Map<string, ReporterRight>();
+  const add = (accountId: number, role: Role) => rights.set(`${accountId}:${role}`, { accountId, role });
+
+  if (origin.actorRole === 'CREW_LEADER') {
+    const leader = issue.crewId === null
+      ? null
+      : await activeLeaderForTaskCrew(issue.taskId, issue.projectId, issue.crewId);
+    if (leader !== null) add(leader, 'CREW_LEADER');
+    else await addAreaOrProjectHandlers(rights, issue.projectId, issue.areaId);
+  } else if (origin.actorRole === 'QC') {
+    const stillQc = await isActiveProjectMember(issue.reporterId, issue.projectId, 'QC');
+    const holders = stillQc ? [issue.reporterId] : await activeProjectMembers(issue.projectId, 'QC');
+    for (const accountId of holders) add(accountId, 'QC');
+  } else if (origin.actorRole === 'COORDINATOR') {
+    const reporterAssigned = await isActiveAreaCoordinator(issue.reporterId, issue.projectId, issue.areaId);
+    const coordinators = reporterAssigned
+      ? [issue.reporterId]
+      : await activeAreaCoordinators(issue.projectId, issue.areaId);
+    if (coordinators.length) {
+      for (const accountId of coordinators) add(accountId, 'COORDINATOR');
+    } else {
+      for (const accountId of await activeProjectMembers(issue.projectId, 'PROJECT_MANAGER')) {
+        add(accountId, 'PROJECT_MANAGER');
+      }
+    }
+  } else if (origin.actorRole === 'PROJECT_MANAGER') {
+    const reporterIsManager = await isActiveProjectMember(issue.reporterId, issue.projectId, 'PROJECT_MANAGER');
+    const managers = reporterIsManager
+      ? [issue.reporterId]
+      : await activeProjectMembers(issue.projectId, 'PROJECT_MANAGER');
+    for (const accountId of managers) add(accountId, 'PROJECT_MANAGER');
+  }
+
+  return [...rights.values()];
+}
 
 export async function reassignForAccount(trx: Trx, accountId: number): Promise<number> {
   const issues = await trx
@@ -95,4 +158,107 @@ async function handlerFor(
   if (manager) return Number(manager.accountId);
 
   return null;
+}
+
+async function activeLeaderForTaskCrew(taskId: number, projectId: number, crewId: number): Promise<number | null> {
+  const row = await db
+    .selectFrom('crew_assignment as assignment')
+    .innerJoin('project_crew as projectCrew', (join) => join
+      .onRef('projectCrew.crew_id', '=', 'assignment.crew_id')
+      .on('projectCrew.left_on', 'is', null))
+    .innerJoin('crew as crew', (join) => join
+      .onRef('crew.id', '=', 'assignment.crew_id')
+      .on('crew.status', '=', 'ACTIVE'))
+    .innerJoin('crew_member as member', (join) => join
+      .onRef('member.crew_id', '=', 'crew.id')
+      .on('member.role', '=', 'LEADER')
+      .on('member.valid_to', 'is', null))
+    .innerJoin('account as account', (join) => join
+      .onRef('account.id', '=', 'member.account_id')
+      .on('account.status', '=', 'ACTIVE'))
+    .select('member.account_id as accountId')
+    .where('assignment.task_id', '=', String(taskId))
+    .where('assignment.crew_id', '=', String(crewId))
+    .where('assignment.revoked_at', 'is', null)
+    .where('projectCrew.project_id', '=', String(projectId))
+    .executeTakeFirst();
+  return row?.accountId == null ? null : Number(row.accountId);
+}
+
+async function addAreaOrProjectHandlers(
+  rights: Map<string, ReporterRight>,
+  projectId: number,
+  areaId: number,
+): Promise<void> {
+  const coordinators = await activeAreaCoordinators(projectId, areaId);
+  if (coordinators.length) {
+    for (const accountId of coordinators) {
+      rights.set(`${accountId}:COORDINATOR`, { accountId, role: 'COORDINATOR' });
+    }
+  } else {
+    for (const accountId of await activeProjectMembers(projectId, 'PROJECT_MANAGER')) {
+      rights.set(`${accountId}:PROJECT_MANAGER`, { accountId, role: 'PROJECT_MANAGER' });
+    }
+  }
+}
+
+async function activeAreaCoordinators(projectId: number, areaId: number): Promise<number[]> {
+  const rows = await db
+    .selectFrom('area_assignment as assignment')
+    .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+    .innerJoin('account as account', 'account.id', 'member.account_id')
+    .select('member.account_id as accountId')
+    .where('assignment.project_id', '=', String(projectId))
+    .where('assignment.area_id', '=', String(areaId))
+    .where('assignment.valid_to', 'is', null)
+    .where('member.project_id', '=', String(projectId))
+    .where('member.role', '=', 'COORDINATOR')
+    .where('member.valid_to', 'is', null)
+    .where('account.status', '=', 'ACTIVE')
+    .execute();
+  return rows.map((row) => Number(row.accountId));
+}
+
+async function activeProjectMembers(projectId: number, role: string): Promise<number[]> {
+  const rows = await db
+    .selectFrom('project_member as member')
+    .innerJoin('account as account', 'account.id', 'member.account_id')
+    .select('member.account_id as accountId')
+    .where('member.project_id', '=', String(projectId))
+    .where('member.role', '=', role)
+    .where('member.valid_to', 'is', null)
+    .where('account.status', '=', 'ACTIVE')
+    .execute();
+  return rows.map((row) => Number(row.accountId));
+}
+
+async function isActiveAreaCoordinator(accountId: number, projectId: number, areaId: number): Promise<boolean> {
+  const row = await db
+    .selectFrom('area_assignment as assignment')
+    .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+    .innerJoin('account as account', 'account.id', 'member.account_id')
+    .select('member.id')
+    .where('assignment.project_id', '=', String(projectId))
+    .where('assignment.area_id', '=', String(areaId))
+    .where('assignment.valid_to', 'is', null)
+    .where('member.account_id', '=', String(accountId))
+    .where('member.role', '=', 'COORDINATOR')
+    .where('member.valid_to', 'is', null)
+    .where('account.status', '=', 'ACTIVE')
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
+async function isActiveProjectMember(accountId: number, projectId: number, role: string): Promise<boolean> {
+  const row = await db
+    .selectFrom('project_member as member')
+    .innerJoin('account as account', 'account.id', 'member.account_id')
+    .select('member.id')
+    .where('member.project_id', '=', String(projectId))
+    .where('member.account_id', '=', String(accountId))
+    .where('member.role', '=', role)
+    .where('member.valid_to', 'is', null)
+    .where('account.status', '=', 'ACTIVE')
+    .executeTakeFirst();
+  return row !== undefined;
 }

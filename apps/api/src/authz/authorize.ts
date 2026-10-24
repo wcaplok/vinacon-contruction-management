@@ -3,16 +3,18 @@ import type { Scope } from '@vinacon/shared';
 import { ERROR_CODES, MESSAGES } from '@vinacon/shared';
 import { ApiError } from '../db/errors';
 import type { RequestCtx } from './context';
-import { scopeAllows } from './scopes';
+import { roleIsEffective, scopeAllows } from './scopes';
 
 type Actor = { role: Role; channels: Channel[]; scope: Scope };
 type AuthDef = { actors: 'PUBLIC' | 'ANY' | Actor[]; offline?: boolean } | { actors: 'ANY' | Actor[]; offline?: boolean };
+type AuthorizationKind = 'COMMAND' | 'QUERY';
 
 export async function authorize(
   ctx: RequestCtx | null,
   def: AuthDef,
   input: unknown,
   code: string,
+  kind: AuthorizationKind,
 ): Promise<void> {
   if (def.actors === 'PUBLIC') return;
   if (!ctx) throw new ApiError('UNAUTHENTICATED', MESSAGES.SESSION_ENDED);
@@ -22,14 +24,31 @@ export async function authorize(
   }
   if (def.actors === 'ANY') return;
 
+  let eligibleQueryActor = false;
   for (const actor of def.actors) {
     if (!actor.channels.includes(ctx.channel)) continue;
-    if (await scopeAllows(ctx, actor.role, actor.scope, input)) {
-      ctx.actingRole = actor.role;
-      return;
-    }
+    if (kind === 'QUERY' && await roleIsEffective(ctx, actor.role)) eligibleQueryActor = true;
+    if (ctx.lockedSync && code === 'ISSUE_CREATE' && actor.role !== 'CREW_LEADER' && actor.role !== 'QC') continue;
+    if (code === 'REVIEW_REQUEST_DECIDE' && ctx.channel === 'MOBILE' && inputDecision(input) !== 'KEEP') continue;
+    if (!await scopeAllows(ctx, actor.role, actor.scope, input)) continue;
+    if (kind === 'QUERY' && code === 'ISSUE' && actor.role === 'CREW_LEADER' && !await crewLeaderCanSeeIssue(ctx, input)) continue;
+    ctx.actingRole = actor.role;
+    return;
   }
+  if (kind === 'QUERY' && eligibleQueryActor) throw new ApiError('NOT_FOUND', ERROR_CODES.NOT_FOUND);
   throw new ApiError('FORBIDDEN', MESSAGES.FORBIDDEN);
+}
+
+function inputDecision(input: unknown): unknown {
+  return typeof input === 'object' && input !== null && !Array.isArray(input)
+    ? (input as Record<string, unknown>).decision
+    : undefined;
+}
+
+async function crewLeaderCanSeeIssue(ctx: RequestCtx, input: unknown): Promise<boolean> {
+  return await scopeAllows(ctx, 'CREW_LEADER', 'CREW_OF_TASK', input)
+    || await scopeAllows(ctx, 'CREW_LEADER', 'ISSUE_REPORTER', input)
+    || await scopeAllows(ctx, 'CREW_LEADER', 'ISSUE_HANDLER', input);
 }
 
 export function requireContext(ctx: RequestCtx | null): RequestCtx {

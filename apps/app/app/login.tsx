@@ -13,17 +13,24 @@ export default function LoginScreen() {
   const { acceptSession } = useSession();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [focusedField, setFocusedField] = useState<'phone' | 'password' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const isWeb = Platform.OS === 'web';
 
   async function submit() {
+    if (!phone.trim() || !password) {
+      setMessage('Vui lòng nhập tên đăng nhập và mật khẩu.');
+      return;
+    }
+
     setBusy(true);
     setMessage(null);
     try {
-      const channel = Platform.OS === 'web' ? 'WEB' : 'MOBILE';
+      const channel = isWeb ? 'WEB' : 'MOBILE';
       const devicePlatform = Platform.OS === 'android' ? 'ANDROID' : Platform.OS === 'ios' ? 'IOS' : undefined;
       const result = loginResponseSchema.parse(await runCommand('AUTH_LOGIN', {
-        phone,
+        phone: phone.trim(),
         password,
         channel,
         ...(devicePlatform ? { devicePlatform } : {}),
@@ -38,32 +45,48 @@ export default function LoginScreen() {
   }
 
   return (
-    <View style={styles.page}>
-      <View style={styles.card}>
+    <View style={[styles.page, isWeb ? styles.webPage : styles.mobilePage]}>
+      <View style={[styles.card, isWeb ? styles.webCard : styles.mobileCard]}>
         <Text style={styles.brand}>VINACON</Text>
-        <Text style={styles.title}>Đăng nhập</Text>
-        <Text style={styles.label}>Số điện thoại</Text>
-        <TextInput
-          value={phone}
-          onChangeText={setPhone}
-          keyboardType="phone-pad"
-          autoComplete="tel"
-          placeholder="Nhập số điện thoại"
-          style={styles.input}
-        />
-        <Text style={styles.label}>Mật khẩu</Text>
-        <TextInput
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoComplete="current-password"
-          placeholder="Nhập mật khẩu"
-          onSubmitEditing={() => void submit()}
-          style={styles.input}
-        />
+        <Text style={[styles.subtitle, isWeb ? styles.webSubtitle : styles.mobileSubtitle]}>Quản lý thi công và chất lượng</Text>
+        <View style={styles.fieldGroup}>
+          <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Tên đăng nhập</Text>
+          <TextInput
+            value={phone}
+            onChangeText={(value) => { setPhone(value); setMessage(null); }}
+            onFocus={() => setFocusedField('phone')}
+            onBlur={() => setFocusedField(null)}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            autoCapitalize="none"
+            accessibilityLabel="Tên đăng nhập"
+            returnKeyType="next"
+            style={[styles.input, isWeb ? styles.webInput : styles.mobileInput, focusedField === 'phone' && styles.inputFocused]}
+          />
+        </View>
+        <View style={styles.fieldGroup}>
+          <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Mật khẩu</Text>
+          <TextInput
+            value={password}
+            onChangeText={(value) => { setPassword(value); setMessage(null); }}
+            onFocus={() => setFocusedField('password')}
+            onBlur={() => setFocusedField(null)}
+            secureTextEntry
+            autoComplete="current-password"
+            accessibilityLabel="Mật khẩu"
+            onSubmitEditing={() => void submit()}
+            returnKeyType="go"
+            style={[styles.input, isWeb ? styles.webInput : styles.mobileInput, focusedField === 'password' && styles.inputFocused]}
+          />
+        </View>
         {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
-        <Pressable disabled={busy || !phone || !password} onPress={() => void submit()} style={[styles.button, (busy || !phone || !password) && styles.disabled]}>
-          <Text style={styles.buttonText}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</Text>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => void submit()}
+          style={[styles.button, isWeb ? styles.webButton : styles.mobileButton, busy && styles.disabled]}
+        >
+          <Text style={[styles.buttonText, isWeb ? styles.webButtonText : styles.mobileButtonText]}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</Text>
         </Pressable>
       </View>
     </View>
@@ -71,14 +94,30 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, minHeight: '100%', alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#F9FAFB' },
-  card: { width: '100%', maxWidth: 420, padding: 24, borderRadius: 12, backgroundColor: '#FFFFFF', gap: 12 },
-  brand: { color: '#1D4ED8', fontSize: 14, fontWeight: '700', letterSpacing: 1 },
-  title: { color: '#111827', fontSize: 24, fontWeight: '700', marginBottom: 8 },
-  label: { color: '#111827', fontSize: 14, fontWeight: '600' },
-  input: { minHeight: 48, borderColor: '#D1D5DB', borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, color: '#111827' },
-  error: { color: '#991B1B', fontSize: 14 },
-  button: { minHeight: 48, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1D4ED8' },
-  disabled: { opacity: 0.55 },
-  buttonText: { color: '#FFFFFF', fontWeight: '700' },
+  page: { flex: 1, minHeight: '100%', alignItems: 'center', padding: 24 },
+  webPage: { justifyContent: 'center', backgroundColor: '#F3F4F6' },
+  mobilePage: { alignItems: 'stretch', justifyContent: 'flex-start', paddingHorizontal: 24, paddingTop: 120, backgroundColor: '#FFFFFF' },
+  card: { width: '100%', gap: 16 },
+  webCard: { maxWidth: 400, padding: 32, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 12, backgroundColor: '#FFFFFF' },
+  mobileCard: { alignSelf: 'stretch', padding: 0, borderWidth: 0, borderRadius: 0, backgroundColor: '#FFFFFF' },
+  brand: { color: '#1D4ED8', fontFamily: 'Arial', fontSize: 20, fontWeight: '600', lineHeight: 28 },
+  subtitle: { color: '#5C5C5C', fontFamily: 'Arial', fontWeight: '400' },
+  webSubtitle: { fontSize: 14, lineHeight: 20 },
+  mobileSubtitle: { fontSize: 16, lineHeight: 24 },
+  fieldGroup: { gap: 6 },
+  label: { color: '#1A1A1A', fontFamily: 'Arial', fontSize: 14, lineHeight: 20 },
+  webLabel: { fontWeight: '600' },
+  mobileLabel: { fontWeight: '500' },
+  input: { width: '100%', borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, color: '#1A1A1A', fontFamily: 'Arial', backgroundColor: '#FFFFFF', outlineWidth: 0 },
+  inputFocused: { borderColor: '#1D4ED8' },
+  webInput: { minHeight: 36, paddingHorizontal: 12, fontSize: 14, lineHeight: 20 },
+  mobileInput: { minHeight: 48, paddingHorizontal: 12, fontSize: 16, lineHeight: 24 },
+  error: { color: '#991B1B', fontFamily: 'Arial', fontSize: 14, lineHeight: 20 },
+  button: { alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: '#1D4ED8' },
+  webButton: { minHeight: 36, paddingHorizontal: 12 },
+  mobileButton: { minHeight: 48, paddingHorizontal: 16 },
+  buttonText: { color: '#FFFFFF', fontFamily: 'Arial', fontWeight: '600' },
+  webButtonText: { fontSize: 14, lineHeight: 20 },
+  mobileButtonText: { fontSize: 16, lineHeight: 24 },
+  disabled: { opacity: 0.65 },
 });

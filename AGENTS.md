@@ -32,6 +32,7 @@ Hệ thống quản lý công việc thi công và kiểm soát chất lượng 
 12. Không làm chức năng ngoài phạm vi: nghiệm thu với tư vấn giám sát hoặc chủ đầu tư, thí nghiệm, kho vật tư, bản vẽ, chấm công, lương, dự toán, báo cáo tai nạn, phân việc cho từng Công nhân, tài khoản Công nhân, Tổ trưởng chụp ảnh, nút từ chối Công việc.
 13. Không dùng `any` ngoài khai báo bảng xử lý; không tắt kiểm tra kiểu; không bỏ qua, xóa kiểm thử đang đỏ.
 14. Không bịa nghiệp vụ. Chỗ tài liệu chưa nói rõ: chọn cách đơn giản nhất không trái tài liệu, ghi chú `// Cần xác thực khi khảo sát thực tế: <câu hỏi>` và báo trong phần kết thúc nhiệm vụ.
+15. Không tạo dữ liệu mẫu, seed, fixture, mock hoặc dữ liệu demo vô nghĩa hay chỉ để lấp giao diện. Mọi dữ liệu được tạo phải phục vụ kịch bản nghiệp vụ hoặc TC cụ thể, có mục đích kiểm chứng hoặc minh họa rõ, và chỉ được lưu trong môi trường được chỉ định; không đưa dữ liệu kiểm thử vào môi trường thật.
 
 ## 4. Thuật ngữ trên giao diện, thông báo, báo cáo
 

@@ -31,16 +31,25 @@ export function registerRoutes(app: Hono): void {
             429,
           );
         }
-          const params = coercePathParams(c.req.param());
-        const body = await readJson(c);
-        const input = def.input.parse({ ...asRecord(body), ...params });
-          const deviceTime = asRecord(input).deviceTime;
+          let body: unknown = {};
+          if (def.actors === 'PUBLIC' || def.offline === true) {
+            body = code === 'PHOTO_UPLOAD' ? await readPhotoUpload(c) : await readJson(c);
+          }
+          const deviceTime = asRecord(body).deviceTime;
           const ctx = def.actors === 'PUBLIC' ? null : await authenticateRequest(c, {
             offlineCommand: def.offline === true,
             ...(typeof deviceTime === 'string' ? { deviceTime } : {}),
           });
-        await authorize(ctx, def, input, code);
-        return c.json(await handler(ctx, input as never));
+          if (def.actors !== 'PUBLIC' && def.offline !== true) {
+            body = code === 'PHOTO_UPLOAD' ? await readPhotoUpload(c) : await readJson(c);
+          }
+          const params = coercePathParams(c.req.param());
+          const input = def.input.parse({ ...asRecord(body), ...params });
+          const handlerInput = code === 'PHOTO_UPLOAD'
+            ? { ...asRecord(input), file: asRecord(body).file }
+            : input;
+          await authorize(ctx, def, input, code, 'COMMAND');
+          return c.json(await handler(ctx, handlerInput as never));
       } catch (error) {
         const result = errorResponse(error);
         return c.json(result.body, result.status as ContentfulStatusCode);
@@ -57,10 +66,10 @@ export function registerRoutes(app: Hono): void {
     }
     app.get(`${apiRoot}${def.path}`, async (c) => {
       try {
+          const ctx = await authenticateRequest(c);
           const params = { ...c.req.query(), ...coercePathParams(c.req.param()) };
         const input = def.params.parse(params);
-        const ctx = await authenticateRequest(c);
-        await authorize(ctx, def, input, code);
+          await authorize(ctx, def, input, code, 'QUERY');
         return c.json(await handler(ctx, input as never));
       } catch (error) {
         const result = errorResponse(error);
@@ -94,6 +103,21 @@ async function readJson(c: Context): Promise<unknown> {
     return await c.req.json();
   } catch {
     throw new ApiError('VALIDATION', 'Nội dung JSON không hợp lệ');
+  }
+}
+
+async function readPhotoUpload(c: Context): Promise<Record<string, unknown>> {
+  try {
+    const form = await c.req.formData();
+    const file = form.get('file');
+    if (file === null || typeof file === 'string') {
+      throw new ApiError('VALIDATION', 'Tệp ảnh không hợp lệ');
+    }
+    if (file.size > maxJsonBytes) throw new ApiError('VALIDATION', 'Tệp ảnh vượt quá 1 MB');
+    return { clientUuid: form.get('clientUuid'), file };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError('VALIDATION', 'Dữ liệu ảnh gửi lên không hợp lệ');
   }
 }
 

@@ -67,13 +67,13 @@ volumes: { dbdata: {} }
 |---|---|---|
 | `DATABASE_URL` | `postgres://vinacon_api:dev@localhost:5432/vinacon` | Vai trò `vinacon_api` |
 | `PORT` | `3000` | |
-| `WEB_ORIGIN` | `http://localhost:8081` | CORS |
+| `WEB_ORIGIN` | `http://localhost:8081` | CORS; phải trùng origin của Web preview, ví dụ đổi sang `http://localhost:8093` khi chạy cổng 8093 |
 | `STORAGE_DIR` | `./storage` | Ảnh kiểm |
 | `RUN_JOBS` | `true` | Đúng một bản chạy bật |
 | `EXPO_ACCESS_TOKEN` | — | Gửi thông báo đẩy (không bắt buộc ở dev) |
 | `TZ` | `Asia/Ho_Chi_Minh` | Giờ tiến trình; CSDL vẫn tự tính giờ VN |
 | `ALLOW_MISSING_HANDLERS` | `true` đến M10 | Cho khởi động khi còn lệnh chưa cài |
-| `EXPO_PUBLIC_API_URL` | `http://192.168.1.10:3000/api/v1` | Ở `apps/app`; điện thoại cần IP máy dev |
+| `EXPO_PUBLIC_API_URL` | `http://192.168.1.10:3000/api/v1` | Tùy chọn ở `apps/app`; Expo Go tự lấy host của máy chạy Expo khi dev. Bản phát hành cần đặt URL HTTPS của API |
 
 ## 5. Chạy dev
 

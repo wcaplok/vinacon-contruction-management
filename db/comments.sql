@@ -116,7 +116,7 @@ COMMENT ON COLUMN crew_assignment.revoked_by IS 'Điều phối viên thu hồi'
 COMMENT ON COLUMN crew_assignment.revoked_at IS 'Thời điểm thu hồi; trống là phân công đang hiệu lực';
 COMMENT ON COLUMN crew_assignment.revoke_reason IS 'Lý do thu hồi (RL-14)';
 
-COMMENT ON TABLE crew_member IS 'Thành viên Tổ (DATA-03, kho D2). Mỗi dòng là một đợt tham gia Tổ của một người; vào lại thì ghi dòng mới.';
+COMMENT ON TABLE crew_member IS 'Thành viên Tổ (DATA-03, kho D2). Công nhân quay lại được cập nhật trên đúng dòng đã nghỉ.';
 COMMENT ON COLUMN crew_member.id IS 'Khóa chính, số tự tăng do hệ thống cấp';
 COMMENT ON COLUMN crew_member.crew_id IS 'Tổ';
 COMMENT ON COLUMN crew_member.full_name IS 'Họ tên';

@@ -290,7 +290,7 @@ Mỗi lệnh dưới đây là một câu lệnh SQL trong `withAction(ctx, <MÃ
 | `CREW_REACTIVATE` | `UPDATE crew SET status = 'ACTIVE'` (M04 kiểm Tổ trưởng) |
 | `CREW_MEMBER_ADD` | `INSERT crew_member (crew_id, full_name, role = 'WORKER', note)` (`valid_from` mặc định `vn_today()`) |
 | `CREW_MEMBER_LEAVE` | `UPDATE crew_member SET valid_to = vn_today() WHERE id AND role = 'WORKER' AND valid_to IS NULL` |
-| `CREW_MEMBER_RETURN` | `INSERT crew_member` sao chép `crew_id`, `full_name`, `note` của dòng cũ (dòng cũ đã có `valid_to`) |
+| `CREW_MEMBER_RETURN` | `UPDATE crew_member` đúng dòng đã nghỉ: đặt `valid_from = vn_today()`, `valid_to = NULL`; trigger ghi nhật ký giá trị cũ và mới |
 | `CREW_MEMBER_EDIT` | `UPDATE crew_member SET full_name, note, valid_from, valid_to` (chỉ Quản trị viên; CHECK chặn đến ngày trước từ ngày) |
 | `PROJECT_UPDATE` | `UPDATE project SET <các trường gửi lên>` |
 | `PROJECT_ACTIVATE` | `UPDATE project SET status = 'ACTIVE'` |

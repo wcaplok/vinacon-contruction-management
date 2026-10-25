@@ -202,7 +202,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 - `CREW_DEACTIVATE`: Bị chặn thì trả BLOCKED kèm crew_open_tasks().
 - `CREW_CHANGE_LEADER`: Một giao dịch: đặt valid_to = vn_today() cho dòng LEADER cũ, thêm dòng LEADER mới. Chuyển quyền vướng mắc của Tổ trưởng cũ theo 3.6.2.
 - `CREW_MEMBER_LEAVE`: Chỉ dòng WORKER đang hiệu lực; đặt valid_to = vn_today().
-- `CREW_MEMBER_RETURN`: Thêm dòng WORKER mới cùng họ tên, ghi chú; valid_from = vn_today().
+- `CREW_MEMBER_RETURN`: Cập nhật lại đúng dòng WORKER đã nghỉ; valid_from = vn_today(), valid_to = NULL.
 - `PROJECT_CREATE`: Một giao dịch: thêm project rồi project_member PROJECT_MANAGER (trigger 002 kiểm cuối giao dịch; bộ ngưỡng tự tạo).
 - `PROJECT_CLOSE`: Bị chặn thì trả BLOCKED: danh sách Công việc mở và vướng mắc chưa đóng.
 - `PROJECT_REPLACE_MANAGER`: Thêm vai trò PROJECT_MANAGER mới trước, rồi kết thúc dòng endMemberId (nếu có) trong cùng giao dịch.

@@ -1,87 +1,152 @@
-# Kế hoạch triển khai FR-04 — Kiểm tra quyền theo vai trò và dự án
+# Kế hoạch triển khai FR-08 — Tra cứu Tổ
 
 ## 1. Mục tiêu và căn cứ
 
-Triển khai FR-04 xuyên suốt mọi yêu cầu xem và thao tác: máy chủ xác định vai trò còn hiệu lực, áp dụng đúng phạm vi dự án/khu vực/Tổ/đối tượng, từ chối thao tác ngoài quyền và không trả dữ liệu ngoài phạm vi. Quyền phải có hiệu lực ngay khi tài khoản bị khóa, vai trò kết thúc hoặc Tổ rút khỏi dự án; giữ nguyên dữ liệu lịch sử theo RL-19.
+### 1.1. Mục tiêu
+Triển khai đầy đủ và kiểm chứng yêu cầu **FR-08 (Tra cứu Tổ)** thuộc quy trình **QT02 — Quản lý Tổ và thành viên Tổ**:
+- Cho phép **Quản trị viên (`ADMIN`)**, **Quản lý dự án (`PROJECT_MANAGER`)** và **Điều phối viên (`COORDINATOR`)** trên kênh **Web (`WEB`)** tra cứu danh sách Tổ cấp công ty (`CREWS`) theo từ khóa (mã Tổ, tên Tổ, tên Tổ trưởng), nghề (`tradeId`), trạng thái (`status`), dự án (`projectId`).
+- Xem hồ sơ chi tiết của một Tổ (`CREW_PROFILE` trên màn hình `MH-W03`): thông tin nghề, Tổ trưởng hiện tại (kèm lịch sử Tổ trưởng), danh sách thành viên theo đợt (và thành phần tại một ngày `atDate`), các dự án tham gia, số liệu chất lượng tổng hợp (`completedTasks`, `firstPassRate`, `reworkCount`), và danh sách Công việc của Tổ.
+- Bảo đảm chặt chẽ quy tắc phạm vi dữ liệu (**RL-19**, **FR-04 (3)**, **FR-08 (3)**, **NFR-15**):
+  - Số liệu chất lượng (`completedTasks`, `firstPassRate`, `reworkCount`) tính tổng hợp cho Tổ trên toàn công ty.
+  - Chi tiết từng Công việc (`tasks`) **chỉ hiển thị trong các dự án mà người xem được phân công**; Công việc ở dự án khác chỉ đóng góp vào số tổng hợp, không hiển thị chi tiết.
+  - Khi chưa có dữ liệu (ví dụ Tổ chưa có lần kiểm nào nên chưa có tỷ lệ Đạt ở lần kiểm đầu), hiển thị rõ `"Chưa có"`, không tự điền (**FR-08 (4)**).
+  - Số điện thoại của Tổ trưởng chỉ hiển thị cho Quản trị viên hoặc người dùng cùng dự án đang tham gia với Tổ (**NFR-15**).
 
-Nguồn dùng để lập kế hoạch:
+### 1.2. Nguồn sự thật và tài liệu tham chiếu
+1. **SRS (`SRS.md`)**:
+   - **FR-08** (dòng 420–429):
+     - **Người thực hiện**: Quản trị viên, Quản lý dự án, Điều phối viên.
+     - **Kênh**: Web.
+     - **Truy vết**: `QT02; BR-02, BR-14; RL-19; KS-05`.
+     - **Mô tả**: Tra danh sách Tổ và xem hồ sơ Tổ: nghề, Tổ trưởng hiện tại, thành viên hiện tại, dự án đang tham gia, Công việc đã làm và chất lượng.
+     - **Đầu vào**: Từ khóa (mã, tên Tổ, tên Tổ trưởng), nghề, trạng thái, dự án.
+     - **Quá trình xử lý**:
+       1. Lọc danh sách theo điều kiện.
+       2. Hồ sơ Tổ hiển thị số Công việc đã Hoàn tất, tỷ lệ Đạt ở lần kiểm đầu, số lần làm lại.
+       3. Chi tiết từng Công việc chỉ hiển thị trong dự án người xem được phân công; dự án khác chỉ hiển thị số tổng hợp.
+       4. Chưa có dữ liệu thì hiển thị chưa có.
+     - **Đầu ra**: Danh sách Tổ; hồ sơ Tổ.
+   - **TC-08** (dòng 1292): *"Lọc theo nghề, trạng thái đúng; hồ sơ Tổ có số liệu chất lượng; chi tiết Công việc của dự án ngoài phạm vi không hiển thị (RL-19)."*
+   - Các quy tắc liên quan: **FR-04 (3)** (phạm vi dữ liệu theo dự án được phân công), **FR-12 (1)** (tra cứu Tổ đang Hoạt động từ FR-08 để chọn vào dự án), **FR-46** & **RL-18** (cách tính tỷ lệ Đạt ở lần kiểm đầu và số lần làm lại loại trừ nguyên nhân ngoài Tổ đã đóng), **RL-01** (phân công Tổ hiệu lực `revoked_at IS NULL`), **RL-19** (giữ nguyên lịch sử và giới hạn phạm vi xem), **NFR-15** (ẩn số điện thoại ngoài dự án chung).
+2. **CSDL (`db/migrations/001_schema.sql`, `002_truoc_lap_trinh.sql`)**:
+   - Bảng `crew`, `trade`, `crew_member`, `project_crew`, `project`, `crew_assignment`, `task`, `inspection`, `issue`.
+   - Khung nhìn `v_first_inspection` (`002_truoc_lap_trinh.sql` mục M13, dòng 434–440): kết quả lần kiểm đầu tiên được áp dụng (`apply_status <> 'NOT_APPLIED'`) của từng mốc kiểm (`inspection_point_id`) trong từng Công việc (`task_id`).
+3. **Hợp đồng (`packages/shared/src/`)**:
+   - `queries.ts`: `QUERIES.CREWS`, `QUERIES.CREW_PROFILE`.
+   - `screens.ts`: `MH-W02` (`/web/crews`), `MH-W03` (`/web/crews/[crewId]`), `WEB_MENU`.
+   - `labels.ts`: `CREW_STATUS_LABEL`, `CREW_MEMBER_ROLE_LABEL`, `PROJECT_STATUS_LABEL`, `TASK_STATUS_LABEL`.
+4. **Tài liệu kiến trúc & giao diện (`docs/`)**:
+   - `docs/04-api.md` (mục 6.3 — `CREWS`, `CREW_PROFILE`).
+   - `docs/08-ung-dung.md` (mục 2, 4, 5, 6).
+   - `docs/09-bao-cao-va-xuat-file.md` (mục 3 — công thức tỷ lệ Đạt ở lần kiểm đầu trên `v_first_inspection` và số lần làm lại theo Tổ loại trừ `external_cause = true` đã `CLOSED`).
+   - `docs/13-truy-vet.md` (dòng 14, 110, 111).
+5. **Thiết kế giao diện Figma**:
+   - File thiết kế tổng: [VINACON – Thiết kế giao diện](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=139-9062&t=yVqm0SiJTJpNC0lM-0)
+   - **Section Web `MH-W02 Tổ`** ([`node-id=21-1731`](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=21-1731)):
+     - Frame [`21:1732` — `MH-W02 Tổ` (Quản trị viên)](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=21-1732)
+     - Frame [`143:11636` — `MH-W02 Tổ (tra cứu)` (Điều phối viên)](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=143-11636)
+     - Frame [`151:13468` — `MH-W02 Tổ (tra cứu · Quản lý dự án)` (Quản lý dự án)](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=151-13468)
+   - **Section Web `MH-W03 Hồ sơ Tổ`** ([`node-id=21-2084`](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=21-2084)):
+     - Frame [`21:2085` — `MH-W03 Hồ sơ Tổ` (Quản trị viên)](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=21-2085)
+     - Frame [`143:12716` — `MH-W03 Hồ sơ Tổ (xem)` (Điều phối viên)](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=143-12716)
+     - Frame [`151:13596` — `MH-W03 Hồ sơ Tổ (xem · Quản lý dự án)` (Quản lý dự án)](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=151-13596)
 
-- `SRS.md` — FR-04 (mục 3.2.2), TC-04 (mục 4), NFR-14/NFR-15, RL-04/RL-05/RL-19, CT-02/CT-05, KS-22.
-- `docs/00-ke-hoach-va-quyet-dinh.md` mục 3; `docs/01-kien-truc.md` mục 2–5; `docs/02-co-so-du-lieu.md` mục 5; `docs/03-phan-quyen.md` mục 1–7; `docs/05-trang-thai-va-nut.md` mục 2–3.
-- `docs/07-ngoai-tuyen.md` mục 3–4; `docs/10-kiem-thu.md` mục 1–3; `docs/11-lo-trinh.md`; `docs/13-truy-vet.md` dòng FR-04.
-- Hợp đồng hiện có: `packages/shared/src/commands.ts` (`SCOPES`, `COMMANDS`), `queries.ts` (`QUERIES`), `screens.ts` (`WEB_MENU`, `MOBILE_TABS`, `ROLE_PRIORITY`).
+---
 
 ## 2. Phạm vi và nguyên tắc triển khai
 
-1. Mọi điểm cuối được sinh từ `COMMANDS`/`QUERIES`; `authorize` là cổng quyền tập trung sau xác thực phiên, kiểm tra kênh và kiểm đầu vào. Lệnh/truy vấn khai báo `actors`, `channels`, `scope` trong hợp đồng dùng chung; không kiểm quyền rải rác trong handler.
-2. Mỗi yêu cầu nạp lại quyền hiệu lực từ CSDL (`auth/session.ts` → `loadProjectAccess`). Không giữ quyền cũ trong phiên sau khi khóa tài khoản, kết thúc vai trò hoặc rút Tổ khỏi dự án (NFR-14).
-3. Cài đủ chín phạm vi đã có trong `SCOPES`: `SELF`, `COMPANY`, `PROJECT`, `AREA`, `CREW_OF_TASK`, `OWN_CREW`, `ISSUE_HANDLER`, `ISSUE_REPORTER`, `REQUESTER`. Mọi khóa đối tượng và danh sách nhiều ID phải được phân giải đúng ngữ nghĩa của từng phạm vi; thiếu, sai, không tồn tại, lẫn dự án hoặc có bất kỳ ID nào ngoài phạm vi thì từ chối cả yêu cầu.
-4. Truy vấn phải vừa qua kiểm tra đầu vào quyền vừa lọc các dòng trả về theo phạm vi. `ANY`/`PUBLIC` chỉ được dùng đúng nghĩa hợp đồng:
-   - `ME`, `PROJECTS`, `NOTIFICATIONS`, `NOTIFICATION_MARK_READ` tự giới hạn vào dữ liệu của chính người dùng hoặc dự án được phân công.
-   - `AUTH_SET_PUSH_TOKEN` (`actors: 'ANY'`) chỉ nhận phiên `MOBILE`.
-5. Phân biệt rõ mã lỗi giữa thao tác và xem dữ liệu theo FR-04 (2), (3) và `docs/03` mục 2, 7:
-   - Không có vai trò/kênh hợp lệ trong `actors`, hoặc gọi lệnh ghi (`COMMANDS`) ngoài phạm vi (như Điều phối viên giao việc ngoài khu vực phụ trách) → trả `403 FORBIDDEN`.
-   - Với truy vấn đọc (`QUERIES`), khi người dùng có vai trò và kênh hợp lệ của điểm cuối nhưng đối tượng mục tiêu không tồn tại hoặc thuộc dự án/Tổ ngoài phạm vi xem (như Tổ trưởng xem Công việc Tổ khác, người ngoài dự án xem dữ liệu dự án) → trả `404 NOT_FOUND` để không lộ sự tồn tại của đối tượng.
-   - Giữ giới hạn dữ liệu liên hệ theo NFR-15, lịch sử theo RL-19, quyền xem toàn dự án của Điều phối viên theo `docs/03` mục 6, quyền xem trạng thái việc tiền nhiệm của Tổ trưởng theo FR-04 (3), và cấm Quản trị viên thao tác Công việc.
-6. RL-05 tiếp tục được chặn tại CSDL bằng trigger (`fn_inspection_before`, `complete_blockers`). Giao diện chỉ hiển thị/khóa hành động theo `allowedActions` (điều kiện `NOT_OWN_CREW`); không viết lại luật RL-05 trong `authorize` hay giao diện.
-7. Không thêm vai trò Công nhân (RL-04), lệnh, truy vấn, màn hình, trạng thái, cột hoặc migration cho FR-04. Dùng danh mục hiện có; mọi thay đổi hợp đồng (nếu sau này thật sự cần) phải theo luật trong `AGENTS.md`.
+1. **Chỉ đọc trên kênh Web**:
+   - FR-08 không sinh lệnh ghi mới (`COMMANDS`: `—`), chỉ sử dụng 2 truy vấn `CREWS` (`GET /crews`) và `CREW_PROFILE` (`GET /crews/:crewId`) trên 2 màn hình Web `MH-W02` và `MH-W03`.
+   - Không có màn hình Mobile thuộc FR-08.
+2. **Tuân thủ tuyệt đối luật cứng (`AGENTS.md` mục 3)**:
+   - Không sửa `db/migrations/001_schema.sql`, `002_truoc_lap_trinh.sql`.
+   - Không sửa `packages/shared/`.
+   - Không tạo điểm cuối HTTP ngoài `COMMANDS`, `QUERIES`.
+   - Kiểm quyền tập trung qua `authorize` (`actors` của `CREWS` và `CREW_PROFILE`).
 
-## 3. Hiện trạng đọc được trong working tree và các điểm lệch cần sửa
+---
 
-- Đã có khung `apps/api/src/authz/context.ts`, `scopes.ts`, `authorize.ts`; `apps/api/src/http/register.ts` gọi xác thực và `authorize` cho cả lệnh lẫn truy vấn có handler.
-- `apps/api/src/test/authz-scopes.test.ts` mới kiểm tra một phần `COMPANY`, `SELF`, `PROJECT`, `AREA`, `OWN_CREW`. Chưa có `apps/api/src/test/tc-04.test.ts` và `apps/api/src/test/authz.test.ts` theo `docs/03` mục 7 và `docs/10` mục 2.
-- Qua đối chiếu mã hiện có trong `apps/api/src/authz/` và `http/register.ts` với hợp đồng `packages/shared`, phát hiện **5 điểm lệch cụ thể** phải sửa trong quá trình triển khai:
-  1. **`authorize.ts` / `register.ts` chưa phân biệt `404 NOT_FOUND` và `403 FORBIDDEN` cho `QUERIES`:** Hiện mọi trường hợp `scopeAllows = false` đều ném `403 FORBIDDEN`, kể cả khi Tổ trưởng gọi `GET /tasks/:taskId` của Tổ khác hoặc người ngoài dự án gọi `GET /projects/:projectId` / `GET /tasks/:taskId` (theo `docs/03` mục 7 và TC-04 phải trả `404 NOT_FOUND`).
-  2. **`hasAreaScope` và `resolveTargets` trong `scopes.ts` bị lỗi khi lệnh có nhiều khóa đối tượng khác loại:** `resolveTargets(data)` đang gom mọi khóa có trong `input`, còn `hasAreaScope` chặn cứng `targets.some((t) => t.areaId === undefined)`. Khi gọi `TASK_CREATE` (có `workTypeId`), `TASK_UPDATE_DRAFT` (có `workTypeId`) hoặc `TASK_ASSIGN` (có `crewId`), các target của `workTypeId`/`crewId` không có `areaId` nên `hasAreaScope` luôn trả `false` (`403 FORBIDDEN`).
-  3. **Thiếu hoặc sai cách phân giải khóa cho 7 điểm cuối dùng `PROJECT`, `CREW_OF_TASK`, `OWN_CREW`:**
-     - `PHOTO` (`GET /photos/:fileKey`): chỉ truyền `fileKey`, `scopes.ts` chưa phân giải `fileKey` qua `inspection_photo → inspection → task` cho cả `PROJECT` lẫn `CREW_OF_TASK`.
-     - `PHOTO_UPLOAD` (`POST /photos`): `actors: [QC_M]` (`scope: 'PROJECT'`), `input` chỉ có `{ clientUuid }` (không có `projectId`) và gửi `multipart/form-data`, nhưng `hasProjectScope` hiện đòi có `projectId`/target còn `register.ts` đang ép gọi `readJson(c)`.
-     - `CATALOG_SOURCES` (`GET /work-types/copy-sources`): `actors: [QC_W]` (`scope: 'PROJECT'`), tham số là `excludeProjectId` chứ không phải `projectId`, hiện `scopes.ts` chưa nhận diện.
-     - `PROJECT_CREW_ADD` và `CREW_PROFILE`: `resolveTargets` đang tra `crewId` trong `project_crew` và đòi mọi dự án của Tổ khớp `projectId`/vai trò, làm chặn việc thêm Tổ mới vào dự án (`PROJECT_CREW_ADD`) hoặc tra cứu hồ sơ Tổ cấp công ty / Tổ tham gia nhiều dự án (`CREW_PROFILE`, FR-08).
-     - `CREWS`, `ACCOUNT_OPTIONS`, `AUDIT_LOG`: có actor dùng `scope: 'PROJECT'` nhưng `projectId` trong `params` là `optional()`. Khi không truyền `projectId`, `hasProjectScope` hiện trả `false` thay vì kiểm tra người dùng có vai trò đó ở ít nhất một dự án hiệu lực rồi để handler lọc dữ liệu.
-     - `OWN_CREW` (`CREW_MEMBERS`, `CREW_MEMBER_ADD/LEAVE/RETURN`): `hasOwnCrewScope` đang chỉ tìm trong `ctx.projects` (đòi Tổ đang tham gia dự án), trong khi Tổ trưởng quản lý thành viên Tổ của mình ở cấp công ty miễn là Tổ đang `ACTIVE` và dòng `LEADER` còn hiệu lực (`docs/03` mục 3, FR-06).
-  4. **`hasIssueReporterScope` trong `scopes.ts` đang đoán vai trò người ghi qua `issue.crewId !== null`:** Theo `DATA-29` và `docs/02` mục 5.6, `issue.crew_id` là Tổ đang giữ Công việc tại thời điểm ghi (vẫn có giá trị khi QC/Điều phối viên ghi vướng mắc), còn vai trò thực hiện lúc tạo nằm ở `audit_log.actor_role` (`object_type = 'issue'`, `action = 'ISSUE_CREATE'`). Logic tính người giữ quyền ghi nhận phải gom về một hàm dùng chung `reporterRightsHolders(issue)` trong `services/issue-handler.ts`.
-  5. **Các ràng buộc quyền theo kênh/ngữ cảnh trong một số lệnh/truy vấn:** `REVIEW_REQUEST_DECIDE` trên Mobile chỉ cho phép `decision = 'KEEP'`; `ISSUE_CREATE` ngoại tuyến chỉ cho phép Tổ trưởng và QC; `CREW_REPORT_SUBMIT` của Điều phối viên chỉ cho phép khi `REOPENED_AND_CREW_GONE`; `ISSUES`/`ISSUE` với Tổ trưởng chỉ trả vướng mắc thuộc Công việc Tổ mình hoặc do mình ghi/xử lý; `AUDIT_LOG` với Quản trị viên chỉ trả dòng cấp công ty (`project_id IS NULL`).
+## 3. Đánh giá hiện trạng trong working tree & các điểm cần hoàn thiện
 
-## 4. Các bước theo lộ trình
+Qua đối chiếu mã nguồn hiện có với `SRS.md` (FR-08, FR-12, RL-01, RL-18, RL-19, NFR-15) và Figma (`MH-W02`, `MH-W03`):
 
-| Mốc | Phần việc FR-04 | Mã/tệp chính | Cổng hoàn tất |
-|---|---|---|---|
-| **M0 — Khung** | Giữ việc đăng ký endpoint theo `COMMANDS`/`QUERIES`, tách middleware khỏi handler, hỗ trợ bật/tắt handler thiếu theo lộ trình. Đây là điều kiện để quyền không bị bỏ qua ở route riêng. | `apps/api/src/http/register.ts`; `docs/01` mục 2–5 | `pnpm dev`, kiểm tra CSDL 76/76 và hợp đồng đạt theo cổng M0 trong `docs/11`. |
-| **M1 — Đăng nhập, quyền** | Hoàn thiện tải quyền hiệu lực từ CSDL mỗi yêu cầu; thứ tự xác thực → kênh → phân tích đầu vào → `authorize`; nhánh `PUBLIC`/`ANY`, bắt buộc đổi mật khẩu, khóa tài khoản và chọn đúng `actingRole`. Tách kết quả từ chối ở `authorize`/`register`: không khớp vai trò/kênh hoặc lệnh ghi ngoài phạm vi trả `403 FORBIDDEN`, truy vấn đọc có đối tượng ngoài phạm vi/không tồn tại trả `404 NOT_FOUND`. Sửa triệt để `scopes.ts` cho 9 phạm vi (tách khóa vị trí khu vực khỏi khóa tham chiếu phụ ở `AREA`; xử lý `OWN_CREW` ở cấp công ty; hỗ trợ `fileKey`, `excludeProjectId`, `projectId` tùy chọn và `PHOTO_UPLOAD`). Hoàn thiện lọc `ME`, `PROJECTS`, TP-09 và menu theo vai trò. | `authz/context.ts`, `scopes.ts`, `authorize.ts`, `auth/session.ts`, `http/register.ts`; `queries/ME.ts`, `PROJECTS.ts`; `screens.ts`; `authz-scopes.test.ts` | Đạt TC-01, TC-03, TC-65, TC-67 theo M1; `authz-scopes.test.ts` phủ đủ 9 phạm vi và các trường hợp biên. **Không đặt toàn bộ TC-04 làm cổng M1**, vì các điểm cuối Công việc/lần kiểm chưa có. |
-| **M2 — Thành phần giao diện** | Dùng `WEB_MENU`, `MOBILE_TABS`, `ROLE_PRIORITY`, TP-09 và `allowedActions` để phản ánh vai trò hiệu lực; giao diện không tự cấp quyền hoặc suy diễn nút ngoài danh mục. Không tạo màn hình mới cho FR-04. | `packages/shared/src/screens.ts`; WebShell/MobileShell, bộ chọn dự án, thành phần TP-09 và `TaskActions` | Cổng UI M2 trong `docs/11`; thử menu theo vai trò/kênh và dự án được chọn. |
-| **M3 — Dữ liệu nền QT01–QT03** | Gắn đúng actor/phạm vi cho quản lý tài khoản, Tổ, dự án, thành viên, khu vực và Tổ tham gia. Bảo đảm `PROJECT_CREW_ADD`, `CREWS`, `CREW_PROFILE`, `ACCOUNT_OPTIONS` phân quyền đúng và lọc ẩn chi tiết dự án ngoài phạm vi (TC-08); `ACCOUNT_OPTIONS` không trả số điện thoại/email (NFR-15); kiểm chứng không có vai trò Công nhân (RL-04); cập nhật quyền có hiệu lực ngay sau thao tác khóa/kết thúc vai trò/rút Tổ. | `ACCOUNT_*`, `CREW_*`, `PROJECT_*`, `SECTION_*`, `AREA_*`, `MEMBER_*`; truy vấn QT01–QT03; MH-W01–W10, MH-M12 | TC-02, TC-05–TC-12, TC-15; người ngoài dự án nhận `404` khi truy cập dự án hoặc không thấy chi tiết dự án ngoài quyền; dữ liệu lịch sử không bị xóa. |
-| **M4 — Danh mục QT04** | Áp dụng `PROJECT` đúng cho Loại công việc, bản nháp, phiên bản, sao chép (`WORK_TYPE_COPY`) và truy vấn nguồn (`CATALOG_SOURCES` với `excludeProjectId`); chỉ Quản lý dự án ban hành/trả về, chỉ QC soạn/gửi đề xuất; không dựa vào ẩn nút để bảo vệ API. | `WORK_TYPE_*`, `CATALOG_*`, truy vấn QT04; MH-W11, W12 | TC-13, TC-14; gọi API trực tiếp với vai trò/dự án không hợp lệ phải bị từ chối. |
-| **M5 — Lập, giao, tiếp nhận, bắt đầu** | Kiểm tra quyền xem chi tiết/danh sách Công việc; quyền Điều phối viên trên từng khu vực đích (`TASK_CREATE`, `TASK_UPDATE_DRAFT`, `TASK_CLONE`, `TASK_ASSIGN` nhiều Công việc) và quyền xem toàn dự án (`myAreasOnly`); Tổ trưởng chỉ truy cập Công việc của Tổ mình đang giữ trong dự án (`404 NOT_FOUND` khi xem Công việc Tổ khác), nhưng xem được trạng thái các việc tiền nhiệm của Công việc Tổ mình qua `TASK` và `TASK_START_BLOCKERS` (FR-04 (3)). Thực hiện các tình huống đầu của TC-04. | `TASK_CREATE…TASK_ASSIGN`, `TASK`, `MY_CREW_TASKS`, `TASK_TRACKING`, `TASK_START_BLOCKERS`, các truy vấn QT05–QT08; `services/task-actions.ts`; MH-W13–W16, M01–M04 | TC-16–TC-19, TC-22–TC-25; TC-04: Tổ trưởng không xem Công việc Tổ khác (`404`); người ngoài dự án không xem dữ liệu (`404`); Điều phối viên không giao ngoài khu vực (`403`). |
-| **M6 — Thực hiện, kiểm tra** | Giữ RL-05 ở trigger khi người đồng thời là Tổ trưởng và QC ghi kết quả kiểm cho Công việc Tổ mình; kiểm `allowedActions` hiển thị nút khóa kèm lý do `NOT_OWN_CREW`. Hỗ trợ multipart và kiểm quyền `PROJECT`/`CREW_OF_TASK` cho `PHOTO_UPLOAD` và `PHOTO` (`fileKey`). Hoàn thành phần TC-04 về ghi kết quả kiểm. | `INSPECTION_RECORD`, `PHOTO_UPLOAD`, `INSPECTION`, `INSPECTION_REQUEST`, `PHOTO`; `http/uploads.ts`; `services/task-actions.ts`; MH-M05–M07, M13–M15 | TC-26–TC-28, TC-37–TC-40, TC-57 và tình huống TC-04/RL-05; trigger CSDL không bị tắt hoặc viết lại. |
-| **M7 — Vướng mắc** | Dùng chung `reporterRightsHolders(issue)` và `handlerFor` trong `services/issue-handler.ts` cho `ISSUE_HANDLER` và `ISSUE_REPORTER` theo bảng 3.6.2 (xác định đúng vai trò lúc ghi từ `audit_log` và chuyển quyền khi mất quyền). Trong `ISSUES` và `ISSUE`, Tổ trưởng chỉ đọc được vướng mắc thuộc Công việc Tổ mình đang giữ hoặc do mình ghi/mình xử lý (trả `404` ở `ISSUE` nếu ngoài diện này). | `ISSUE_*`, `ISSUES`, `ISSUE`; `services/issue-handler.ts`, `authz/scopes.ts`; MH-W19, M10, M11 | TC-29–TC-31; người không có quyền không đọc/thao tác được vướng mắc ngoài phạm vi. |
-| **M8 — Điều chỉnh, yêu cầu xem xét, Hoàn tất** | Kiểm `REQUESTER` theo Tổ hiện giữ yêu cầu; trên Mobile `REVIEW_REQUEST_DECIDE` chỉ cho phép `decision = 'KEEP'` (`403` nếu gửi `RESCHEDULE`/`REVOKE`); `CREW_REPORT_SUBMIT` chỉ cho Điều phối viên gửi thay khi `REOPENED_AND_CREW_GONE`. Khi có `TASK_CONFIRM_COMPLETE`, bổ sung ca Tổ trưởng kiêm Điều phối viên không tự xác nhận Hoàn tất theo FR-04 (4); giữ trigger `complete_blockers`. | `REVIEW_*`, `TASK_*`, `CREW_REPORT_SUBMIT`, `TASK_CONFIRM_COMPLETE`, `INSPECTION_REQUEST_SUPPLEMENTARY`; truy vấn liên quan; MH-W17, M08–M09, M18 | TC-20, TC-21, TC-34–TC-36, TC-41–TC-43; kiểm tra riêng RL-05 cho xác nhận Hoàn tất. |
-| **M9 — Tác vụ nền, thông báo, ngoại tuyến** | Khóa tài khoản/kết thúc vai trò phải thu hồi quyền trực tuyến ngay. Kiểm `AUTH_SET_PUSH_TOKEN` chỉ cho Mobile, `NOTIFICATION_MARK_READ` chỉ cho thông báo của chính người dùng, và gửi ngoại tuyến `ISSUE_CREATE` chỉ cho Tổ trưởng/QC. Giữ ngoại lệ duy nhất của `docs/07` mục 4: phiên Mobile kết thúc vì `ACCOUNT_LOCKED`, lệnh có `offline: true`, `deviceTime < locked_at` được xử lý qua `lockedSync`; chỉ lưu dữ liệu ghi trước lúc khóa và trả `NOT_APPLIED`, mọi yêu cầu khác là 401. | `auth/session.ts`, `authorize.ts`, `services/offline.ts`; `NOTIFICATIONS`, `NOTIFICATION_MARK_READ`, `AUTH_SET_PUSH_TOKEN`; MH-C03, M20 | TC-32, TC-33, TC-51, TC-53, TC-55, TC-56, TC-63; `offline.test.ts`; kiểm thử khóa tài khoản không mở quyền cho yêu cầu trực tuyến. |
-| **M10 — Báo cáo, truy vết, xuất file** | Rà `PROJECT` và bộ lọc phạm vi cho tổng quan, báo cáo, nhật ký, dòng thời gian và xuất file; bảo đảm `AUDIT_LOG` chỉ trả dữ liệu cấp công ty (`project_id IS NULL`) cho Quản trị viên và dữ liệu trong dự án cho Quản lý dự án/Điều phối viên; truy vết lịch sử giữ đủ bản ghi của vai trò/Tổ đã hết hiệu lực nhưng không lộ chi tiết dự án ngoài quyền. Chốt ma trận kiểm tra toàn bộ endpoint đã có handler. | `OVERVIEW`, `REPORT_*`, `TASK_TIMELINE`, `AUDIT_LOG`, `EXPORT_*`, `DAILY_LOGS`; truy vấn báo cáo | TC-44–TC-50, TC-52, TC-54; mọi handler đã có, tắt `ALLOW_MISSING_HANDLERS` theo lộ trình. |
-| **M11 — Hoàn thiện** | Rà lại menu, quyền theo vai trò/kênh, đường dẫn gọi API trực tiếp và quyền sau khi thu hồi; trình diễn trên Web/Android/iOS theo phạm vi triển khai. | 48 màn hình theo đặc tả; bộ kiểm API và trình diễn | Cổng M11 trong `docs/11`, gồm TC-58–TC-64, TC-66, TC-68–TC-71. |
+### 3.1. Truy vấn `apps/api/src/queries/CREWS.ts`
+- **Hiện trạng**:
+  - Đã hỗ trợ tìm kiếm theo từ khóa `q` (`crew.code`, `crew.name`, `leader.full_name` với `ilike`), lọc theo `tradeId`, `status`, `projectId`, phân trang `page`/`pageSize` và sắp xếp theo `crew.code`.
+  - Tuy nhiên, ở dòng 7–11 của `CREWS.ts`:
+    ```ts
+    const visibleProjectIds = params.projectId !== undefined
+      ? [String(params.projectId)]
+      : ctx.isAdmin
+        ? null
+        : [...ctx.projects.keys()].map(String);
+    ```
+    Khi `PROJECT_MANAGER` hoặc `COORDINATOR` gọi `CREWS` mà **không truyền `projectId`** (`params.projectId === undefined`), `CREWS.ts` đang ép lọc `WHERE EXISTS (SELECT 1 FROM project_crew WHERE crew_id = crew.id AND project_id IN (ctx.projects) AND left_on IS NULL)`.
+- **Vấn đề cần chỉnh**:
+  - Tổ được lập ở cấp công ty (`FR-05`: *"Tổ lập ở cấp công ty, không gắn dự án; chọn Tổ vào dự án ở màn hình Tổ tham gia"*).
+  - Theo `FR-08` và `FR-12 (1)` (*"Chọn: chỉ hiển thị Tổ đang Hoạt động (tra cứu ở FR-08)"* tại `MH-W09`), `PROJECT_MANAGER` và `COORDINATOR` phải tra cứu được toàn bộ danh sách Tổ cấp công ty (kể cả Tổ mới lập chưa tham gia dự án nào hoặc Tổ đang ở dự án khác) khi không truyền bộ lọc `projectId`, và chỉ khi truyền `params.projectId` thì mới lọc các Tổ đang tham gia dự án `params.projectId` (`left_on IS NULL`).
+  - Khi người dùng không phải `ADMIN` truyền `params.projectId`, tầng `authorize` (`hasProjectScope` trong `apps/api/src/authz/scopes.ts`) đã kiểm tra chặt `params.projectId` phải thuộc `ctx.projects` (nếu truyền `projectId` của dự án không được phân công sẽ trả `404 NOT_FOUND`).
+- **Cách hoàn thiện**:
+  - Trong `CREWS.ts`: chỉ lọc theo `project_crew` (`project_id = params.projectId AND left_on IS NULL`) khi `params.projectId !== undefined`.
+  - Trường `projectCodes` của mỗi dòng trả về danh sách mã các dự án Tổ đang tham gia (`left_on IS NULL`) để hiển thị đúng thông tin dự án đang tham gia theo `FR-08`.
 
-## 5. Ma trận kiểm chứng FR-04
+### 3.2. Truy vấn `apps/api/src/queries/CREW_PROFILE.ts`
+- **Hiện trạng**:
+  - Đã trả về đầy đủ `crew`, `leaderHistory`, `members` (lọc theo `atDate` nếu có), `projects`, `stats` (`completedTasks`, `firstPassRate`, `firstPassPassed`, `firstPassTotal`, `reworkCount`, `inspectionTotal`, `inspectionPassed`, `inspectionFailed`), và `tasks` (lọc theo `ctx.projects`).
+  - Đã ẩn `phone` của Tổ trưởng hiện tại và trong `leaderHistory` nếu người xem không phải `ADMIN` và không có dự án đang tham gia chung với Tổ (`canSeePhone`, **NFR-15**).
+  - Đã tính `firstPassRate` từ `v_first_inspection` (trả `null` khi `firstPassTotal === 0` để giao diện hiển thị `"Chưa có"` theo **FR-08 (4)**) và `reworkCount` loại trừ lần kiểm Không đạt có vướng mắc `external_cause = true` và `status = 'CLOSED'` (**RL-18**).
+- **Vấn đề cần chỉnh**:
+  - Ở truy vấn đếm `completedTasks` (dòng 69–74) và truy vấn danh sách `tasks` (dòng 127–143) trong `CREW_PROFILE.ts`, hiện đang nối `crew_assignment` mà **chưa lọc `assignment.revoked_at IS NULL`**.
+  - Theo **RL-01** và **FR-21**, nếu một Công việc từng giao cho Tổ A nhưng đã bị thu hồi (`revoked_at IS NOT NULL`) rồi giao cho Tổ B thực hiện đến `COMPLETED`, thì Công việc đó thuộc Tổ B chứ không phải Tổ A. Nếu thiếu `.where('assignment.revoked_at', 'is', null)`, Tổ A sẽ bị tính nhầm Công việc đã thu hồi vào `completedTasks` và danh sách `tasks`.
+- **Cách hoàn thiện**:
+  - Thêm `.where('assignment.revoked_at', 'is', null)` vào cả truy vấn `completedTasks` và truy vấn `tasks` trong `apps/api/src/queries/CREW_PROFILE.ts`.
 
-| Yêu cầu | Kiểm chứng | Kết quả mong đợi |
+### 3.3. Màn hình `MH-W02` (`apps/app/app/web/crews/index.tsx`) và `MH-W03` (`apps/app/app/web/crews/[crewId].tsx`)
+- **`MH-W02` (`apps/app/app/web/crews/index.tsx`)**:
+  - Trên `MH-W02`, Quản trị viên, Quản lý dự án và Điều phối viên tra cứu danh sách Tổ cấp công ty (`projectId` không khóa cứng vào một dự án để `PROJECT_MANAGER`/`COORDINATOR` tra cứu được cả các Tổ cấp công ty chưa vào dự án hoặc đang ở dự án khác theo Figma [`143:11636`](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=143-11636) và [`151:13468`](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=151-13468)).
+  - Quản lý dự án và Điều phối viên chỉ thấy thao tác `Xem hồ sơ` (ẩn toàn bộ nút `Tạo Tổ`, `Sửa`, `Ngừng hoạt động`, `Kích hoạt lại`).
+  - Ô tìm kiếm hỗ trợ tìm theo mã Tổ, tên Tổ hoặc tên Tổ trưởng (`FR-08`).
+- **`MH-W03` (`apps/app/app/web/crews/[crewId].tsx`)**:
+  - Hiển thị đầy đủ các khối theo Figma [`21:2085`](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=21-2085), [`143:12716`](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=143-12716), [`151:13596`](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=151-13596):
+    1. **Tiêu đề trang**: `<Mã Tổ> <Tên Tổ>`, nhãn trạng thái `StatusChip` (`Hoạt động` / `Ngừng hoạt động`), nút `Đổi Tổ trưởng` (chỉ hiện với `ADMIN`).
+    2. **Thông tin**: `Nghề`, `Tổ trưởng` (`<Họ tên> · <SĐT>` nếu được phép xem SĐT; `"Chưa có"` nếu chưa có).
+    3. **Thành viên**: bộ lọc `Thành phần tại ngày` (`atDate`), bảng thành viên theo đợt (`Họ tên`, `Vai trò`, `Từ ngày`, `Đến ngày`, `Ghi chú`, và cột `Thao tác` + nút `Thêm thành viên` chỉ hiện với `ADMIN`).
+    4. **Dự án tham gia**: bảng `Dự án` (`<Mã> · <Tên>`), `Tham gia từ` (`dd/mm/yyyy`), `Trạng thái dự án` (`StatusChip` theo `PROJECT_STATUS_LABEL`).
+    5. **Số liệu chất lượng**: `Công việc đã Hoàn tất: <completedTasks> · Tỷ lệ Đạt ở lần kiểm đầu: <firstPassRate>% (<passed>/<total>) | Chưa có · Số lần làm lại: <reworkCount> · Lần kiểm: <total> (Đạt <passed>, Không đạt <failed>)`.
+    6. **Công việc của Tổ**: bảng `Mã`, `Tên Công việc`, `Trạng thái` (`TaskStatusChip`) cho các Công việc thuộc dự án người xem được phân công, kèm dòng ghi chú `"Chi tiết Công việc chỉ hiện trong dự án bạn được phân công; dự án khác chỉ hiện số tổng hợp."`; khi trống hiển thị `"Chưa có"`.
+
+---
+
+## 4. Thiết kế chi tiết kiểm thử `TC-08` (`apps/api/src/test/tc-08.test.ts`)
+
+Viết tệp kiểm thử tích hợp `apps/api/src/test/tc-08.test.ts` chạy trên CSDL thật (`vinacon_app`), bao phủ toàn diện các yêu cầu của **FR-08** và **TC-08**:
+
+| STT | Kịch bản kiểm thử | Kỳ vọng |
 |---|---|---|
-| Quyền hiệu lực theo vai trò/kênh; không có vai trò Công nhân; gọi thẳng API không có quyền | TC-04 (RL-04), TC-67; `authz.test.ts` theo danh mục | Từ chối `403 FORBIDDEN` theo `actors`/`channels`; `PUBLIC` và `ANY` theo đúng hợp đồng; không tồn tại vai trò Công nhân trong tập quyền dự án/tài khoản; không thể vượt quyền bằng cách gọi API trực tiếp. |
-| Không lộ dữ liệu ngoài dự án, Tổ, khu vực hoặc đối tượng | TC-04; kiểm thử truy vấn theo `QUERIES`; kiểm thử danh sách ID nhiều phần tử | Truy vấn đối tượng đơn ngoài phạm vi trả `404 NOT_FOUND`; truy vấn danh sách chỉ trả dòng trong phạm vi; Tổ trưởng xem được trạng thái việc tiền nhiệm của Công việc Tổ mình nhưng gọi trực tiếp chi tiết Công việc Tổ khác vẫn nhận `404 NOT_FOUND`; nếu một ID trong nhóm không hợp lệ/ngoài quyền thì từ chối cả yêu cầu. |
-| Tổ trưởng không xem Công việc Tổ khác; Điều phối viên không giao ngoài khu vực | TC-04 tại M5 | Tổ trưởng xem Công việc Tổ khác nhận `404 NOT_FOUND`; Điều phối viên lập/giao/nhân bản/điều chỉnh ngoài khu vực phụ trách nhận `403 FORBIDDEN`; không làm thay đổi dữ liệu. |
-| Không tự kiểm hoặc tự xác nhận | TC-04/RL-05 tại M6; kiểm tra thêm `TASK_CONFIRM_COMPLETE` tại M8 | Trigger CSDL chặn cả ghi kết quả kiểm (`RULE` RL-05) lẫn xác nhận Hoàn tất (`BLOCKED` RL-17 / `SELF_CONFIRM`); `allowedActions` phản ánh đúng điều kiện khóa `NOT_OWN_CREW`. |
-| Khóa tài khoản/kết thúc vai trò/rút Tổ có hiệu lực ngay | TC-02, TC-07, TC-11, TC-12, TC-65–TC-67; tình huống khóa khi có hàng chờ | Yêu cầu trực tuyến mới bị từ chối ngay; quyền xử lý/ghi nhận vướng mắc tự chuyển theo bảng 3.6.2; dữ liệu lịch sử được giữ (RL-19). Ngoại lệ ngoại tuyến chỉ theo FR-53 và `docs/07` mục 4. |
-| Thông tin liên hệ và dữ liệu lịch sử | NFR-15, TC-08, TC-48–TC-50, TC-68; kiểm truy vấn hồ sơ và truy vết | `ACCOUNT_OPTIONS` và người ngoài dự án không nhận số điện thoại/email; Quản trị viên chỉ xem `AUDIT_LOG` cấp công ty; bản ghi cũ vẫn xem được trong phạm vi lịch sử đã quy định. |
+| 1 | **Lọc danh sách Tổ (`CREWS`) theo nghề, trạng thái, từ khóa (mã, tên Tổ, tên Tổ trưởng) và dự án (`FR-08 (1)`, `TC-08`)** | - Lọc theo `tradeId` chỉ trả các Tổ đúng nghề.<br>- Lọc theo `status: 'ACTIVE'` / `'INACTIVE'` chỉ trả các Tổ đúng trạng thái.<br>- Tìm theo `q` khớp mã Tổ (`TCT-01`), tên Tổ (`Tổ cốt thép`), hoặc họ tên Tổ trưởng (`Vũ Văn Hùng`).<br>- Lọc theo `projectId` chỉ trả các Tổ đang tham gia dự án đó (`left_on IS NULL`).<br>- Khi không truyền `projectId`, cả `ADMIN`, `PROJECT_MANAGER`, `COORDINATOR` đều tra cứu được Tổ cấp công ty (kể cả Tổ mới tạo chưa gắn dự án). |
+| 2 | **Kiểm quyền truy cập `CREWS` và `CREW_PROFILE` (`FR-04`, `FR-08`)** | - `ADMIN`, `PROJECT_MANAGER`, `COORDINATOR` trên kênh `WEB` gọi được `CREWS` và `CREW_PROFILE`.<br>- `QC` trên `WEB`/`MOBILE`, `CREW_LEADER` trên `MOBILE`, hoặc `PROJECT_MANAGER`/`COORDINATOR` gọi từ kênh `MOBILE` bị chặn `FORBIDDEN`.<br>- `PROJECT_MANAGER` / `COORDINATOR` truyền `projectId` của dự án mình không được phân công vào `CREWS` bị từ chối `NOT_FOUND` (404). |
+| 3 | **Hồ sơ Tổ (`CREW_PROFILE`) — số liệu chất lượng (`FR-08 (2), (4)`, `FR-46`, `RL-01`, `RL-18`)** | - Tổ mới tạo chưa có dữ liệu kiểm tra: `completedTasks = 0`, `firstPassRate = null` (hiển thị `"Chưa có"`), `reworkCount = 0`.<br>- Khi Tổ có Công việc đã `COMPLETED`, có lần kiểm đầu `FAIL`, lần kiểm lại `PASS`: `completedTasks`, `firstPassRate` (`0% (0/1)` hoặc tỷ lệ chính xác theo `v_first_inspection`), `reworkCount` phản ánh đúng.<br>- Khi một lần kiểm `FAIL` có vướng mắc gắn `inspection_id` được đánh dấu `external_cause = true` và đã `CLOSED` (`RL-18`), lần `FAIL` đó không tính vào `reworkCount` của Tổ.<br>- Công việc đã bị thu hồi khỏi Tổ (`revoked_at IS NOT NULL`) rồi do Tổ khác Hoàn tất không được tính vào `completedTasks` hay `tasks` của Tổ bị thu hồi. |
+| 4 | **Giới hạn phạm vi chi tiết Công việc (`RL-19`, `FR-08 (3)`) và ẩn số điện thoại ngoài dự án chung (`NFR-15`)** | - Thiết lập dự án thứ hai (`P2`) có Quản lý dự án riêng; Tổ `TCT-01` tham gia cả `NXA` và `P2`, có Công việc Hoàn tất ở cả `NXA` và `P2`.<br>- Khi Quản lý dự án hoặc Điều phối viên của `NXA` (không thuộc `P2`) xem `CREW_PROFILE` của `TCT-01`:<br>  + `stats.completedTasks` tính tổng hợp cả Công việc Hoàn tất ở `NXA` và `P2`.<br>  + `tasks` chỉ chứa các Công việc của `NXA`, tuyệt đối không chứa Công việc của `P2` (`RL-19`).<br>- Khi người xem không có dự án nào đang tham gia chung với một Tổ (và không phải `ADMIN`), `crew.leader.phone` và `leaderHistory[].phone` trả `null` (`NFR-15`). |
 
-`docs/03` mục 7 và `docs/10` mục 2 mô tả ma trận tự động cho `COMMANDS`; khi hoàn thiện, mở rộng kiểm tra quyền tương ứng cho `QUERIES` vì FR-04 áp dụng cả yêu cầu xem và đầu mục `QUERIES` yêu cầu mọi truy vấn lọc theo phạm vi. Ma trận phải kiểm đúng kỳ vọng (`403` khi sai vai trò/kênh hoặc thao tác ghi ngoài phạm vi; `404` khi truy vấn đọc đối tượng ngoài phạm vi; tôn trọng `PUBLIC`/`ANY`).
+---
 
-## 6. Thứ tự thực hiện và điều kiện đóng
+## 5. Danh mục tệp dự kiến tạo mới / cập nhật
 
-1. Bắt đầu từ M1, sửa các điểm lệch trong `authz/authorize.ts`, `authz/scopes.ts` và `http/register.ts` đã liệt kê ở mục 3 trước khi mở rộng sang các mốc sau. Không coi mã hiện có là đạt trước khi có kiểm thử chứng minh.
-2. Mỗi lệnh/truy vấn được hoàn thiện cùng kiểm thử quyền cho phép, từ chối (`403`/`404`), sai kênh và (khi có khóa đối tượng) ID không tồn tại/dữ liệu ngoài phạm vi ngay trong mốc triển khai nó; không dồn lỗi quyền đến cuối.
-3. Tạo `apps/api/src/test/tc-04.test.ts` cho tiêu chí TC-04; bổ sung `apps/api/src/test/authz.test.ts` theo `docs/03` mục 7, đồng thời mở rộng `authz-scopes.test.ts` để phủ đủ chín phạm vi, các khóa đặc thù (`fileKey`, `excludeProjectId`, `projectId` tùy chọn, đa khóa trong `AREA`) và danh sách nhiều phần tử. Bổ sung ca không tự xác nhận Hoàn tất tại M8 theo FR-04 (4).
-4. TC-04 tổng thể chỉ đóng sau M6 khi các endpoint Công việc/lần kiểm có đủ; ca riêng về không tự xác nhận Hoàn tất đóng tại M8 khi lệnh `TASK_CONFIRM_COMPLETE` được triển khai. M1 chỉ đóng các cổng M1 của `docs/11`, TC-67 và kiểm thử quyền nền.
-5. Chạy các kiểm thử API/kiểu/CSDL theo `AGENTS.md` và `docs/10` ở từng mốc triển khai; không sửa migration hay `packages/shared` nếu chưa được yêu cầu rõ. FR-04 hoàn tất khi mọi handler của `COMMANDS`/`QUERIES` đã có kiểm tra và lọc phù hợp, TC-04 và TC-67 đạt, không còn quyền ngoài danh mục hoặc dữ liệu ngoài phạm vi.
+1. `apps/api/src/test/tc-08.test.ts` *(tạo mới)* — Bộ kiểm thử tự động cho `TC-08` (FR-08).
+2. `apps/api/src/queries/CREWS.ts` *(cập nhật)* — Cho phép `PROJECT_MANAGER` và `COORDINATOR` tra cứu danh sách Tổ cấp công ty khi không lọc theo `projectId`, và lọc theo `project_crew` khi có `projectId`.
+3. `apps/api/src/queries/CREW_PROFILE.ts` *(cập nhật)* — Bổ sung `.where('assignment.revoked_at', 'is', null)` cho `completedTasks` và `tasks`.
+4. `apps/app/app/web/crews/index.tsx` (`MH-W02`) & `apps/app/app/web/crews/[crewId].tsx` (`MH-W03`) *(rà soát/cập nhật nhỏ)* — Đồng bộ tham số truy vấn `CREWS` trên `MH-W02` và nhãn trống `"Chưa có"` / hiển thị trạng thái dự án trên `MH-W03` đúng đặc tả `FR-08 (4)` và Figma.
 
-### Cần xác thực khi khảo sát thực tế
+---
 
-- Không có câu hỏi nghiệp vụ FR-04 còn mở trong nguồn đã đối chiếu (vai trò người ghi vướng mắc lúc tạo đã được ghi nhận trong `audit_log.actor_role` của thao tác `ISSUE_CREATE`, nên không còn nhập nhằng khi tính `reporterRightsHolders`).
-- Điểm kỹ thuật cần giữ nhất quán khi cài đặt ma trận `authz.test.ts`: tài liệu nêu tự sinh ca phủ cho `COMMANDS` (nhận `403`), còn với `QUERIES` phải phân biệt ca sai vai trò/kênh (nhận `403`) và ca đúng vai trò/kênh nhưng đối tượng ngoài phạm vi dự án/Tổ (nhận `404` hoặc danh sách rỗng theo từng truy vấn).
+## 6. Quy trình thực hiện và tiêu chí hoàn tất
+
+1. Viết kiểm thử `apps/api/src/test/tc-08.test.ts` theo mục 4 và chạy để xác nhận các điểm lệch hiện tại (TDD).
+2. Cập nhật `apps/api/src/queries/CREWS.ts`, `apps/api/src/queries/CREW_PROFILE.ts`, `apps/app/app/web/crews/index.tsx`, `apps/app/app/web/crews/[crewId].tsx`.
+3. Chạy toàn bộ bộ kiểm tra bắt buộc theo `AGENTS.md` mục 5:
+   ```bash
+   pnpm check
+   pnpm db:test
+   pnpm test
+   ```
+4. Đảm bảo 100% kiểm thử xanh trước khi báo cáo kết quả.

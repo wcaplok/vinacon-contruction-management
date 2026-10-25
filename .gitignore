@@ -5,3 +5,4 @@ storage/
 backup/
 .expo/
 web-dist/
+.maestro/

@@ -269,7 +269,7 @@ export const COMMANDS = {
     input: z.object({ crewMemberId: id }),
     dbActions: ['CREW_MEMBER_RETURN'],
     events: [],
-    notes: 'Thêm dòng WORKER mới cùng họ tên, ghi chú; valid_from = vn_today().',
+      notes: 'Cập nhật lại đúng dòng WORKER đã nghỉ; valid_from = vn_today(), valid_to = NULL.',
   }),
   CREW_MEMBER_EDIT: def({
     title: 'Sửa dòng thành viên nhập sai',
@@ -277,7 +277,7 @@ export const COMMANDS = {
     method: 'PATCH',
     path: '/crew-members/:crewMemberId',
     actors: ADMIN,
-    input: z.object({ crewMemberId: id, fullName: text(100).optional(), note: optText(255), validFrom: isoDate.optional(), validTo: isoDate.nullable().optional() }),
+      input: z.object({ crewMemberId: id, fullName: text(100).optional(), note: optText(255).nullable(), validFrom: isoDate.optional(), validTo: isoDate.nullable().optional() }),
     dbActions: ['CREW_MEMBER_EDIT'],
     events: [],
   }),

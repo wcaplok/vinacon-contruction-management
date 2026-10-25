@@ -1,11 +1,13 @@
+import { Platform } from 'react-native';
+
 export const color = {
   primary: '#1D4ED8',
   primaryLight: '#DBEAFE',
-  text: '#111827',
-  textMuted: '#6B7280',
-  border: '#E5E7EB',
+  text: '#1A1A1A',
+  textMuted: '#5C5C5C',
+  border: '#D4D4D4',
   bg: '#FFFFFF',
-  bgMuted: '#F9FAFB',
+  bgMuted: '#F3F4F6',
   overlay: 'rgba(17,24,39,0.45)',
   status: {
     gray: ['#F3F4F6', '#374151'],
@@ -18,7 +20,7 @@ export const color = {
 } as const;
 
 export const font = {
-  family: 'Inter',
+  family: Platform.select({ web: 'Inter, Arial, sans-serif', default: 'Inter' }) ?? 'Inter',
   mobile: { title: 20, body: 16, bodyStrong: 16, small: 14 },
   web: { title: 20, subtitle: 16, body: 14, bodyStrong: 14, small: 12 },
 } as const;

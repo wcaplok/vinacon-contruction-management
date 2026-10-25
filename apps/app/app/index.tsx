@@ -21,11 +21,16 @@ export default function IndexScreen() {
 
   const role = ROLE_PRIORITY.find((candidate) => project.roles.includes(candidate));
   if (!role) return <Redirect href="/account" />;
-  const screenCode = me.channel === 'WEB'
-    ? WEB_MENU[role as Exclude<typeof role, 'CREW_LEADER'>]?.[0]?.screen
-    : MOBILE_TABS[role as Exclude<typeof role, 'ADMIN'>]?.[0]?.screen;
+    const mobileTab = role === 'CREW_LEADER'
+      ? MOBILE_TABS.CREW_LEADER.find((tab) => SCREENS.find((candidate) => candidate.code === tab.screen)?.fr.includes('FR-06'))
+      : MOBILE_TABS[role as Exclude<typeof role, 'ADMIN'>]?.[0];
+    const screenCode = me.channel === 'WEB'
+      ? WEB_MENU[role as Exclude<typeof role, 'CREW_LEADER'>]?.[0]?.screen
+      : mobileTab?.screen;
   const screen = SCREENS.find((candidate) => candidate.code === screenCode);
   if (!screen) return <Redirect href="/account" />;
-  const route = screen.route.replace('[projectId]', String(project.id));
+    const route = screen.route
+      .replace('[projectId]', String(project.id))
+      .replace('[crewId]', String(project.crewIds[0] ?? ''));
   return <Redirect href={route as never} />;
 }

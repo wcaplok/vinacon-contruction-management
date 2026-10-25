@@ -1,4 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { font } from './theme';
 
 export interface DataColumn<T> { key: string; label: string; width?: number; render(row: T): React.ReactNode }
 
@@ -52,9 +53,9 @@ const styles = StyleSheet.create({
   scrollView: { flexGrow: 0, flexShrink: 0 },
   scrollContent: { alignItems: 'flex-start' },
   headerRow: { height: 40, flexDirection: 'row' },
-  header: { height: 40, paddingHorizontal: 12, paddingVertical: 10, color: '#5C5C5C', backgroundColor: '#F3F4F6', fontFamily: 'Arial', fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  header: { height: 40, paddingHorizontal: 12, paddingVertical: 10, color: '#5C5C5C', backgroundColor: '#F3F4F6', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   row: { height: 48, flexDirection: 'row' },
   dataCell: { height: 48, justifyContent: 'center', paddingHorizontal: 12, borderBottomWidth: 1, borderColor: '#D4D4D4', backgroundColor: '#FFFFFF' },
   emptyRow: { height: 96, justifyContent: 'center', borderBottomWidth: 1, borderColor: '#D4D4D4', backgroundColor: '#FFFFFF' },
-  emptyText: { paddingHorizontal: 12, color: '#5C5C5C', fontFamily: 'Arial', fontSize: 14, lineHeight: 20 },
+  emptyText: { paddingHorizontal: 12, color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
 });

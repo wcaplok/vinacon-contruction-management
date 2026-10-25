@@ -2,15 +2,15 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Blocker } from '@vinacon/shared';
 import { color } from './theme';
 
-export function RefusalDialog({ visible, message, blockers = [], onClose }: { visible: boolean; message: string; blockers?: Blocker[]; onClose(): void }) {
+export function RefusalDialog({ visible, title = 'Chưa thực hiện được', closeLabel = 'Đóng', message, blockers = [], onClose }: { visible: boolean; title?: string; closeLabel?: string; message: string; blockers?: Blocker[]; onClose(): void }) {
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <View style={styles.dialog}>
-          <Text style={styles.title}>Chưa thực hiện được</Text>
+            <Text style={styles.title}>{title}</Text>
           <Text>{message}</Text>
           {blockers.map((blocker, index) => <Text key={`${blocker.kind}-${blocker.refId ?? index}`} style={styles.blocker}>• {blocker.description}{blocker.todo ? ` — ${blocker.todo}` : ''}</Text>)}
-          <Pressable onPress={onClose} style={styles.button}><Text style={styles.buttonText}>Đóng</Text></Pressable>
+            <Pressable onPress={onClose} style={styles.button}><Text style={styles.buttonText}>{closeLabel}</Text></Pressable>
         </View>
       </View>
     </Modal>

@@ -11,6 +11,8 @@
     "check": "pnpm -r typecheck && pnpm --filter @vinacon/shared check",
     "gen-docs": "pnpm --filter @vinacon/shared gen-docs",
     "dev:api": "pnpm --filter @vinacon/api dev",
+    "dev:web": "pnpm --filter @vinacon/app exec expo start --web --port 8081",
+    "dev:mobile": "pnpm --filter @vinacon/app exec expo start --port 8082",
     "dev:app": "pnpm --filter @vinacon/app start",
     "test": "bash scripts/test.sh"
   }

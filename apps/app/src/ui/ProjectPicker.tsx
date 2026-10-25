@@ -4,7 +4,11 @@ import { PROJECT_STATUS_LABEL } from '@vinacon/shared';
 import { useSession } from '../session';
 import { color } from './theme';
 
-export function ProjectPicker() {
+interface ProjectPickerProps {
+  compact?: boolean;
+}
+
+export function ProjectPicker({ compact = false }: ProjectPickerProps) {
   const { me, selectedProjectId, selectProject } = useSession();
   const [visible, setVisible] = useState(false);
   const projects = me?.projects ?? [];
@@ -12,9 +16,10 @@ export function ProjectPicker() {
   if (projects.length === 0) return null;
   return (
     <>
-      <Pressable onPress={() => setVisible(true)} style={styles.trigger} accessibilityRole="button">
-        <Text style={styles.label}>Dự án</Text>
-        <Text numberOfLines={1} style={styles.value}>{selected?.code} · {selected?.name}{selected?.status === 'CLOSED' ? ' · chỉ xem' : ''}</Text>
+        <Pressable onPress={() => setVisible(true)} style={[styles.trigger, compact && styles.triggerCompact]} accessibilityRole="button">
+          {!compact ? <Text style={styles.label}>Dự án</Text> : null}
+          <Text numberOfLines={1} style={[styles.value, compact && styles.valueCompact]}>{selected?.code} · {selected?.name}{selected?.status === 'CLOSED' ? ' · chỉ xem' : ''}</Text>
+          {compact ? <Text style={styles.chevron}>▾</Text> : null}
       </Pressable>
       <Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}>
         <View style={styles.overlay}>
@@ -32,4 +37,15 @@ export function ProjectPicker() {
   );
 }
 
-const styles = StyleSheet.create({ trigger: { width: '100%', minWidth: 0, flexShrink: 1, gap: 2, paddingVertical: 6, paddingHorizontal: 10, borderWidth: 1, borderColor: color.border, borderRadius: 8 }, label: { color: color.textMuted, fontSize: 12 }, value: { minWidth: 0, flexShrink: 1, color: color.text, fontWeight: '600' }, status: { color: color.textMuted, fontSize: 13 }, overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: color.overlay }, list: { maxHeight: '70%', backgroundColor: color.bg, borderRadius: 10 }, option: { gap: 4, padding: 16, borderBottomWidth: 1, borderColor: color.border } });
+const styles = StyleSheet.create({
+  trigger: { width: '100%', minWidth: 0, flexShrink: 1, gap: 2, paddingVertical: 6, paddingHorizontal: 10, borderWidth: 1, borderColor: color.border, borderRadius: 8 },
+  triggerCompact: { width: undefined, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 0, paddingHorizontal: 0, borderWidth: 0, borderRadius: 0 },
+  label: { color: color.textMuted, fontSize: 12 },
+  value: { minWidth: 0, flexShrink: 1, color: color.text, fontWeight: '600' },
+  valueCompact: { flex: 1 },
+  chevron: { color: color.textMuted, fontSize: 14 },
+  status: { color: color.textMuted, fontSize: 13 },
+  overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: color.overlay },
+  list: { maxHeight: '70%', backgroundColor: color.bg, borderRadius: 10 },
+  option: { gap: 4, padding: 16, borderBottomWidth: 1, borderColor: color.border },
+});

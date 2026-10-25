@@ -3,6 +3,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, Vi
 import { ROLE_LABEL, ROLE_PRIORITY, SCREENS, WEB_MENU, type Role } from '@vinacon/shared';
 import { useSession } from '../session';
 import { ProjectPicker } from './ProjectPicker';
+import { font } from './theme';
 
 export function WebShell() {
   const { me, selectedProjectId } = useSession();
@@ -56,22 +57,22 @@ const styles = StyleSheet.create({
   root: { flex: 1, width: '100%', minHeight: '100%', backgroundColor: '#FFFFFF' },
   header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 24, paddingHorizontal: 24, borderBottomWidth: 1, borderColor: '#D4D4D4', backgroundColor: '#FFFFFF' },
   headerCompact: { gap: 12, paddingHorizontal: 16 },
-  brand: { color: '#1D4ED8', fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  brand: { color: '#1D4ED8', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   projectPicker: { flexShrink: 1, maxWidth: 360 },
   projectPickerCompact: { flex: 1, maxWidth: 180, minWidth: 0 },
   notification: { width: 40, height: 40, marginLeft: 'auto', alignItems: 'center', justifyContent: 'center' },
   notificationCompact: { marginLeft: 0 },
   notificationIcon: { width: 24, height: 24 },
   account: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  accountName: { maxWidth: 280, flexShrink: 1, color: '#1A1A1A', fontSize: 14, lineHeight: 20 },
+  accountName: { maxWidth: 280, flexShrink: 1, color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   avatar: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: '#E5E7EB' },
-  avatarInitial: { color: '#1A1A1A', fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  avatarInitial: { color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '500' },
   body: { flex: 1, minHeight: 0, width: '100%', flexDirection: 'row' },
   bodyCompact: { flexDirection: 'column' },
   sidebar: { width: 240, minWidth: 240, flexBasis: 240, flexGrow: 0, flexShrink: 0, padding: 12, borderRightWidth: 1, borderColor: '#D4D4D4', backgroundColor: '#F3F4F6' },
   sidebarCompact: { width: '100%', minWidth: 0, flexBasis: 'auto', paddingVertical: 6, paddingHorizontal: 12, borderRightWidth: 0, borderBottomWidth: 1 },
   sidebarContentCompact: { alignItems: 'center', gap: 4 },
-  link: { paddingVertical: 10, paddingHorizontal: 12, marginBottom: 4, color: '#1A1A1A', fontSize: 14, lineHeight: 20, borderRadius: 6 },
+  link: { paddingVertical: 10, paddingHorizontal: 12, marginBottom: 4, color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20, borderRadius: 6 },
   linkCompact: { marginBottom: 0, flexShrink: 0 },
   active: { color: '#1D4ED8', backgroundColor: '#DBEAFE', fontWeight: '600' },
   content: { flex: 1, minWidth: 0, padding: 24, backgroundColor: '#FFFFFF' },

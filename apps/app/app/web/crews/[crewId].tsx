@@ -1,0 +1,389 @@
+// MH-W03 Hồ sơ Tổ
+import { useMemo, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { CREW_MEMBER_ROLES, CREW_MEMBER_ROLE_LABEL, CREW_STATUSES, CREW_STATUS_LABEL, COMMANDS, PROJECT_STATUSES, PROJECT_STATUS_LABEL, SCREENS, TASK_STATUSES } from '@vinacon/shared';
+import { z } from 'zod';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ApiClientError } from '../../../src/api/client';
+import { useCmd, useQ } from '../../../src/api/hooks';
+import { useSession } from '../../../src/session';
+import { fmtDate } from '../../../src/format';
+import { Button } from '../../../src/ui/Button';
+import { DataTable, type DataColumn } from '../../../src/ui/DataTable';
+import { DateField } from '../../../src/ui/DateField';
+import { Field } from '../../../src/ui/Field';
+import { SelectField } from '../../../src/ui/SelectField';
+import { StatusChip } from '../../../src/ui/StatusChip';
+import { TaskStatusChip } from '../../../src/ui/TaskStatusChip';
+import { color, font } from '../../../src/ui/theme';
+
+const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W03');
+const profileSchema = z.object({
+  crew: z.object({
+    id: z.number(), code: z.string(), name: z.string(), tradeId: z.number(), tradeName: z.string(),
+    status: z.enum(CREW_STATUSES), note: z.string().nullable(),
+    leader: z.object({ id: z.number(), accountId: z.number(), fullName: z.string(), phone: z.string().nullable() }).nullable(),
+  }),
+  leaderHistory: z.array(z.object({
+    id: z.number(), accountId: z.number(), fullName: z.string(), phone: z.string().nullable(),
+    validFrom: z.string(), validTo: z.string().nullable(), note: z.string().nullable(),
+  })),
+  members: z.array(z.object({
+    id: z.number(), fullName: z.string(), role: z.enum(CREW_MEMBER_ROLES), accountId: z.number().nullable(),
+    note: z.string().nullable(), validFrom: z.string(), validTo: z.string().nullable(),
+  })),
+  projects: z.array(z.object({
+      projectCrewId: z.number(), projectId: z.number(), code: z.string(), name: z.string(), status: z.enum(PROJECT_STATUSES),
+    joinedOn: z.string(), leftOn: z.string().nullable(), leaveReason: z.string().nullable(),
+  })),
+  stats: z.object({
+    completedTasks: z.number(), firstPassRate: z.number().nullable(), firstPassPassed: z.number(), firstPassTotal: z.number(),
+    reworkCount: z.number(), inspectionTotal: z.number(), inspectionPassed: z.number(), inspectionFailed: z.number(),
+  }),
+  tasks: z.array(z.object({
+    id: z.number(), projectId: z.number(), projectCode: z.string(), code: z.string(), name: z.string(),
+    status: z.enum(TASK_STATUSES),
+  })),
+});
+const accountOptionsSchema = z.array(z.object({ id: z.number(), fullName: z.string(), jobTitle: z.string().nullable() }));
+const memberActionLabel = {
+  add: COMMANDS.CREW_MEMBER_ADD.title.replace(/ Tổ$/, ''),
+  edit: COMMANDS.CREW_MEMBER_EDIT.title.replace(/ dòng thành viên nhập sai$/, ''),
+  editDialog: COMMANDS.CREW_MEMBER_EDIT.title.replace(/ nhập sai$/, ''),
+  leave: COMMANDS.CREW_MEMBER_LEAVE.title,
+  return: COMMANDS.CREW_MEMBER_RETURN.title,
+};
+type Profile = z.infer<typeof profileSchema>;
+type CrewMember = Profile['members'][number];
+type CrewTask = Profile['tasks'][number];
+
+export default function CrewProfileScreen() {
+  const { crewId: rawCrewId } = useLocalSearchParams<{ crewId: string }>();
+  const crewId = Number(rawCrewId);
+  const validCrewId = Number.isSafeInteger(crewId) && crewId > 0;
+  const { me } = useSession();
+  const isAdmin = Boolean(me?.isAdmin);
+  const [atDate, setAtDate] = useState('');
+  const [dialog, setDialog] = useState<'add' | 'edit' | 'changeLeader' | null>(null);
+  const [selectedMember, setSelectedMember] = useState<CrewMember | null>(null);
+  const [fullName, setFullName] = useState('');
+  const [note, setNote] = useState('');
+  const [validFrom, setValidFrom] = useState('');
+  const [validTo, setValidTo] = useState('');
+  const [newLeaderAccountId, setNewLeaderAccountId] = useState('');
+  const [leaderChangeReason, setLeaderChangeReason] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const profileQuery = useQ('CREW_PROFILE', { crewId, atDate: atDate || undefined }, { enabled: validCrewId });
+  const profile = useMemo(() => profileQuery.data ? profileSchema.parse(profileQuery.data) : null, [profileQuery.data]);
+  const accountOptionsQuery = useQ('ACCOUNT_OPTIONS', {}, { enabled: isAdmin && dialog === 'changeLeader' });
+  const accountOptions = useMemo(() => accountOptionsQuery.data ? accountOptionsSchema.parse(accountOptionsQuery.data) : [], [accountOptionsQuery.data]);
+  const leaderOptions = useMemo(() => accountOptions
+    .filter((account) => account.id !== profile?.crew.leader?.accountId)
+    .map((account) => ({ value: String(account.id), label: account.jobTitle ? `${account.fullName} · ${account.jobTitle}` : account.fullName })),
+  [accountOptions, profile?.crew.leader?.accountId]);
+  const addMember = useCmd('CREW_MEMBER_ADD', { invalidate: ['CREW_PROFILE', 'CREW_MEMBERS'] });
+  const editMember = useCmd('CREW_MEMBER_EDIT', { invalidate: ['CREW_PROFILE', 'CREW_MEMBERS'] });
+  const leaveMember = useCmd('CREW_MEMBER_LEAVE', { invalidate: ['CREW_PROFILE', 'CREW_MEMBERS'] });
+  const returnMember = useCmd('CREW_MEMBER_RETURN', { invalidate: ['CREW_PROFILE', 'CREW_MEMBERS'] });
+  const changeLeader = useCmd('CREW_CHANGE_LEADER', { invalidate: ['CREW_PROFILE', 'CREWS', 'CREW_MEMBERS'] });
+  const isBusy = addMember.isPending || editMember.isPending || leaveMember.isPending || returnMember.isPending || changeLeader.isPending;
+  const members = profile?.members ?? [];
+  function openAdd() {
+    setFullName('');
+    setNote('');
+    setFormError(null);
+    setDialog('add');
+  }
+
+  function openChangeLeader() {
+    setNewLeaderAccountId('');
+    setLeaderChangeReason('');
+    setFormError(null);
+    setMessage(null);
+    setDialog('changeLeader');
+  }
+
+  function openEdit(member: CrewMember) {
+    setSelectedMember(member);
+    setFullName(member.fullName);
+    setNote(member.note ?? '');
+    setValidFrom(member.validFrom);
+    setValidTo(member.validTo ?? '');
+    setFormError(null);
+    setDialog('edit');
+  }
+
+  function closeDialog() {
+    setDialog(null);
+    setSelectedMember(null);
+    setFormError(null);
+    setNewLeaderAccountId('');
+    setLeaderChangeReason('');
+  }
+
+  async function saveMember() {
+    setFormError(null);
+    if (!profile) return;
+    if (dialog === 'edit' && validTo && validTo < validFrom) {
+      setFormError('Đến ngày không được trước từ ngày');
+      return;
+    }
+    try {
+      if (dialog === 'add') {
+        const values = { crewId: profile.crew.id, fullName, ...(note.trim() ? { note: note.trim() } : {}) };
+        const parsed = COMMANDS.CREW_MEMBER_ADD.input.parse(values);
+        await addMember.mutateAsync(parsed);
+        setMessage('Đã thêm thành viên.');
+      } else if (dialog === 'edit' && selectedMember) {
+        const parsed = COMMANDS.CREW_MEMBER_EDIT.input.parse({
+          crewMemberId: selectedMember.id,
+          fullName: fullName.trim(),
+          note: note.trim() || null,
+          validFrom,
+          validTo: validTo || null,
+        });
+        await editMember.mutateAsync(parsed);
+        setMessage('Đã cập nhật dòng thành viên.');
+      }
+      closeDialog();
+    } catch (error) {
+      const apiError = error instanceof ApiClientError ? error.body.error : null;
+      const dateMessage = apiError?.fields?.validTo;
+      if (dateMessage) setFormError(dateMessage);
+      else setFormError(error instanceof Error ? error.message : 'Không thể lưu thành viên.');
+    }
+  }
+
+  async function saveLeaderChange() {
+    setFormError(null);
+    if (!profile) return;
+    if (!newLeaderAccountId) {
+      setFormError('Bắt buộc chọn Tổ trưởng mới');
+      return;
+    }
+    if (!leaderChangeReason.trim()) {
+      setFormError('Bắt buộc nhập lý do');
+      return;
+    }
+    try {
+      const parsed = COMMANDS.CREW_CHANGE_LEADER.input.parse({
+        crewId: profile.crew.id,
+        newLeaderAccountId: Number(newLeaderAccountId),
+        reason: leaderChangeReason.trim(),
+      });
+      await changeLeader.mutateAsync(parsed);
+      closeDialog();
+      setMessage('Đã đổi Tổ trưởng.');
+    } catch (error) {
+      const apiError = error instanceof ApiClientError ? error.body.error : null;
+      setFormError(apiError?.fields?.reason ?? (error instanceof Error ? error.message : 'Không thể đổi Tổ trưởng.'));
+    }
+  }
+
+  async function applyMemberAction(member: CrewMember, action: 'leave' | 'return') {
+    setMessage(null);
+    setFormError(null);
+    try {
+      if (action === 'leave') await leaveMember.mutateAsync({ crewMemberId: member.id });
+      else await returnMember.mutateAsync({ crewMemberId: member.id });
+      setMessage(action === 'leave' ? 'Đã ghi nhận thành viên nghỉ.' : 'Đã ghi nhận thành viên quay lại.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Không thể cập nhật thành viên.');
+    }
+  }
+
+  const columns = useMemo<DataColumn<CrewMember>[]>(() => [
+    { key: 'name', label: 'Họ tên', width: 220, render: (member) => <Text numberOfLines={1} style={styles.cell}>{member.fullName}</Text> },
+    { key: 'role', label: 'Vai trò', width: 140, render: (member) => <Text style={styles.cell}>{CREW_MEMBER_ROLE_LABEL[member.role]}</Text> },
+    { key: 'from', label: 'Từ ngày', width: 130, render: (member) => <Text style={styles.cell}>{fmtDate(member.validFrom)}</Text> },
+    { key: 'to', label: 'Đến ngày', width: 130, render: (member) => <Text style={styles.cell}>{member.validTo ? fmtDate(member.validTo) : '—'}</Text> },
+    { key: 'note', label: 'Ghi chú', width: 220, render: (member) => <Text numberOfLines={1} style={styles.cell}>{member.note || '—'}</Text> },
+    ...(isAdmin ? [{
+      key: 'actions', label: 'Thao tác', width: 160, render: (member: CrewMember) => member.role !== CREW_MEMBER_ROLES[1]
+        ? <Text style={styles.cell}>—</Text>
+        : <View style={styles.rowActions}>
+          <Pressable accessibilityRole="button" onPress={() => openEdit(member)}><Text style={styles.actionText}>Sửa</Text></Pressable>
+            {member.validTo === null
+            ? <Pressable accessibilityRole="button" disabled={isBusy} onPress={() => void applyMemberAction(member, 'leave')}><Text style={styles.actionText}>{memberActionLabel.leave}</Text></Pressable>
+              : !atDate
+                ? <Pressable accessibilityRole="button" disabled={isBusy} onPress={() => void applyMemberAction(member, 'return')}><Text style={styles.actionText}>{memberActionLabel.return}</Text></Pressable>
+                : null}
+        </View>,
+    }] : []),
+      ], [atDate, isAdmin, isBusy]);
+
+  const projectColumns: DataColumn<Profile['projects'][number]>[] = [
+    { key: 'project', label: 'Dự án', width: 320, render: (project) => <Text style={styles.cell}>{project.code} · {project.name}</Text> },
+    { key: 'joined', label: 'Tham gia từ', width: 160, render: (project) => <Text style={styles.cell}>{fmtDate(project.joinedOn)}</Text> },
+    { key: 'status', label: 'Trạng thái dự án', width: 220, render: (project) => <StatusChip label={PROJECT_STATUS_LABEL[project.status]} colorName="blue" /> },
+  ];
+  const taskColumns: DataColumn<CrewTask>[] = [
+    { key: 'code', label: 'Mã', width: 130, render: (task) => <Text style={styles.cell}>{task.code}</Text> },
+    { key: 'name', label: 'Tên Công việc', width: 280, render: (task) => <Text numberOfLines={1} style={styles.cell}>{task.name}</Text> },
+    { key: 'status', label: 'Trạng thái', width: 170, render: (task) => <TaskStatusChip status={task.status} /> },
+  ];
+
+  if (!SCREEN || !validCrewId) return <Text style={styles.stateMessage}>Không tìm thấy hồ sơ Tổ.</Text>;
+  if (profileQuery.isLoading) return <Text style={styles.stateMessage}>Đang tải hồ sơ Tổ…</Text>;
+  if (profileQuery.error || !profile) return <Text accessibilityRole="alert" style={styles.error}>{profileQuery.error instanceof Error ? profileQuery.error.message : 'Không tải được hồ sơ Tổ.'}</Text>;
+
+  const { crew, stats } = profile;
+  const rate = stats.firstPassRate === null
+    ? 'Chưa có'
+    : `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(stats.firstPassRate)}% (${stats.firstPassPassed}/${stats.firstPassTotal})`;
+
+  return (
+    <ScrollView contentContainerStyle={styles.page}>
+      <View style={styles.heading}>
+        <View style={styles.titleLine}>
+          <Text style={styles.title}>{crew.code} {crew.name}</Text>
+          <StatusChip label={CREW_STATUS_LABEL[crew.status]} colorName={crew.status === CREW_STATUSES[0] ? 'green' : 'gray'} style={styles.statusChip} textStyle={styles.statusText} />
+            {isAdmin ? <Button size="compact" kind="secondary" label={COMMANDS.CREW_CHANGE_LEADER.title} disabled={isBusy} onPress={openChangeLeader} /> : null}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Thông tin</Text>
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Nghề</Text>
+          <Text style={styles.infoValue}>{crew.tradeName}</Text>
+        </View>
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Tổ trưởng</Text>
+          <Text style={styles.infoValue}>{crew.leader ? `${crew.leader.fullName}${crew.leader.phone ? ` · ${crew.leader.phone}` : ''}` : 'Chưa có'}</Text>
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Thành viên</Text>
+        <View style={styles.dateFilter}>
+          <DateField label="Thành phần tại ngày" value={atDate} onChangeText={setAtDate} />
+          {atDate ? <Button size="compact" kind="secondary" label="Xóa lọc ngày" onPress={() => setAtDate('')} /> : null}
+        </View>
+        {message ? <Text accessibilityLiveRegion="polite" style={styles.success}>{message}</Text> : null}
+        <DataTable columns={columns} rows={members} getRowKey={(member) => member.id} emptyLabel="Chưa có thành viên." />
+        {isAdmin ? <Button size="compact" kind="secondary" label={memberActionLabel.add} onPress={openAdd} /> : null}
+        <Text style={styles.note}>Công nhân không có tài khoản. Khi quay lại, hệ thống cập nhật chính dòng thành viên đã nghỉ.</Text>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Dự án tham gia</Text>
+        <DataTable columns={projectColumns} rows={profile.projects} getRowKey={(project) => project.projectCrewId} emptyLabel="Chưa tham gia dự án." />
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Số liệu chất lượng</Text>
+        <Text style={styles.body}>Công việc đã Hoàn tất: {stats.completedTasks} · Tỷ lệ Đạt ở lần kiểm đầu: {rate} · Số lần làm lại: {stats.reworkCount} · Lần kiểm: {stats.inspectionTotal} (Đạt {stats.inspectionPassed}, Không đạt {stats.inspectionFailed})</Text>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Công việc của Tổ</Text>
+        <DataTable columns={taskColumns} rows={profile.tasks} getRowKey={(task) => `${task.projectId}-${task.id}`} emptyLabel="Chưa có Công việc trong dự án bạn được phân công." />
+        <Text style={styles.note}>Chi tiết Công việc chỉ hiện trong dự án bạn được phân công; dự án khác chỉ hiện số tổng hợp.</Text>
+      </View>
+
+      <Modal transparent visible={dialog !== null} animationType="fade" onRequestClose={closeDialog}>
+        <View style={styles.overlay}>
+              <View style={[styles.dialog, dialog === 'changeLeader' && styles.changeLeaderDialog]}>
+                <Text style={styles.dialogTitle}>{dialog === 'add'
+                  ? `${memberActionLabel.add} – ${crew.name}`
+                  : dialog === 'changeLeader'
+                    ? `${COMMANDS.CREW_CHANGE_LEADER.title} ${crew.code} ${crew.name}`
+                    : memberActionLabel.editDialog}</Text>
+              <ScrollView contentContainerStyle={[styles.formFields, dialog === 'changeLeader' && styles.changeLeaderFields]} keyboardShouldPersistTaps="handled">
+                {dialog === 'changeLeader' ? <>
+                  <Field
+                    label="Tổ trưởng hiện tại"
+                    value={crew.leader ? `${crew.leader.fullName}${crew.leader.phone ? ` · ${crew.leader.phone}` : ''}` : 'Chưa có'}
+                    editable={false}
+                    style={styles.readonlyField}
+                  />
+                  <SelectField
+                    label="Tổ trưởng mới"
+                    required
+                    value={newLeaderAccountId}
+                    options={leaderOptions}
+                    placeholder="Chọn tài khoản đang Hoạt động"
+                    onChange={(value) => { setNewLeaderAccountId(value); setFormError(null); }}
+                    error={!newLeaderAccountId ? formError ?? undefined : undefined}
+                    style={styles.compactSelect}
+                  />
+                  {accountOptionsQuery.isLoading ? <Text style={styles.note}>Đang tải danh sách tài khoản…</Text> : null}
+                  {accountOptionsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{accountOptionsQuery.error instanceof Error ? accountOptionsQuery.error.message : 'Không tải được danh sách tài khoản.'}</Text> : null}
+                  {!accountOptionsQuery.isLoading && !accountOptionsQuery.error && leaderOptions.length === 0 ? <Text style={styles.note}>Chưa có tài khoản đang Hoạt động để chọn.</Text> : null}
+                  <Pressable accessibilityRole="link" onPress={() => { closeDialog(); router.push('/web/accounts' as never); }}>
+                    <Text style={styles.accountLink}>Chưa có tài khoản? Tạo tài khoản ›</Text>
+                  </Pressable>
+                  <Field
+                    label="Lý do"
+                    required
+                    placeholder="Nhập lý do"
+                    value={leaderChangeReason}
+                    onChangeText={(value) => { setLeaderChangeReason(value); setFormError(null); }}
+                    multiline
+                    error={newLeaderAccountId ? formError ?? undefined : undefined}
+                    style={styles.reasonField}
+                  />
+                  <Text style={styles.note}>Tổ trưởng mới thao tác mọi Công việc của Tổ ở các dự án Tổ đang tham gia; Tổ trưởng cũ mất quyền trên các Công việc đó. Điều phối viên có Công việc mở của Tổ được báo.</Text>
+                </> : <>
+                  <Field label="Họ tên" required placeholder="Nhập họ tên" value={fullName} onChangeText={setFullName} />
+                  <Field label="Ghi chú" placeholder="Nhập ghi chú" value={note} onChangeText={setNote} multiline />
+                  {dialog === 'edit' ? <>
+                    <DateField label="Từ ngày" value={validFrom} onChangeText={setValidFrom} />
+                    <DateField label="Đến ngày" value={validTo} onChangeText={setValidTo} error={formError ?? undefined} />
+                    <Text style={styles.note}>Đến ngày không được trước Từ ngày. Mỗi lần sửa được ghi vào lịch sử thay đổi (giá trị cũ → mới).</Text>
+                  </> : <Text style={styles.note}>Từ ngày tự ghi là hôm nay. Thành viên không có tài khoản.</Text>}
+                  {formError && dialog !== 'edit' ? <Text accessibilityRole="alert" style={styles.error}>{formError}</Text> : null}
+                </>}
+            </ScrollView>
+            <View style={styles.dialogActions}>
+              <Button size="compact" kind="secondary" label="Quay lại" onPress={closeDialog} />
+                <Button
+                  size="compact"
+                  label={isBusy ? 'Đang lưu…' : dialog === 'changeLeader' ? 'Xác nhận' : 'Lưu'}
+                  disabled={isBusy || (dialog === 'changeLeader' ? !newLeaderAccountId || !leaderChangeReason.trim() || accountOptionsQuery.isLoading : !fullName.trim())}
+                  onPress={() => void (dialog === 'changeLeader' ? saveLeaderChange() : saveMember())}
+                />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { gap: 16, paddingBottom: 24, backgroundColor: color.bg },
+  heading: { gap: 0 },
+  titleLine: { minHeight: 36, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
+  title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
+  statusChip: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
+  statusText: { fontFamily: font.family, fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  section: { gap: 8, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
+  sectionTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  infoLabel: { width: 150, color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  infoValue: { flex: 1, minWidth: 0, color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  body: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  dateFilter: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 },
+  rowActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  actionText: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  cell: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  note: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 16 },
+  success: { color: '#166534', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  error: { color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  stateMessage: { padding: 20, color: color.text },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: color.overlay },
+  dialog: { width: '100%', maxWidth: 560, maxHeight: '90%', gap: 16, padding: 24, borderRadius: 12, backgroundColor: color.bg },
+    changeLeaderDialog: { maxWidth: 400, gap: 12 },
+  dialogTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  formFields: { gap: 16, paddingBottom: 4 },
+    changeLeaderFields: { gap: 12 },
+    readonlyField: { minHeight: 36, paddingVertical: 8, backgroundColor: '#E5E7EB', color: '#8A8A8A' },
+    compactSelect: { minHeight: 36 },
+    reasonField: { minHeight: 72, paddingVertical: 8, textAlignVertical: 'top' },
+    accountLink: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
+});

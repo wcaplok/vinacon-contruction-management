@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import Constants from 'expo-constants';
 import {
   COMMANDS,
   QUERIES,
@@ -11,7 +12,17 @@ import {
 } from '@vinacon/shared';
 import { getStoredToken } from '../session-storage';
 
-const apiRoot = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1').replace(/\/$/, '');
+const apiRoot = (process.env.EXPO_PUBLIC_API_URL ?? defaultApiRoot()).replace(/\/$/, '');
+
+function defaultApiRoot(): string {
+  if (Platform.OS === 'web') return 'http://localhost:3000/api/v1';
+
+  const hostUri = Constants.expoConfig?.hostUri;
+  if (!hostUri) return 'http://localhost:3000/api/v1';
+
+  const expoUrl = new URL(hostUri.includes('://') ? hostUri : `http://${hostUri}`);
+  return `http://${expoUrl.hostname}:3000/api/v1`;
+}
 
 export class ApiClientError extends Error {
   readonly status: number;

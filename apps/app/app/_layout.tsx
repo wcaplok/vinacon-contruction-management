@@ -1,7 +1,8 @@
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StatusBar } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider } from '../src/session';
 
 export default function RootLayout() {
@@ -27,10 +28,13 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <SessionProvider>
-        <Stack screenOptions={{ headerShown: false }} />
-      </SessionProvider>
-    </QueryClientProvider>
+      <SafeAreaProvider>
+        <StatusBar barStyle="dark-content" backgroundColor="#ffffff" translucent={false} />
+        <QueryClientProvider client={queryClient}>
+          <SessionProvider>
+            <Stack screenOptions={{ headerShown: false }} />
+          </SessionProvider>
+        </QueryClientProvider>
+      </SafeAreaProvider>
   );
 }

@@ -1,4 +1,13 @@
-import { HTTP_STATUS, parseDbRuleMessage, type Blocker, type ErrorCode } from '@vinacon/shared';
+import {
+  HTTP_STATUS,
+  ISSUE_STATUS_LABEL,
+  TASK_STATUS_LABEL,
+  parseDbRuleMessage,
+  type Blocker,
+  type ErrorCode,
+  type IssueStatus,
+  type TaskStatus,
+} from '@vinacon/shared';
 import { sql } from 'kysely';
 import { db } from './kysely';
 
@@ -36,11 +45,20 @@ const constraintMessages: Record<string, string> = {
   ck_crew_member_account: 'Tổ trưởng phải gắn với một tài khoản',
   ck_crew_member_dates: 'Đến ngày không được trước từ ngày',
   ck_crew_member_name: 'Họ tên không được để trống',
+  uq_project_code: 'Mã đã có, chọn mã khác',
+  ck_project_status: 'Trạng thái dự án không hợp lệ',
+  ck_project_dates: 'Ngày kết thúc dự kiến không được trước ngày bắt đầu dự kiến',
+  uq_member_active: 'Người này đã có vai trò này trong dự án',
+  ck_member_role: 'Vai trò thành viên dự án không hợp lệ',
+  ck_member_dates: 'Thời điểm kết thúc không được trước thời điểm bắt đầu',
 };
 
 const missingReferenceMessages: Record<string, string> = {
   crew_trade_id_fkey: 'Không tìm thấy nghề',
   crew_member_account_id_fkey: 'Không tìm thấy tài khoản Tổ trưởng',
+  project_created_by_fkey: 'Không tìm thấy tài khoản người tạo',
+  project_member_project_id_fkey: 'Không tìm thấy dự án',
+  project_member_account_id_fkey: 'Không tìm thấy tài khoản',
 };
 
 export function mapDbError(error: unknown): ApiError {
@@ -82,4 +100,45 @@ export async function blockersForOpenCrewTasks(crewId: number): Promise<Blocker[
     description: `${row.project_code} ${row.project_name}: còn ${row.open_count} Công việc đang mở`,
     todo: 'Hoàn tất, thu hồi hoặc hủy các Công việc còn mở trước khi ngừng hoạt động Tổ',
   }));
+}
+
+export async function blockersForProjectClose(projectId: number): Promise<Blocker[]> {
+  const tasks = await db
+    .selectFrom('task')
+    .select(['id', 'code', 'name', 'status'])
+    .where('project_id', '=', String(projectId))
+    .where('status', 'not in', ['COMPLETED', 'CANCELLED'])
+    .orderBy('code')
+    .execute();
+  const issues = await db
+    .selectFrom('issue as issue')
+    .innerJoin('task as task', 'task.id', 'issue.task_id')
+    .select([
+      'issue.id as id',
+      'issue.content as content',
+      'issue.status as status',
+      'task.code as taskCode',
+    ])
+    .where('task.project_id', '=', String(projectId))
+    .where('issue.status', '<>', 'CLOSED')
+    .orderBy('issue.id')
+    .execute();
+
+  const todo = 'Hủy Công việc không làm nữa, xử lý và đóng vướng mắc còn mở.';
+  return [
+    ...tasks.map((task) => ({
+      kind: 'OPEN_TASK',
+      refId: Number(task.id),
+      description: `${task.code} ${task.name}: ${TASK_STATUS_LABEL[task.status as TaskStatus]}`,
+      todo,
+      screen: 'MH-W16',
+    })),
+    ...issues.map((issue) => ({
+      kind: 'OPEN_ISSUE',
+      refId: Number(issue.id),
+      description: `Vướng mắc: ${issue.content} (${issue.taskCode}): ${ISSUE_STATUS_LABEL[issue.status as IssueStatus]}`,
+      todo,
+      screen: 'MH-W19',
+    })),
+  ];
 }

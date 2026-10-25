@@ -97,6 +97,62 @@ export async function reassignForAccount(trx: Trx, accountId: number): Promise<n
   return transferred;
 }
 
+export async function reassignForProject(trx: Trx, projectId: number): Promise<number> {
+  const issues = await trx
+    .selectFrom('issue as issue')
+    .innerJoin('task as task', 'task.id', 'issue.task_id')
+    .leftJoin('crew_assignment as assignment', (join) => join
+      .onRef('assignment.task_id', '=', 'task.id')
+      .on('assignment.revoked_at', 'is', null))
+    .select([
+      'issue.id as issueId',
+      'issue.level as level',
+      'issue.handler_id as handlerId',
+      'issue.crew_id as crewId',
+      'task.project_id as projectId',
+      'task.area_id as areaId',
+      'assignment.crew_id as assignedCrewId',
+    ])
+    .where('task.project_id', '=', String(projectId))
+    .where('issue.status', '<>', 'CLOSED')
+    .forUpdate('issue')
+    .execute();
+
+  let transferred = 0;
+  for (const issue of issues) {
+    const handlerId = Number(issue.handlerId);
+    const crewId = issue.crewId === null
+      ? issue.assignedCrewId === null ? null : Number(issue.assignedCrewId)
+      : Number(issue.crewId);
+    const issueContext = {
+      level: issue.level,
+      projectId: Number(issue.projectId),
+      areaId: Number(issue.areaId),
+      crewId,
+      handlerId,
+    };
+    if (await handlerHasPermission(trx, issueContext)) continue;
+
+    const nextHandlerId = await handlerFor(
+      trx,
+      issue.level,
+      Number(issue.projectId),
+      Number(issue.areaId),
+      crewId,
+      handlerId,
+    );
+    if (nextHandlerId === null || nextHandlerId === handlerId) continue;
+    await setAction(trx, 'ISSUE_TRANSFER', noHandlerPermissionReason);
+    await trx.updateTable('issue')
+      .set({ handler_id: nextHandlerId, handler_since: new Date() })
+      .where('id', '=', issue.issueId)
+      .execute();
+    await notify(trx, 'ISSUE_TRANSFERRED', { issueId: Number(issue.issueId) });
+    transferred += 1;
+  }
+  return transferred;
+}
+
 export async function reassignForCrewLeaderChange(trx: Trx, crewId: number, oldLeaderAccountId: number): Promise<number> {
   const issues = await trx
     .selectFrom('issue as issue')
@@ -205,6 +261,54 @@ async function handlerFor(
   if (manager) return Number(manager.accountId);
 
   return null;
+}
+
+async function handlerHasPermission(
+  trx: Trx,
+  issue: { level: string; projectId: number; areaId: number; crewId: number | null; handlerId: number },
+): Promise<boolean> {
+  const account = await trx.selectFrom('account').select('status').where('id', '=', String(issue.handlerId)).executeTakeFirst();
+  if (account?.status !== 'ACTIVE') return false;
+
+  const projectManager = await trx
+    .selectFrom('project_member')
+    .select('id')
+    .where('project_id', '=', String(issue.projectId))
+    .where('account_id', '=', String(issue.handlerId))
+    .where('role', '=', 'PROJECT_MANAGER')
+    .where('valid_to', 'is', null)
+    .executeTakeFirst();
+  if (projectManager) return true;
+  if (issue.level === 'PROJECT') return false;
+
+  const coordinator = await trx
+    .selectFrom('area_assignment as assignment')
+    .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+    .select('member.id')
+    .where('assignment.project_id', '=', String(issue.projectId))
+    .where('assignment.area_id', '=', String(issue.areaId))
+    .where('assignment.valid_to', 'is', null)
+    .where('member.account_id', '=', String(issue.handlerId))
+    .where('member.role', '=', 'COORDINATOR')
+    .where('member.valid_to', 'is', null)
+    .executeTakeFirst();
+  if (coordinator) return true;
+  if (issue.level !== 'CREW' || issue.crewId === null) return false;
+
+  const leader = await trx
+    .selectFrom('crew_member as member')
+    .innerJoin('crew as crew', 'crew.id', 'member.crew_id')
+    .innerJoin('project_crew as projectCrew', 'projectCrew.crew_id', 'crew.id')
+    .select('member.id')
+    .where('member.crew_id', '=', String(issue.crewId))
+    .where('member.account_id', '=', String(issue.handlerId))
+    .where('member.role', '=', 'LEADER')
+    .where('member.valid_to', 'is', null)
+    .where('crew.status', '=', 'ACTIVE')
+    .where('projectCrew.project_id', '=', String(issue.projectId))
+    .where('projectCrew.left_on', 'is', null)
+    .executeTakeFirst();
+  return Boolean(leader);
 }
 
 async function activeLeaderForTaskCrew(taskId: number, projectId: number, crewId: number): Promise<number | null> {

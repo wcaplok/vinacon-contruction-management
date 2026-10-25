@@ -97,6 +97,53 @@ export async function reassignForAccount(trx: Trx, accountId: number): Promise<n
   return transferred;
 }
 
+export async function reassignForCrewLeaderChange(trx: Trx, crewId: number, oldLeaderAccountId: number): Promise<number> {
+  const issues = await trx
+    .selectFrom('issue as issue')
+    .innerJoin('task as task', 'task.id', 'issue.task_id')
+    .leftJoin('crew_assignment as assignment', (join) => join
+      .onRef('assignment.task_id', '=', 'task.id')
+      .on('assignment.revoked_at', 'is', null))
+    .select([
+      'issue.id as issueId',
+      'issue.level as level',
+      'issue.handler_id as handlerId',
+      'issue.crew_id as issueCrewId',
+      'task.project_id as projectId',
+      'task.area_id as areaId',
+    ])
+    .where('issue.handler_id', '=', String(oldLeaderAccountId))
+    .where('issue.status', '<>', 'CLOSED')
+    .where((eb) => eb.or([
+      eb('assignment.crew_id', '=', String(crewId)),
+      eb('issue.crew_id', '=', String(crewId)),
+    ]))
+    .forUpdate('issue')
+    .execute();
+
+  let transferred = 0;
+  for (const issue of issues) {
+    const issueCrewId = issue.issueCrewId === null ? crewId : Number(issue.issueCrewId);
+    const nextHandlerId = await handlerFor(
+      trx,
+      issue.level,
+      Number(issue.projectId),
+      Number(issue.areaId),
+      issueCrewId,
+      oldLeaderAccountId,
+    );
+    if (nextHandlerId === null || nextHandlerId === Number(issue.handlerId)) continue;
+    await setAction(trx, 'ISSUE_TRANSFER', noHandlerPermissionReason);
+    await trx.updateTable('issue')
+      .set({ handler_id: nextHandlerId, handler_since: new Date() })
+      .where('id', '=', issue.issueId)
+      .execute();
+    await notify(trx, 'ISSUE_TRANSFERRED', { issueId: Number(issue.issueId) });
+    transferred += 1;
+  }
+  return transferred;
+}
+
 async function handlerFor(
   trx: Trx,
   level: string,

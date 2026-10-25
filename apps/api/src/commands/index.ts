@@ -5,6 +5,15 @@ import { ACCOUNT_LOCK } from './ACCOUNT_LOCK';
 import { ACCOUNT_RESET_PASSWORD } from './ACCOUNT_RESET_PASSWORD';
 import { ACCOUNT_UNLOCK } from './ACCOUNT_UNLOCK';
 import { ACCOUNT_UPDATE } from './ACCOUNT_UPDATE';
+import { CREW_CREATE } from './CREW_CREATE';
+import { CREW_DEACTIVATE } from './CREW_DEACTIVATE';
+import { CREW_REACTIVATE } from './CREW_REACTIVATE';
+import { CREW_UPDATE } from './CREW_UPDATE';
+import { CREW_MEMBER_ADD } from './CREW_MEMBER_ADD';
+import { CREW_MEMBER_LEAVE } from './CREW_MEMBER_LEAVE';
+import { CREW_MEMBER_RETURN } from './CREW_MEMBER_RETURN';
+import { CREW_MEMBER_EDIT } from './CREW_MEMBER_EDIT';
+import { CREW_CHANGE_LEADER } from './CREW_CHANGE_LEADER';
 
 export const commandHandlers: CommandHandlerTable = {
   AUTH_LOGIN,
@@ -15,4 +24,13 @@ export const commandHandlers: CommandHandlerTable = {
   ACCOUNT_LOCK,
   ACCOUNT_UNLOCK,
   ACCOUNT_RESET_PASSWORD,
+  CREW_CREATE,
+  CREW_UPDATE,
+  CREW_DEACTIVATE,
+  CREW_REACTIVATE,
+  CREW_MEMBER_ADD,
+  CREW_MEMBER_LEAVE,
+  CREW_MEMBER_RETURN,
+  CREW_MEMBER_EDIT,
+  CREW_CHANGE_LEADER,
 };

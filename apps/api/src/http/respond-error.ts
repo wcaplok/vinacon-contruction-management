@@ -20,6 +20,7 @@ export function errorResponse(error: unknown): { status: number; body: { error: 
           message: error.message,
           ...(error.rule ? { rule: error.rule } : {}),
           ...(error.fields ? { fields: error.fields } : {}),
+            ...(error.blockers ? { blockers: error.blockers } : {}),
         },
       },
     };

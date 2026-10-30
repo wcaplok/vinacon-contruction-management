@@ -19,5 +19,9 @@ export const ACCOUNT_OPTIONS: QueryHandler<'ACCOUNT_OPTIONS'> = async (_ctx, par
     .orderBy('full_name')
     .orderBy('id')
     .execute();
-  return rows.map((row) => ({ id: Number(row.id), fullName: row.full_name, jobTitle: row.job_title }));
+  return rows.map((row) => ({
+    id: Number(row.id),
+    fullName: row.full_name,
+    jobTitle: row.job_title,
+  }));
 };

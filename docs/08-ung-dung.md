@@ -1,6 +1,6 @@
 # 08. Ứng dụng (Expo: Web, Android, iOS)
 
-Nguồn giao diện: tài liệu "Đặc tả giao diện – VINACON" (GD-01–GD-15, TP-01–TP-11, bảng 4.1–4.4, 48 màn hình) và tệp Figma "VINACON – Thiết kế giao diện" (trang Thành phần, Mobile, Web; mỗi màn hình một Section mang mã MH). Khi lệch, đặc tả thắng Figma.
+Nguồn giao diện: tài liệu "Đặc tả giao diện – VINACON" (GD-01–GD-15, TP-01–TP-11, bảng 4.1–4.4, 48 màn hình) và [tệp Figma "VINACON – Thiết kế giao diện"](https://www.figma.com/design/W20DuAHo5zY5JnBM8alGt9/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy---Copy-?node-id=0-1&p=f&t=qqNiPM1moqnbbTVb-0) (trang Thành phần, Mobile, Web; mỗi màn hình một Section mang mã MH). Khi lệch, đặc tả thắng Figma.
 
 ## 1. Khởi tạo
 
@@ -140,9 +140,10 @@ Luật bắt buộc rút từ GD:
 | MH-C01 | Một biểu mẫu cho cả hai kênh; sai kênh báo ngay (mẫu 4.3); `must_change_password` → MH-C02 chế độ buộc đổi |
 | MH-W01 | Mật khẩu tạm hiện một lần trong hộp kết quả có nút sao chép; khóa tài khoản hiện việc đang giữ trước khi xác nhận |
 | MH-W07 | Cây hai cấp (dòng hạng mục thu gọn được, cột Trạng thái Đang dùng/Ngừng dùng); nút Xóa chỉ khi `canDelete` (GD-06), không thì Ngừng dùng; hộp Sửa khóa ô mã |
+| MH-W10 | Sáu ngưỡng trong card hai cột; mọi giá trị phải là số nguyên dương; dự án Đã kết thúc chỉ xem, không lưu được |
 | MH-W12 | Nút theo trạng thái phiên bản: Nháp – Lưu, Gửi đề xuất, Xóa (QC); Chờ ban hành – Ban hành, Trả về (QLDA); Hiệu lực – Soạn phiên bản mới (QC); Hết hiệu lực – chỉ xem; bản Nháp hiện lý do trả về gần nhất |
-| MH-W13, MH-M17 | Lọc hạng mục → khu vực (khu vực lọc theo hạng mục đã chọn), Loại công việc, trạng thái, Tổ, cảnh báo (`warning`), từ ngày – đến ngày, tìm; MH-M17 gộp hạng mục, khu vực vào một ô; mặc định khu vực phụ trách cho Điều phối viên; MH-M17 đưa Công việc có cảnh báo lên đầu |
-| MH-W14 | Không có ô mã (GD-15); chọn Hạng mục trước, danh sách khu vực chỉ khu vực đang dùng của hạng mục đó và thuộc phạm vi phụ trách (hạng mục không lưu vào `task`, chỉ để lọc); Loại công việc chỉ loại đang dùng có danh mục Hiệu lực; lỗi vòng chờ nhau hiện TP-05 |
+| MH-W13, MH-M17 | Lọc hạng mục → khu vực (khu vực lọc theo hạng mục đã chọn), Loại công việc, trạng thái, Tổ, cảnh báo (`warning`), từ ngày – đến ngày, tìm; MH-M17 gộp hạng mục, khu vực vào một ô; mặc định khu vực phụ trách cho Điều phối viên; MH-M17 đưa Công việc có cảnh báo lên đầu. MH-W13 hiển thị trạng thái việc tiền nhiệm, đánh dấu việc đã hủy cần khai báo lại và mở MH-W14 từ `allowedActions` |
+| MH-W14 | Không có ô mã (GD-15); chọn Hạng mục trước, danh sách khu vực chỉ khu vực đang dùng của hạng mục đó và thuộc phạm vi phụ trách (hạng mục không lưu vào `task`, chỉ để lọc); Loại công việc chỉ loại đang dùng có danh mục Hiệu lực; lỗi vòng chờ nhau hiện TP-05. Chế độ `mode=predecessors` chỉ sửa việc tiền nhiệm khi Công việc chưa Đang thực hiện |
 | MH-W21, MH-M16 | Lọc hạng mục, khu vực (`sectionId`, `areaId`); sáu chỉ số của `OVERVIEW`; giá trị null hiện "Chưa có"; mỗi số mở MH-W25/MH-M17 với bộ lọc tương ứng |
 | MH-W22 | Hai khung: kỳ Tuần/Tháng (PPC theo Thi công xong đúng hạn, PPC từng tuần) và kỳ Ngày (hoạt động trong ngày); bộ lọc Kỳ chuyển giữa hai khung |
 | MH-W23 | Phiếu PDF nằm trên từng dòng lần Không đạt, không ở đầu trang; cột Do nguyên nhân ngoài Tổ tách khỏi số lần làm lại |

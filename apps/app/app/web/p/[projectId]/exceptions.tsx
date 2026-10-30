@@ -1,0 +1,211 @@
+// MH-W18 Ngoại lệ chờ duyệt
+import { useEffect, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { EXCEPTION_STATUSES, EXCEPTION_STATUS_LABEL, SCREENS, TASK_ACTION_RULES, type ExceptionStatus } from '@vinacon/shared';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useCmd, useQ } from '../../../../src/api/hooks';
+import { useSession } from '../../../../src/session';
+import { fmtDateTime } from '../../../../src/format';
+import { exceptionRowsSchema, type ExceptionRow } from '../../../../src/exception-dto';
+import { Button } from '../../../../src/ui/Button';
+import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
+import { color, font } from '../../../../src/ui/theme';
+
+const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W18')!;
+const decisionLabels = TASK_ACTION_RULES.find((action) => action.action === 'EXCEPTION_DECIDE')?.label.split(', ') ?? [];
+
+export default function WebExceptionsScreen() {
+  const { projectId: rawProjectId } = useLocalSearchParams<{ projectId: string }>();
+  const projectId = Number(rawProjectId);
+  const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
+  const { width } = useWindowDimensions();
+  const narrow = width < 1000;
+  const { me } = useSession();
+  const project = me?.projects.find((item) => item.id === projectId);
+  const canDecide = Boolean(project?.roles.includes('PROJECT_MANAGER')) && me?.channel === 'WEB';
+  const [status, setStatus] = useState<ExceptionStatus>(EXCEPTION_STATUSES[0]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [dialogMode, setDialogMode] = useState<boolean | null>(null);
+  const [decisionNote, setDecisionNote] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const exceptionsQuery = useQ('EXCEPTIONS', { projectId, status }, { enabled: validProjectId && canDecide });
+  const parsedRows = exceptionRowsSchema.safeParse(exceptionsQuery.data);
+  const rows = parsedRows.success ? parsedRows.data : [];
+  const selected = rows.find((row) => row.id === selectedId) ?? null;
+  const decide = useCmd('EXCEPTION_DECIDE', { invalidate: ['EXCEPTIONS', 'TASK', 'TASK_START_BLOCKERS', 'MY_CREW_TASKS'] });
+
+  useEffect(() => {
+    if (rows.length === 0) {
+      setSelectedId(null);
+      return;
+    }
+    if (selectedId === null || !rows.some((row) => row.id === selectedId)) setSelectedId(rows[0]!.id);
+  }, [rows, selectedId]);
+
+  function changeStatus(nextStatus: ExceptionStatus) {
+    setStatus(nextStatus);
+    setSelectedId(null);
+    setMessage(null);
+  }
+
+  function openDecision(approve: boolean) {
+    if (!selected || selected.status !== EXCEPTION_STATUSES[0]) return;
+    setDecisionNote('');
+    setDialogMode(approve);
+  }
+
+  async function confirmDecision() {
+    if (!selected || dialogMode === null) return;
+    try {
+      await decide.mutateAsync({ exceptionId: selected.id, approve: dialogMode, ...(decisionNote.trim() ? { note: decisionNote.trim() } : {}) });
+      setDialogMode(null);
+      setMessage(`Đã ghi quyết định cho Công việc ${selected.taskCode}.`);
+      setDecisionNote('');
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Không thể ghi quyết định ngoại lệ.');
+    }
+  }
+
+  const columns: DataColumn<ExceptionRow>[] = [
+    { key: 'task', label: 'Công việc', width: 190, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.taskCode} · {row.taskName}</Text> },
+    { key: 'crew', label: 'Tổ', width: 110, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.crewName}</Text> },
+    { key: 'requester', label: 'Người gửi', width: 120, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.requestedByName}</Text> },
+    { key: 'status', label: 'Trạng thái', width: 100, render: (row) => <Text style={styles.status}>{EXCEPTION_STATUS_LABEL[row.status]}</Text> },
+  ];
+
+  if (!validProjectId) return <Text style={styles.state}>Không tìm thấy dự án.</Text>;
+  if (!canDecide) return <Text style={styles.state}>Màn hình này dành cho Quản lý dự án trên Web.</Text>;
+
+  return (
+    <ScrollView contentContainerStyle={styles.page}>
+      <Text style={styles.title}>{SCREEN.name}</Text>
+      {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
+      {exceptionsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{exceptionsQuery.error instanceof Error ? exceptionsQuery.error.message : 'Không tải được danh sách ngoại lệ.'}</Text> : null}
+      {exceptionsQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
+
+      <View style={[styles.layout, narrow && styles.layoutNarrow]}>
+        <View style={[styles.listPanel, narrow && styles.panelNarrow]}>
+          <View style={styles.statusTabs} accessibilityRole="tablist">
+            {EXCEPTION_STATUSES.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: status === item }} onPress={() => changeStatus(item)} style={[styles.statusTab, status === item && styles.statusTabSelected]}>
+              <Text style={[styles.statusTabText, status === item && styles.statusTabTextSelected]}>{EXCEPTION_STATUS_LABEL[item]}</Text>
+            </Pressable>)}
+          </View>
+          <DataTable
+            columns={columns}
+            rows={rows}
+            tableWidth={520}
+            getRowKey={(row) => row.id}
+            getRowBackgroundColor={(row) => row.id === selectedId ? '#EFF6FF' : undefined}
+            onRowPress={(row) => { setSelectedId(row.id); setMessage(null); }}
+            emptyLabel="Không có yêu cầu ngoại lệ ở trạng thái này."
+          />
+        </View>
+
+        <View style={[styles.detailPanel, narrow && styles.panelNarrow]}>
+          {selected ? <>
+            <View style={styles.detailHeader}>
+              <Text style={styles.statusPill}>{EXCEPTION_STATUS_LABEL[selected.status]}</Text>
+              <Text style={styles.requestedAt}>Gửi lúc {fmtDateTime(selected.requestedAt)}</Text>
+            </View>
+            <Text style={styles.taskName}>{selected.taskCode} · {selected.taskName}</Text>
+            <View style={styles.summaryCard}>
+              <Info label="Khu vực" value={`${selected.areaCode} · ${selected.areaName}`} />
+              <Info label="Tổ" value={selected.crewName} />
+              <Info label="Người gửi" value={selected.requestedByName} />
+              <Info label="Lý do" value={selected.reason} />
+              <Info label="Rủi ro" value={selected.risk} />
+              <Info label="Biện pháp giảm thiểu" value={selected.mitigation} />
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Điều kiện được xin ngoại lệ</Text>
+              {selected.items.length === 0 ? <Text style={styles.muted}>Không có điều kiện được ghi nhận.</Text> : selected.items.map((item, index) => <Text key={`${item.kind}-${item.refId}-${index}`} style={styles.body}>• {item.description}</Text>)}
+            </View>
+
+            <View style={styles.blockerCard}>
+              <Text style={styles.sectionTitle}>Vẫn chặn, không miễn được</Text>
+              {selected.stillBlocking.length === 0 ? <Text style={styles.muted}>Không còn điều kiện chặn nào khác.</Text> : selected.stillBlocking.map((blocker, index) => <Text key={`${blocker.kind}-${blocker.refId}-${index}`} style={styles.blockerText}>• {blocker.description}</Text>)}
+            </View>
+
+            {selected.status === EXCEPTION_STATUSES[0] ? <View style={styles.actions}>
+              <Button kind="secondary" label={decisionLabels[1] ?? 'Không duyệt'} onPress={() => openDecision(false)} />
+              <Button label={decisionLabels[0] ?? 'Duyệt'} onPress={() => openDecision(true)} />
+            </View> : <View style={styles.summaryCard}>
+              <Info label="Người quyết định" value={selected.decidedByName ?? '—'} />
+              <Info label="Thời điểm" value={selected.decidedAt ? fmtDateTime(selected.decidedAt) : '—'} />
+              <Info label="Ý kiến" value={selected.decisionNote || 'Không có ý kiến'} />
+            </View>}
+            <Button kind="secondary" size="compact" label="Mở Công việc" onPress={() => router.push(`/web/p/${projectId}/tasks/${selected.taskId}` as never)} />
+          </> : <View style={styles.emptyDetail}>
+            <Text style={styles.panelTitle}>Chọn một yêu cầu</Text>
+            <Text style={styles.muted}>Thông tin và quyết định sẽ hiển thị tại đây.</Text>
+          </View>}
+        </View>
+      </View>
+
+      <Modal transparent visible={dialogMode !== null} animationType="fade" onRequestClose={() => setDialogMode(null)}>
+        <View style={styles.overlay}>
+          <View style={styles.dialog}>
+            <Text style={styles.dialogTitle}>{dialogMode ? 'Duyệt yêu cầu ngoại lệ?' : 'Không duyệt yêu cầu ngoại lệ?'}</Text>
+            <Text style={styles.muted}>{selected ? `${selected.taskCode} · ${selected.taskName}. ${dialogMode ? 'Các điều kiện được duyệt sẽ được miễn; những điều kiện khác vẫn chặn việc bắt đầu.' : 'Yêu cầu bị từ chối và các điều kiện vẫn chặn việc bắt đầu.'}` : ''}</Text>
+            <View style={styles.field}>
+              <Text style={styles.label}>{dialogMode ? 'Ý kiến (không bắt buộc)' : 'Ý kiến khi Không duyệt *'}</Text>
+              <TextInput value={decisionNote} onChangeText={setDecisionNote} placeholder={dialogMode ? 'Nhập ý kiến nếu cần' : 'Nêu lý do Không duyệt'} multiline maxLength={4000} style={styles.textArea} />
+            </View>
+            <View style={styles.actions}>
+              <Button kind="secondary" label="Quay lại" onPress={() => setDialogMode(null)} />
+              <Button label="Xác nhận" disabled={dialogMode === false && !decisionNote.trim() || decide.isPending} onPress={() => void confirmDecision()} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </ScrollView>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return <View style={styles.info}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value}</Text></View>;
+}
+
+const styles = StyleSheet.create({
+  page: { flexGrow: 1, gap: 12, paddingBottom: 24, backgroundColor: color.bg },
+  title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '700' },
+  layout: { flex: 1, minHeight: 0, flexDirection: 'row', alignItems: 'stretch' },
+  layoutNarrow: { flexDirection: 'column' },
+  listPanel: { flex: 1, minWidth: 0, backgroundColor: color.bg },
+  detailPanel: { width: 520, flexShrink: 0, gap: 12, paddingLeft: 20, borderLeftWidth: 1, borderColor: color.border, backgroundColor: color.bg },
+  panelNarrow: { width: '100%', minWidth: 0, paddingLeft: 0, paddingTop: 16, marginTop: 12, borderLeftWidth: 0, borderTopWidth: 1 },
+  statusTabs: { minHeight: 38, flexDirection: 'row', flexWrap: 'wrap', gap: 12, borderBottomWidth: 1, borderColor: color.border },
+  statusTab: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 2, borderBottomWidth: 2, borderColor: 'transparent' },
+  statusTabSelected: { borderColor: color.primary },
+  statusTabText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
+  statusTabTextSelected: { color: color.primary, fontWeight: '700' },
+  cell: { color: color.text, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
+  status: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 18 },
+  detailHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  statusPill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden', color: '#1E40AF', backgroundColor: '#DBEAFE', fontFamily: font.family, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  requestedAt: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 18 },
+  taskName: { color: color.text, fontFamily: font.family, fontSize: 18, lineHeight: 26, fontWeight: '700' },
+  summaryCard: { gap: 9, padding: 12, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
+  card: { gap: 8, padding: 12, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
+  blockerCard: { gap: 8, padding: 12, borderWidth: 1, borderColor: '#FCD34D', borderRadius: 8, backgroundColor: '#FFFBEB' },
+  info: { gap: 3 },
+  infoLabel: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 17 },
+  infoValue: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  sectionTitle: { color: color.text, fontFamily: font.family, fontSize: 15, lineHeight: 22, fontWeight: '700' },
+  body: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 21 },
+  blockerText: { color: '#92400E', fontFamily: font.family, fontSize: 13, lineHeight: 19 },
+  muted: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 20 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
+  field: { gap: 6 },
+  label: { color: color.text, fontFamily: font.family, fontSize: 13, lineHeight: 19, fontWeight: '600' },
+  textArea: { minHeight: 88, borderWidth: 1, borderColor: color.border, borderRadius: 8, padding: 10, color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, outlineWidth: 0 },
+  emptyDetail: { flex: 1, minHeight: 180, justifyContent: 'center', gap: 8 },
+  panelTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: color.overlay },
+  dialog: { width: '100%', maxWidth: 460, gap: 12, padding: 18, borderRadius: 8, backgroundColor: color.bg },
+  dialogTitle: { color: color.text, fontFamily: font.family, fontSize: 17, lineHeight: 24, fontWeight: '700' },
+  message: { color: '#166534', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  error: { color: '#991B1B', fontFamily: font.family, fontSize: 13, lineHeight: 19 },
+  state: { padding: 16, color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+});

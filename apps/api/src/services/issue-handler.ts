@@ -200,6 +200,72 @@ export async function reassignForCrewLeaderChange(trx: Trx, crewId: number, oldL
   return transferred;
 }
 
+export async function reassignForTask(trx: Trx, taskId: number): Promise<number> {
+  const issues = await trx
+    .selectFrom('issue as issue')
+    .innerJoin('task as task', 'task.id', 'issue.task_id')
+    .leftJoin('crew_assignment as assignment', (join) => join
+      .onRef('assignment.task_id', '=', 'task.id')
+      .on('assignment.revoked_at', 'is', null))
+    .select([
+      'issue.id as issueId',
+      'issue.level as level',
+      'issue.handler_id as handlerId',
+      'issue.crew_id as issueCrewId',
+      'task.project_id as projectId',
+      'task.area_id as areaId',
+      'assignment.crew_id as assignedCrewId',
+    ])
+    .where('issue.task_id', '=', String(taskId))
+    .where('issue.status', '<>', 'CLOSED')
+    .forUpdate('issue')
+    .execute();
+
+  let transferred = 0;
+  for (const issue of issues) {
+    const handlerId = Number(issue.handlerId);
+    const crewId = issue.issueCrewId === null
+      ? issue.assignedCrewId === null ? null : Number(issue.assignedCrewId)
+      : Number(issue.issueCrewId);
+    const issueContext = {
+      level: issue.level,
+      projectId: Number(issue.projectId),
+      areaId: Number(issue.areaId),
+      crewId,
+      handlerId,
+    };
+    if (await handlerHasPermission(trx, issueContext)) continue;
+
+    const nextHandlerId = await handlerFor(
+      trx,
+      issue.level,
+      Number(issue.projectId),
+      Number(issue.areaId),
+      crewId,
+      handlerId,
+    );
+    if (nextHandlerId === null || nextHandlerId === handlerId) continue;
+    await setAction(trx, 'ISSUE_TRANSFER', noHandlerPermissionReason);
+    await trx.updateTable('issue')
+      .set({ handler_id: nextHandlerId, handler_since: new Date() })
+      .where('id', '=', issue.issueId)
+      .execute();
+    await notify(trx, 'ISSUE_TRANSFERRED', { issueId: Number(issue.issueId) });
+    transferred += 1;
+  }
+  return transferred;
+}
+
+export function handlerForTaskLevel(
+  trx: Trx,
+  level: 'CREW' | 'COORDINATION' | 'PROJECT',
+  projectId: number,
+  areaId: number,
+  crewId: number | null,
+): Promise<number | null> {
+  return handlerFor(trx, level, projectId, areaId, crewId, -1);
+}
+
 async function handlerFor(
   trx: Trx,
   level: string,

@@ -26,6 +26,7 @@ export interface SelectFieldProps {
   error?: string;
   required?: boolean;
   placeholder?: string;
+  disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -37,6 +38,7 @@ export function SelectField({
   error,
   required = false,
   placeholder = 'Chọn',
+  disabled = false,
   style,
 }: SelectFieldProps) {
   const [visible, setVisible] = useState(false);
@@ -74,11 +76,13 @@ export function SelectField({
         ref={anchorRef}
         accessibilityRole="combobox"
         accessibilityLabel={label}
-        accessibilityState={{ expanded: visible }}
+          accessibilityState={{ expanded: visible, disabled }}
         onPress={openDropdown}
+          disabled={disabled}
         style={[
           styles.input,
           style,
+            disabled && styles.inputDisabled,
           visible && styles.inputFocused,
           Boolean(error) && styles.inputError,
         ]}
@@ -175,6 +179,10 @@ const styles = StyleSheet.create({
   inputError: {
     borderColor: '#991B1B',
   },
+    inputDisabled: {
+      backgroundColor: '#E5E7EB',
+      opacity: 0.72,
+    },
   value: { flex: 1, color: color.text, fontSize: 14, lineHeight: 20 },
   placeholder: { color: color.textMuted },
   arrow: { color: '#5C5C5C', fontSize: 14, lineHeight: 18 },

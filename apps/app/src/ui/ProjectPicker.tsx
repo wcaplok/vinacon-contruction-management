@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { router, usePathname } from 'expo-router';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PROJECT_STATUS_LABEL } from '@vinacon/shared';
 import { useSession } from '../session';
@@ -10,10 +11,22 @@ interface ProjectPickerProps {
 
 export function ProjectPicker({ compact = false }: ProjectPickerProps) {
   const { me, selectedProjectId, selectProject } = useSession();
+  const pathname = usePathname();
   const [visible, setVisible] = useState(false);
   const projects = me?.projects ?? [];
   const selected = projects.find((project) => project.id === selectedProjectId);
   if (projects.length === 0) return null;
+
+  function handleSelect(newId: number) {
+    selectProject(newId);
+    setVisible(false);
+    const match = pathname.match(/^\/web\/p\/[^/]+(\/.*)?$/);
+    if (match) {
+      const subpath = match[1] ?? '/info';
+      router.replace(`/web/p/${newId}${subpath}` as never);
+    }
+  }
+
   return (
     <>
         <Pressable onPress={() => setVisible(true)} style={[styles.trigger, compact && styles.triggerCompact]} accessibilityRole="button">
@@ -25,7 +38,7 @@ export function ProjectPicker({ compact = false }: ProjectPickerProps) {
         <View style={styles.overlay}>
           <ScrollView style={styles.list}>
             {projects.map((project) => (
-              <Pressable key={project.id} onPress={() => { selectProject(project.id); setVisible(false); }} style={styles.option}>
+              <Pressable key={project.id} onPress={() => handleSelect(project.id)} style={styles.option}>
                 <Text style={styles.value}>{project.code} · {project.name}</Text>
                 <Text style={styles.status}>{PROJECT_STATUS_LABEL[project.status as keyof typeof PROJECT_STATUS_LABEL]}{project.status === 'CLOSED' ? ' · chỉ xem' : ''}</Text>
               </Pressable>

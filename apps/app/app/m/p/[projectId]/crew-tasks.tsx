@@ -1,0 +1,282 @@
+import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useNetInfo } from '@react-native-community/netinfo';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { SCREENS, TASK_STATUSES, TASK_STATUS_LABEL, taskCardSchema, type Blocker, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
+import { ApiClientError } from '../../../../src/api/client';
+import { useCmd, useQ } from '../../../../src/api/hooks';
+import { useSession } from '../../../../src/session';
+import { queueTaskReportDone } from '../../../../src/offline/task-report-done';
+import { flushOutbox } from '../../../../src/offline/sync';
+import { ConfirmDialog } from '../../../../src/ui/ConfirmDialog';
+import { RefusalDialog } from '../../../../src/ui/RefusalDialog';
+import { TaskCard } from '../../../../src/ui/TaskCard';
+import { TaskActionSheet } from '../../../../src/ui/TaskActionSheet';
+import { color, font } from '../../../../src/ui/theme';
+
+const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M01');
+
+export default function CrewTasksScreen() {
+  const { projectId: rawProjectId } = useLocalSearchParams<{ projectId: string }>();
+  const projectId = Number(rawProjectId);
+  const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
+  const [selectedStatus, setSelectedStatus] = useState<TaskStatus | null>(null);
+  const [selectedTask, setSelectedTask] = useState<TaskCardDto | null>(null);
+  const [reportTask, setReportTask] = useState<TaskCardDto | null>(null);
+  const [withdrawTask, setWithdrawTask] = useState<TaskCardDto | null>(null);
+  const [startTask, setStartTask] = useState<TaskCardDto | null>(null);
+  const [startRefusal, setStartRefusal] = useState<{ task: TaskCardDto; message: string; blockers: Blocker[] } | null>(null);
+  const [menuTask, setMenuTask] = useState<TaskCardDto | null>(null);
+  const netInfo = useNetInfo();
+  const { me } = useSession();
+  const queryClient = useQueryClient();
+  const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
+  const params = { projectId, ...(selectedStatus ? { status: selectedStatus } : {}) };
+  const tasksQuery = useQ('MY_CREW_TASKS', params, { enabled: validProjectId });
+  const accept = useCmd('TASK_ACCEPT', { invalidate: ['MY_CREW_TASKS', 'TASK'] });
+  const start = useCmd('TASK_START', { invalidate: ['MY_CREW_TASKS', 'TASK', 'TASK_START_BLOCKERS'] });
+  const withdrawDone = useCmd('TASK_WITHDRAW_DONE', { invalidate: ['MY_CREW_TASKS', 'TASK'] });
+  const tasks = tasksQuery.data ? taskCardSchema.array().parse(tasksQuery.data) : [];
+
+  async function confirmAcceptance() {
+    if (!selectedTask) return;
+    try {
+      await accept.mutateAsync({ taskId: selectedTask.id });
+      setSelectedTask(null);
+    } catch (error) {
+      const message = error instanceof ApiClientError ? error.body.error.message : error instanceof Error ? error.message : 'Không thể tiếp nhận Công việc.';
+      Alert.alert('Không thể tiếp nhận', message);
+    }
+  }
+
+  async function confirmReportDone(note: string) {
+    if (!reportTask || !me) return;
+    try {
+      const added = await queueTaskReportDone(me.accountId, reportTask.id, reportTask.code, note);
+      setReportTask(null);
+      if (!added) {
+        Alert.alert('Đã có trong hàng chờ', 'Báo Thi công xong của Công việc này đang chờ đồng bộ.');
+        return;
+      }
+        if (connected) {
+          await flushOutbox(me.accountId);
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['MY_CREW_TASKS'] }),
+            queryClient.invalidateQueries({ queryKey: ['TASK'] }),
+          ]);
+        }
+      Alert.alert('Đã lưu báo cáo', connected
+        ? 'Báo cáo đã được đưa vào hàng chờ và sẽ tự đồng bộ.'
+        : 'Đang mất kết nối. Báo cáo sẽ tự gửi khi có mạng.');
+    } catch (error) {
+      Alert.alert('Chưa lưu được', error instanceof Error ? error.message : 'Không thể lưu báo cáo trên thiết bị.');
+    }
+  }
+
+  async function confirmWithdrawDone() {
+    if (!withdrawTask) return;
+    if (!connected) {
+      Alert.alert('Cần kết nối', 'Rút lại Thi công xong cần kết nối mạng.');
+      return;
+    }
+    try {
+      await withdrawDone.mutateAsync({ taskId: withdrawTask.id });
+      setWithdrawTask(null);
+      Alert.alert('Đã rút lại', 'Công việc đã được chuyển về trạng thái trước khi báo Thi công xong.');
+    } catch (error) {
+      const message = error instanceof ApiClientError ? error.body.error.message : error instanceof Error ? error.message : 'Không thể rút lại Thi công xong.';
+      Alert.alert('Chưa rút lại được', message);
+    }
+  }
+
+  function chooseStart(task: TaskCardDto) {
+    const action = task.actions?.find((item) => item.action === 'START');
+    if (!action || !connected) return;
+    if (action.blockers.length > 0) {
+      setStartRefusal({
+        task,
+        blockers: action.blockers,
+        message: `Còn thiếu ${action.blockers.length} điều kiện:`,
+      });
+      return;
+    }
+    if (action.enabled) setStartTask(task);
+  }
+
+  async function confirmStart() {
+    if (!startTask) return;
+    if (!connected) {
+      Alert.alert('Cần kết nối', 'Bắt đầu Công việc cần kết nối mạng.');
+      return;
+    }
+    try {
+      await start.mutateAsync({ taskId: startTask.id });
+      setStartTask(null);
+    } catch (error) {
+      if (error instanceof ApiClientError && error.body.error.code === 'BLOCKED') {
+        const blockers = error.body.error.blockers ?? [];
+        setStartRefusal({
+          task: startTask,
+          message: blockers.length > 0 ? `Còn thiếu ${blockers.length} điều kiện:` : error.body.error.message,
+          blockers,
+        });
+        setStartTask(null);
+        return;
+      }
+      const message = error instanceof Error ? error.message : 'Không thể bắt đầu Công việc.';
+      Alert.alert('Không thể bắt đầu', message);
+    }
+  }
+
+  function openStartBlocker(blocker: Blocker) {
+    const blockedTaskId = startRefusal?.task.id;
+    setStartRefusal(null);
+    if (blockedTaskId === undefined) return;
+    if (blocker.screen === 'MH-M03') router.push(`/m/tasks/${blockedTaskId}/checklist` as never);
+    else if (blocker.screen === 'MH-M02' && blocker.refId !== null) router.push(`/m/tasks/${blocker.refId}` as never);
+  }
+
+  if (!SCREEN || !validProjectId) return <Text style={styles.state}>Không tìm thấy dự án.</Text>;
+
+  return (
+    <View style={styles.page}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.title}>{SCREEN.name}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+          <FilterChip label="Tất cả" active={selectedStatus === null} onPress={() => setSelectedStatus(null)} />
+          {TASK_STATUSES.filter((status) => status !== 'UNASSIGNED').map((status) => (
+            <FilterChip
+              key={status}
+              label={TASK_STATUS_LABEL[status]}
+              active={selectedStatus === status}
+              onPress={() => setSelectedStatus(status)}
+            />
+          ))}
+        </ScrollView>
+
+        {tasksQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
+        {tasksQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{tasksQuery.error instanceof Error ? tasksQuery.error.message : 'Không tải được danh sách Công việc.'}</Text> : null}
+        {!tasksQuery.isLoading && !tasksQuery.error && tasks.length === 0 ? (
+          <Text style={styles.empty}>Chưa có Công việc được giao cho Tổ.</Text>
+        ) : null}
+        <View style={styles.list}>
+          {tasks.map((task) => (
+            <TaskCard
+              key={task.id}
+              task={task}
+                startRequiresConnection={!connected}
+              onPress={() => router.push(`/m/tasks/${task.id}` as never)}
+              onActionMenu={() => setMenuTask(task)}
+              onAction={(action) => {
+                if (action === 'ACCEPT') setSelectedTask(task);
+                  else if (action === 'START') chooseStart(task);
+                    else if (action === 'REPORT_DONE') setReportTask(task);
+                  else if (action === 'UPDATE_PROGRESS') router.push(`/m/tasks/${task.id}/progress` as never);
+                  if (action === 'VIEW_DEFECT' && task.firstDefect) router.push(`/m/inspections/${task.firstDefect.inspectionId}` as never);
+              }}
+            />
+          ))}
+        </View>
+      </ScrollView>
+
+      <ConfirmDialog
+        visible={selectedTask !== null}
+        title={selectedTask ? `Tiếp nhận ${selectedTask.code}?` : 'Tiếp nhận Công việc?'}
+        message={selectedTask ? `Xác nhận Tổ của bạn tiếp nhận Công việc “${selectedTask.name}”. Việc tiếp nhận chưa có nghĩa là Công việc đủ điều kiện bắt đầu.` : ''}
+        onCancel={() => setSelectedTask(null)}
+        onConfirm={() => void confirmAcceptance()}
+      />
+      <ConfirmDialog
+        visible={reportTask !== null}
+        title={reportTask ? `Báo Thi công xong ${reportTask.code}?` : 'Báo Thi công xong?'}
+        message={reportTask ? `Xác nhận Tổ của bạn đã thi công xong Công việc “${reportTask.name}”. QC sẽ nhận yêu cầu kiểm tra sau thi công.` : ''}
+        noteLabel="Ghi chú (không bắt buộc)"
+        notePlaceholder="Nhập ghi chú, tối đa 255 ký tự"
+        noteMaxLength={255}
+        onCancel={() => setReportTask(null)}
+        onConfirm={(note) => void confirmReportDone(note)}
+      />
+      <ConfirmDialog
+        visible={withdrawTask !== null}
+        title={withdrawTask ? `Rút lại Thi công xong ${withdrawTask.code}?` : 'Rút lại Thi công xong?'}
+        message={withdrawTask ? `Công việc “${withdrawTask.name}” sẽ trở về trạng thái trước lần báo Thi công xong gần nhất. Chỉ rút được trước khi QC ghi lần kiểm.` : ''}
+        onCancel={() => setWithdrawTask(null)}
+        onConfirm={() => void confirmWithdrawDone()}
+      />
+        <ConfirmDialog
+          visible={startTask !== null}
+          title={startTask ? `Bắt đầu ${startTask.code}?` : 'Bắt đầu Công việc?'}
+          message="Đã đủ điều kiện bắt đầu. Công việc chuyển sang Đang thực hiện. Điều phối viên phụ trách khu vực sẽ nhận thông báo."
+          onCancel={() => setStartTask(null)}
+          onConfirm={() => void confirmStart()}
+        />
+        <RefusalDialog
+          visible={startRefusal !== null}
+          title={startRefusal ? `Chưa bắt đầu được ${startRefusal.task.code}` : 'Chưa bắt đầu được'}
+          tone="danger"
+          closeLabel="Quay lại"
+          message={startRefusal?.message ?? ''}
+          blockers={startRefusal?.blockers ?? []}
+          onClose={() => setStartRefusal(null)}
+          onOpenBlocker={openStartBlocker}
+        />
+      {menuTask ? <TaskActionSheet
+        visible={menuTask !== null}
+        taskCode={menuTask.code}
+        taskName={menuTask.name}
+          actions={(menuTask.actions ?? []).map((action) => action.action === 'WITHDRAW_DONE' && !connected
+            ? { ...action, enabled: false, disabledReason: 'Cần kết nối' }
+            : action)}
+        onClose={() => setMenuTask(null)}
+        onViewDetail={() => {
+          const taskId = menuTask.id;
+          setMenuTask(null);
+          router.push(`/m/tasks/${taskId}` as never);
+        }}
+        onAction={(action) => {
+          const taskId = menuTask.id;
+          setMenuTask(null);
+            if (action.action === 'UPDATE_PROGRESS') {
+              router.push(`/m/tasks/${taskId}/progress` as never);
+              } else if (action.action === 'WRITE_LOG') {
+                router.push(`/m/tasks/${taskId}/log` as never);
+              } else if (action.action === 'REPORT_DONE') {
+                setReportTask(menuTask);
+              } else if (action.action === 'WITHDRAW_DONE') {
+                  if (connected) setWithdrawTask(menuTask);
+              } else if (action.action === 'EXCEPTION_REQUEST') {
+              router.push(`/m/tasks/${taskId}/exception` as never);
+            } else if (action.action === 'CHECKLIST' || action.action === 'REQUEST_INSPECTION' || action.action === 'WITHDRAW_INSPECTION_REQUEST') {
+              router.push(`/m/tasks/${taskId}/checklist` as never);
+            } else if (action.action === 'REVIEW_REQUEST' || action.action === 'REVIEW_WITHDRAW') {
+            router.push(`/m/tasks/${taskId}/review-request` as never);
+          }
+        }}
+      /> : null}
+    </View>
+  );
+}
+
+function FilterChip({ label, active, onPress }: { label: string; active: boolean; onPress(): void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress} style={[styles.filter, active && styles.filterActive]}>
+      <Text style={[styles.filterText, active && styles.filterTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: color.bgMuted },
+  content: { gap: 16, padding: 16, paddingBottom: 28 },
+  title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '700' },
+  filters: { gap: 8, paddingRight: 16 },
+  filter: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: color.border, borderRadius: 20, backgroundColor: color.bg },
+  filterActive: { borderColor: color.primary, backgroundColor: color.primaryLight },
+  filterText: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  filterTextActive: { color: color.primary, fontWeight: '700' },
+  list: { gap: 12 },
+  empty: { paddingVertical: 20, color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
+  error: { color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 21 },
+  state: { padding: 16, color: color.text },
+});

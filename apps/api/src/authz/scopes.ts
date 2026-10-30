@@ -1,4 +1,5 @@
 import type { Role, Scope } from '@vinacon/shared';
+import { sql } from 'kysely';
 import { db } from '../db/kysely';
 import { reporterRightsHolders } from '../services/issue-handler';
 import type { RequestCtx } from './context';
@@ -141,6 +142,48 @@ async function hasCrewOfTaskScope(ctx: RequestCtx, role: Role, data: Record<stri
     const project = row ? ctx.projects.get(Number(row.projectId)) : undefined;
     return project?.roles.has(role) === true && project.crewIds.has(Number(row?.crewId));
   });
+}
+
+export async function hasHistoricalCrewOfTaskScope(ctx: RequestCtx, role: Role, data: Record<string, unknown>): Promise<boolean> {
+  if (role !== 'CREW_LEADER' || typeof data.deviceTime !== 'string') return false;
+  const deviceTime = new Date(data.deviceTime);
+  if (!Number.isFinite(deviceTime.getTime())) return false;
+  const taskIds = await resolveTaskIds(data);
+  if (!taskIds?.length) return false;
+  const rows = await db.selectFrom('task as task')
+    .innerJoin('crew_assignment as assignment', (join) => join
+      .onRef('assignment.task_id', '=', 'task.id')
+      .on('assignment.assigned_at', '<=', deviceTime)
+      .on((eb) => eb.or([
+        eb('assignment.revoked_at', 'is', null),
+        eb('assignment.revoked_at', '>', deviceTime),
+      ])))
+    .innerJoin('project_crew as projectCrew', (join) => join
+      .onRef('projectCrew.crew_id', '=', 'assignment.crew_id')
+      .onRef('projectCrew.project_id', '=', 'task.project_id')
+      .on((eb) => eb.and([
+        sql<boolean>`"projectCrew"."joined_on" <= (${deviceTime}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`,
+        eb.or([
+          eb('projectCrew.left_on', 'is', null),
+          sql<boolean>`"projectCrew"."left_on" >= (${deviceTime}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`,
+        ]),
+      ])))
+    .innerJoin('crew_member as leader', (join) => join
+      .onRef('leader.crew_id', '=', 'assignment.crew_id')
+      .on('leader.account_id', '=', String(ctx.accountId))
+      .on('leader.role', '=', 'LEADER')
+      .on((eb) => eb.and([
+        sql<boolean>`"leader"."valid_from" <= (${deviceTime}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`,
+        eb.or([
+          eb('leader.valid_to', 'is', null),
+          sql<boolean>`"leader"."valid_to" >= (${deviceTime}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`,
+        ]),
+      ])))
+    .select('task.id as taskId')
+    .where('task.id', 'in', taskIds.map(String))
+    .execute();
+  const authorizedTasks = new Set(rows.map((row) => Number(row.taskId)));
+  return taskIds.every((taskId) => authorizedTasks.has(taskId));
 }
 
 async function hasIssueHandlerScope(ctx: RequestCtx, role: Role, data: Record<string, unknown>): Promise<boolean> {
@@ -348,10 +391,11 @@ function addTargetQuery(
 ): void {
   const group = readIdGroup(data, singular, plural);
   if (!group.present) return;
-  if (!group.valid || group.ids.length === 0) {
+  if (!group.valid) {
     queries.push(Promise.resolve(null));
     return;
   }
+  if (group.ids.length === 0) return;
   queries.push(load(group.ids).then((rows) => {
     const resolvedIds = new Set(rows.map((row) => Number(row.sourceId)));
     return group.ids.every((id) => resolvedIds.has(id)) ? rows : null;

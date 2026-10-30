@@ -43,10 +43,16 @@ export function registerRoutes(app: Hono): void {
           if (def.actors !== 'PUBLIC' && def.offline !== true) {
             body = code === 'PHOTO_UPLOAD' ? await readPhotoUpload(c) : await readJson(c);
           }
+          const rawBody = asRecord(body);
+          const normalizedBody = (code === 'AREA_UPDATE' && rawBody.locationDesc === null)
+            ? { ...rawBody, locationDesc: '' }
+            : rawBody;
           const params = coercePathParams(c.req.param());
-          const input = def.input.parse({ ...asRecord(body), ...params });
+          const input = def.input.parse({ ...normalizedBody, ...params });
           const handlerInput = code === 'PHOTO_UPLOAD'
-            ? { ...asRecord(input), file: asRecord(body).file }
+            ? { ...asRecord(input), file: rawBody.file }
+            : (code === 'AREA_UPDATE' && 'locationDesc' in rawBody && (rawBody.locationDesc === '' || rawBody.locationDesc === null))
+            ? { ...asRecord(input), locationDesc: null }
             : input;
           await authorize(ctx, def, input, code, 'COMMAND');
           return c.json(await handler(ctx, handlerInput as never));
@@ -64,13 +70,36 @@ export function registerRoutes(app: Hono): void {
       if (!config.ALLOW_MISSING_HANDLERS) throw new Error(`Thiếu bộ xử lý truy vấn ${code}`);
       continue;
     }
-    app.get(`${apiRoot}${def.path}`, async (c) => {
+    const routePath = code === 'PHOTO' ? `${apiRoot}/photos/*` : `${apiRoot}${def.path}`;
+    app.get(routePath, async (c) => {
       try {
-          const ctx = await authenticateRequest(c);
-          const params = { ...c.req.query(), ...coercePathParams(c.req.param()) };
+        const ctx = await authenticateRequest(c);
+        const pathParams = c.req.param();
+        const photoFileKey = code === 'PHOTO'
+          ? decodeURIComponent(c.req.path.slice(`${apiRoot}/photos/`.length))
+          : undefined;
+        const params = {
+          ...c.req.query(),
+          ...coercePathParams(pathParams),
+          ...(photoFileKey === undefined ? {} : { fileKey: photoFileKey }),
+        };
         const input = def.params.parse(params);
-          await authorize(ctx, def, input, code, 'QUERY');
-        return c.json(await handler(ctx, input as never));
+        await authorize(ctx, def, input, code, 'QUERY');
+        const result = await handler(ctx, input as never);
+        if (code === 'PHOTO') {
+          const photo = result as { bytes: Uint8Array; mimeType: string };
+          if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.mimeType)) {
+            throw new ApiError('NOT_FOUND', 'Không tìm thấy tệp ảnh kiểm');
+          }
+          const bytes = new Uint8Array(photo.bytes.byteLength);
+          bytes.set(photo.bytes);
+          return c.body(bytes, 200, {
+            'Cache-Control': 'private, max-age=86400',
+            'Content-Type': photo.mimeType,
+            'X-Content-Type-Options': 'nosniff',
+          });
+        }
+        return c.json(result);
       } catch (error) {
         const result = errorResponse(error);
         return c.json(result.body, result.status as ContentfulStatusCode);

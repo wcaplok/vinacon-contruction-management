@@ -66,7 +66,7 @@ SELECT a.project_id, a.id, w.id, cv.id, v.code, v.name, v.descr, v.d0, v.d1, v.q
     ('K1-001', 'Cốt thép móng Khu 1', 'K1', 'LCV-02', 'Gia công, lắp dựng cốt thép 15 móng khung chính', DATE '2026-10-12', DATE '2026-10-16', 4.2, 'tấn', 'Thép CB400-V', 'KC-M-01 rev.2'),
     ('K1-002', 'Đổ bê tông móng Khu 1', 'K1', 'LCV-04', 'Đổ bê tông 15 móng khung chính', DATE '2026-10-19', DATE '2026-10-20', 38, 'm³', 'Bê tông B25', 'KC-M-01 rev.2'),
     ('K2-001', 'Cốt thép móng Khu 2', 'K2', 'LCV-02', 'Gia công, lắp dựng cốt thép 12 móng', DATE '2026-10-19', DATE '2026-10-23', 3.4, 'tấn', 'Thép CB400-V', 'KC-M-02 rev.1'),
-    ('T1-001', 'Xây tường tầng 1 nhà văn phòng', 'T1', 'LCV-07', 'Xây tường bao và tường ngăn tầng 1', DATE '2026-11-02', DATE '2026-11-10', 85, 'm³', 'Gạch đặc mác 75', 'KT-01 rev.1'),
+      ('T1-001', 'Xây tường tầng 1 nhà văn phòng', 'T1', 'LCV-07', 'Xây tường bao và tường ngăn tầng 1', DATE '2026-10-19', DATE '2026-10-20', 85, 'm³', 'Gạch đặc mác 75', 'KT-01 rev.1'),
     ('T2-001', 'Xây tường tầng 2 nhà văn phòng', 'T2', 'LCV-07', 'Xây tường tầng 2', DATE '2026-11-16', DATE '2026-11-24', 70, 'm³', 'Gạch đặc mác 75', 'KT-02 rev.1')
   ) v(code, name, area, wt, descr, d0, d1, qty, unit, req, doc)
   JOIN area a ON a.code = v.area
@@ -541,9 +541,9 @@ SELECT pg_temp.check_eq('E5. PPC tuần có hạn của K1-001: đúng hạn khi
        (SELECT planned || '/' || done_on_time || ' = ' || ppc_percent FROM ppc((SELECT id FROM project WHERE code = 'NXA'), date '2026-10-12')),
        -- dữ liệu thử ghi theo ngày chạy: báo Thi công xong sau hạn 16/10/2026 thì không đúng hạn
        CASE WHEN vn_today() <= DATE '2026-10-16' THEN '1/1 = 100.0' ELSE '1/0 = 0.0' END);
-SELECT pg_temp.check_eq('E6. PPC tuần có hạn của K1-002: chưa Thi công xong, Công việc đã hủy không tính (FR-45)',
+SELECT pg_temp.check_eq('E6. PPC tuần có hạn: hai Công việc đang mở tính, Công việc Đã hủy không tính (FR-45)',
        (SELECT planned || '/' || done_on_time || ' = ' || ppc_percent FROM ppc((SELECT id FROM project WHERE code = 'NXA'), date '2026-10-19')),
-       '1/0 = 0.0');
+       '2/0 = 0.0');
 
 \echo
 \echo '==================== KẾT QUẢ KIỂM CHỨNG ===================='

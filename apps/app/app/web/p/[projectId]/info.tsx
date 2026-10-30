@@ -1,17 +1,19 @@
 // MH-W06 Thông tin dự án
 import { useMemo, useState } from 'react';
-import { router, useLocalSearchParams, usePathname } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { COMMANDS, MESSAGES, PROJECT_STATUS_LABEL, SCREENS, type Blocker } from '@vinacon/shared';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
 import { ApiClientError } from '../../../../src/api/client';
 import { useCmd, useQ } from '../../../../src/api/hooks';
+import { useSession } from '../../../../src/session';
 import { Button } from '../../../../src/ui/Button';
 import { ConfirmDialog } from '../../../../src/ui/ConfirmDialog';
 import { DateField } from '../../../../src/ui/DateField';
 import { Field } from '../../../../src/ui/Field';
+import { ProjectSetupTabs } from '../../../../src/ui/ProjectSetupTabs';
 import { RefusalDialog } from '../../../../src/ui/RefusalDialog';
 import { StatusChip } from '../../../../src/ui/StatusChip';
 import { color, font } from '../../../../src/ui/theme';
@@ -68,8 +70,8 @@ interface Refusal {
 }
 
 export default function ProjectInfoScreen() {
+  const session = useSession();
   const params = useLocalSearchParams<{ projectId: string }>();
-  const pathname = usePathname();
   const projectId = Number(params.projectId);
   const { width } = useWindowDimensions();
   const isPhone = width < 640;
@@ -95,7 +97,6 @@ export default function ProjectInfoScreen() {
   const data: ProjectData | null = parsed.success ? parsed.data : null;
   const project = data?.project;
   const pending = activateProject.isPending || suspendProject.isPending || resumeProject.isPending || closeProject.isPending || reopenProject.isPending;
-  const projectTabs = SCREENS.filter((screen) => ['MH-W06', 'MH-W07', 'MH-W08', 'MH-W09', 'MH-W10'].includes(screen.code));
 
   function openEdit() {
     if (!project) return;
@@ -126,6 +127,7 @@ export default function ProjectInfoScreen() {
         plannedEndDate: toIsoDate(values.plannedEndDate) ?? null,
         description: values.description,
       });
+      await session.refreshMe();
       setShowEdit(false);
       setMessage('Đã cập nhật thông tin dự án.');
     } catch (error) {
@@ -142,6 +144,7 @@ export default function ProjectInfoScreen() {
       else if (action === 'PROJECT_RESUME') await resumeProject.mutateAsync({ projectId: project.id });
       else if (action === 'PROJECT_CLOSE') await closeProject.mutateAsync({ projectId: project.id, reason });
       else if (action === 'PROJECT_REOPEN') await reopenProject.mutateAsync({ projectId: project.id, reason });
+      await session.refreshMe();
       setConfirmAction(null);
       setMessage('Đã cập nhật trạng thái dự án.');
     } catch (error) {
@@ -189,19 +192,21 @@ export default function ProjectInfoScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <View style={[styles.heading, isPhone && styles.headingPhone]}>
-        <View style={styles.titleGroup}>
+        <View style={[styles.heading, isPhone && styles.headingPhone]}>
+          <View style={[styles.titleGroup, isPhone && styles.titleGroupPhone]}>
           <Text style={styles.title}>{SCREEN.name}</Text>
-          <Text style={styles.subtitle}>{project.code} · {project.name}</Text>
         </View>
-        <StatusChip label={PROJECT_STATUS_LABEL[project.status]} colorName={statusColor(project.status)} />
-      </View>
-
-      <View style={[styles.actions, isPhone && styles.actionsPhone]}>
-        {visibleActions.includes('PROJECT_UPDATE') ? <Button size="compact" kind="secondary" label="Sửa thông tin" onPress={openEdit} /> : null}
-        {visibleActions.filter((action) => action !== 'PROJECT_UPDATE').map((action) => (
-          <Button key={action} size="compact" kind={action === 'PROJECT_CLOSE' ? 'secondary' : 'primary'} label={COMMANDS[action].title} disabled={pending} onPress={() => setConfirmAction(action)} />
-        ))}
+          <StatusChip
+            label={`Dự án: ${PROJECT_STATUS_LABEL[project.status]}`}
+            colorName={statusColor(project.status)}
+            textStyle={styles.statusText}
+          />
+          <View style={[styles.actions, isPhone && styles.actionsPhone]}>
+            {visibleActions.includes('PROJECT_UPDATE') ? <Button size="compact" kind="secondary" label="Sửa thông tin" onPress={openEdit} /> : null}
+            {visibleActions.filter((action) => action !== 'PROJECT_UPDATE').map((action) => (
+              <Button key={action} size="compact" kind="secondary" label={COMMANDS[action].title} disabled={pending} onPress={() => setConfirmAction(action)} />
+            ))}
+          </View>
       </View>
       {message ? <Text accessibilityLiveRegion="polite" style={styles.success}>{message}</Text> : null}
 
@@ -209,29 +214,17 @@ export default function ProjectInfoScreen() {
       {project.status === 'SUSPENDED' ? <Text style={styles.notice}>Dự án Tạm dừng: không lập, không giao Công việc mới; Công việc đã có giữ nguyên trạng thái.</Text> : null}
       {project.status === 'CLOSED' ? <Text style={styles.notice}>Dự án Đã kết thúc chỉ còn để xem và tra cứu.</Text> : null}
 
-      <View style={styles.tabs}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabList}>
-          {projectTabs.map((tab) => {
-            const route = tab.route.replace('[projectId]', String(projectId));
-            return (
-              <Pressable key={tab.code} accessibilityRole="link" onPress={() => router.push(route as never)} style={[styles.tab, pathname === route && styles.tabActive]}>
-                <Text style={[styles.tabText, pathname === route && styles.tabTextActive]}>{tab.name}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+        <ProjectSetupTabs projectId={projectId} activeCode="MH-W06" />
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Thông tin dự án</Text>
-        <View style={[styles.details, isPhone && styles.detailsPhone]}>
-          <InfoItem label="Mã" value={project.code} />
-          <InfoItem label="Tên dự án" value={project.name} />
-          <InfoItem label="Địa điểm" value={project.location} />
-          <InfoItem label="Chủ đầu tư" value={project.investor} />
-          <InfoItem label="Thời gian dự kiến" value={formatRange(project.plannedStartDate, project.plannedEndDate)} />
-          <InfoItem label="Quản lý dự án" value={project.managerName} />
-          <InfoItem label="Mô tả" value={project.description} wide />
+        <View style={styles.card}>
+          <View style={styles.details}>
+            <InfoItem label="Mã" value={project.code} isPhone={isPhone} />
+            <InfoItem label="Tên dự án" value={project.name} isPhone={isPhone} />
+            <InfoItem label="Địa điểm" value={project.location} isPhone={isPhone} />
+            <InfoItem label="Chủ đầu tư" value={project.investor} isPhone={isPhone} />
+            <InfoItem label="Thời gian dự kiến" value={formatRange(project.plannedStartDate, project.plannedEndDate)} isPhone={isPhone} />
+            <InfoItem label="Quản lý dự án" value={project.managerName} isPhone={isPhone} />
+            <InfoItem label="Mô tả" value={project.description} isPhone={isPhone} />
         </View>
       </View>
 
@@ -286,10 +279,10 @@ export default function ProjectInfoScreen() {
   );
 }
 
-function InfoItem({ label, value, wide = false }: { label: string; value: string | null; wide?: boolean }) {
+function InfoItem({ label, value, isPhone }: { label: string; value: string | null; isPhone: boolean }) {
   return (
-    <View style={[styles.infoItem, wide && styles.infoItemWide]}>
-      <Text style={styles.infoLabel}>{label}</Text>
+    <View style={styles.infoItem}>
+      <Text style={[styles.infoLabel, isPhone && styles.infoLabelPhone]}>{label}</Text>
       <Text style={styles.infoValue}>{value?.trim() || MESSAGES.EMPTY}</Text>
     </View>
   );
@@ -324,30 +317,23 @@ function statusColor(status: ProjectData['project']['status']): 'yellow' | 'blue
 }
 
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, gap: 16, padding: 24, backgroundColor: color.bg },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  page: { flexGrow: 1, width: '100%', gap: 16, paddingBottom: 48, backgroundColor: color.bg },
+  heading: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, width: '100%' },
   headingPhone: { alignItems: 'flex-start', flexDirection: 'column' },
-  titleGroup: { flex: 1, gap: 2 },
+  titleGroup: { flex: 1, minWidth: 0 },
+  titleGroupPhone: { width: '100%', flex: 0 },
   title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
-  subtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
-  actions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  actionsPhone: { alignItems: 'flex-start' },
+  statusText: { fontFamily: font.family },
+  actions: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, flexWrap: 'wrap', gap: 8 },
+  actionsPhone: { alignItems: 'flex-start', width: '100%' },
   success: { color: '#166534', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   notice: { padding: 12, borderWidth: 1, borderColor: '#FDE68A', borderRadius: 8, backgroundColor: '#FFFBEB', color: '#92400E', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
-  tabs: { borderBottomWidth: 1, borderColor: color.border },
-  tabList: { flexDirection: 'row', gap: 4 },
-  tab: { paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabActive: { borderBottomColor: color.primary },
-  tabText: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
-  tabTextActive: { color: color.primary, fontWeight: '600' },
-  card: { gap: 20, padding: 20, borderWidth: 1, borderColor: color.border, borderRadius: 10, backgroundColor: color.bg },
-  sectionTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
-  details: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 20, columnGap: 24 },
-  detailsPhone: { flexDirection: 'column', gap: 16 },
-  infoItem: { flexBasis: '30%', minWidth: 180, flexGrow: 1, gap: 4 },
-  infoItemWide: { flexBasis: '100%' },
-  infoLabel: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
-  infoValue: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  card: { width: '100%', maxWidth: 760, alignSelf: 'flex-start', gap: 8, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
+  details: { width: '100%', gap: 8 },
+  infoItem: { flexDirection: 'row', alignItems: 'flex-start', width: '100%', gap: 12 },
+  infoLabel: { width: 150, color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  infoLabelPhone: { width: 110 },
+  infoValue: { flex: 1, minWidth: 0, color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   muted: { color: color.textMuted, fontFamily: font.family, fontSize: 14 },
   error: { color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: color.overlay },

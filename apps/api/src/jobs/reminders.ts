@@ -1,0 +1,117 @@
+import { db } from '../db/kysely';
+import { withAction } from '../db/withAction';
+import { notify } from '../services/notify';
+
+export async function remindAcceptance(now = new Date()): Promise<number> {
+  const candidates = await db
+    .selectFrom('crew_assignment as assignment')
+    .innerJoin('task as task', 'task.id', 'assignment.task_id')
+    .innerJoin('project as project', 'project.id', 'task.project_id')
+    .innerJoin('project_threshold as threshold', 'threshold.project_id', 'task.project_id')
+    .select(['task.id as taskId', 'task.project_id as projectId'])
+    .where('task.status', '=', 'AWAITING_ACCEPTANCE')
+    .where('project.status', '=', 'ACTIVE')
+    .where('assignment.revoked_at', 'is', null)
+    .where('assignment.accepted_at', 'is', null)
+    .execute();
+
+  let sent = 0;
+  for (const candidate of candidates) {
+    const notified = await withAction({ accountId: null, actingRole: 'SYSTEM' }, 'REMIND_ACCEPTANCE', async (trx) => {
+      const task = await trx.selectFrom('task')
+        .select(['id', 'project_id as projectId', 'status'])
+        .where('id', '=', String(candidate.taskId))
+        .forUpdate()
+        .executeTakeFirst();
+      if (!task || task.status !== 'AWAITING_ACCEPTANCE') return false;
+
+      const assignment = await trx.selectFrom('crew_assignment')
+        .select(['id', 'assigned_at as assignedAt', 'accepted_at as acceptedAt', 'revoked_at as revokedAt'])
+        .where('task_id', '=', String(candidate.taskId))
+        .where('revoked_at', 'is', null)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!assignment || assignment.acceptedAt !== null || assignment.revokedAt !== null) return false;
+
+      const [project, threshold] = await Promise.all([
+        trx.selectFrom('project').select('status').where('id', '=', task.projectId).executeTakeFirst(),
+        trx.selectFrom('project_threshold').select('acceptance_wait_hours as hours').where('project_id', '=', task.projectId).executeTakeFirst(),
+      ]);
+      if (project?.status !== 'ACTIVE' || !threshold) return false;
+
+      const hours = Number(threshold.hours);
+      const intervalMs = hours * 60 * 60 * 1000;
+      const assignedAt = asDate(assignment.assignedAt);
+      if (now.getTime() - assignedAt.getTime() < intervalMs) return false;
+
+      const lastReminder = await trx.selectFrom('notification')
+        .select('created_at as createdAt')
+        .where('event_code', '=', 'ACCEPTANCE_OVERDUE')
+        .where('object_type', '=', 'task')
+        .where('object_id', '=', String(candidate.taskId))
+        .where('created_at', '>=', assignedAt)
+        .orderBy('created_at', 'desc')
+        .executeTakeFirst();
+      if (lastReminder && now.getTime() - asDate(lastReminder.createdAt).getTime() < intervalMs) return false;
+
+      await notify(trx, 'ACCEPTANCE_OVERDUE', { taskId: Number(candidate.taskId), hours, occurredAt: now });
+      return true;
+    });
+    if (notified) sent += 1;
+  }
+  return sent;
+}
+
+export async function remindReview(now = new Date()): Promise<number> {
+  const candidates = await db.selectFrom('review_request as request')
+    .innerJoin('task as task', 'task.id', 'request.task_id')
+    .innerJoin('project as project', 'project.id', 'task.project_id')
+    .select(['request.id as reviewRequestId', 'task.id as taskId'])
+    .where('request.status', '=', 'PENDING')
+    .where('project.status', '=', 'ACTIVE')
+    .execute();
+
+  let sent = 0;
+  for (const candidate of candidates) {
+    const notified = await withAction({ accountId: null, actingRole: 'SYSTEM' }, 'REMIND_REVIEW', async (trx) => {
+      const request = await trx.selectFrom('review_request')
+        .select(['id', 'task_id as taskId', 'requested_at as requestedAt', 'status'])
+        .where('id', '=', String(candidate.reviewRequestId))
+        .forUpdate()
+        .executeTakeFirst();
+      if (!request || request.status !== 'PENDING') return false;
+
+      const task = await trx.selectFrom('task').select('project_id as projectId').where('id', '=', request.taskId).executeTakeFirst();
+      if (!task) return false;
+      const [project, threshold] = await Promise.all([
+        trx.selectFrom('project').select('status').where('id', '=', task.projectId).executeTakeFirst(),
+        trx.selectFrom('project_threshold').select('review_wait_hours as hours').where('project_id', '=', task.projectId).executeTakeFirst(),
+      ]);
+      if (project?.status !== 'ACTIVE' || !threshold) return false;
+
+      const hours = Number(threshold.hours);
+      const intervalMs = hours * 60 * 60 * 1000;
+      const requestedAt = asDate(request.requestedAt);
+      if (now.getTime() - requestedAt.getTime() < intervalMs) return false;
+
+      const lastReminder = await trx.selectFrom('notification')
+        .select('created_at as createdAt')
+        .where('event_code', '=', 'REVIEW_OVERDUE')
+        .where('object_type', '=', 'review_request')
+        .where('object_id', '=', String(candidate.reviewRequestId))
+        .where('created_at', '>=', requestedAt)
+        .orderBy('created_at', 'desc')
+        .executeTakeFirst();
+      if (lastReminder && now.getTime() - asDate(lastReminder.createdAt).getTime() < intervalMs) return false;
+
+      await notify(trx, 'REVIEW_OVERDUE', { reviewRequestId: Number(candidate.reviewRequestId), hours, occurredAt: now });
+      return true;
+    });
+    if (notified) sent += 1;
+  }
+  return sent;
+}
+
+function asDate(value: Date | string): Date {
+  return value instanceof Date ? value : new Date(value);
+}

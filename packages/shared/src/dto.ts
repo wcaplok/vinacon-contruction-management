@@ -17,6 +17,7 @@ import {
   POINT_TIMINGS,
   PROGRESS_STEPS,
   PROJECT_STATUSES,
+  REVIEW_PROPOSALS,
   REVIEW_REASONS,
   REVIEW_STATUSES,
   ROLES,
@@ -141,6 +142,50 @@ export const pointRowSchema = z.object({
   inspections: z.array(inspectionSummarySchema),
 });
 
+export const startExceptionItemSchema = z.object({
+  kind: z.enum(['CHECKLIST', 'PREDECESSOR']),
+  refId: z.number(),
+  description: z.string(),
+});
+
+export const taskExceptionSchema = z.object({
+  id: z.number(),
+  status: z.enum(EXCEPTION_STATUSES),
+  requestedByName: z.string(),
+  requestedAt: dateTime,
+  reason: z.string(),
+  risk: z.string(),
+  mitigation: z.string(),
+  decidedByName: z.string().nullable(),
+  decidedAt: dateTime.nullable(),
+  decisionNote: z.string().nullable(),
+  items: z.array(startExceptionItemSchema),
+  stillBlocking: z.array(blockerSchema),
+});
+
+export const progressUpdateRowSchema = z.object({
+  id: z.number(),
+  step: z.enum(PROGRESS_STEPS),
+  quantityToday: z.number().nullable(),
+  cumulativeQuantity: z.number(),
+  applied: z.boolean(),
+  recordedByName: z.string(),
+  recordedAt: dateTime,
+  receivedAt: dateTime,
+});
+
+export const dailyLogRowSchema = z.object({
+  id: z.number(),
+  correctsLogId: z.number().nullable(),
+  logDate: date,
+  content: z.string(),
+  workerCount: z.number().nullable(),
+  applied: z.boolean(),
+  recordedByName: z.string(),
+  recordedAt: dateTime,
+  receivedAt: dateTime,
+});
+
 export const taskDetailSchema = taskCardSchema.extend({
   projectId: z.number(),
   description: z.string().nullable(),
@@ -165,8 +210,10 @@ export const taskDetailSchema = taskCardSchema.extend({
   predecessors: z.array(z.object({ id: z.number(), code: z.string(), name: z.string(), status: z.enum(TASK_STATUSES) })),
   checklist: z.array(checklistRowSchema),
   points: z.array(pointRowSchema),
-  pendingReview: z.object({ id: z.number(), reasonCode: z.enum(REVIEW_REASONS), note: z.string().nullable(), requestedAt: dateTime }).nullable(),
-  exceptions: z.array(z.object({ id: z.number(), status: z.enum(EXCEPTION_STATUSES), requestedByName: z.string(), requestedAt: dateTime, reason: z.string() })),
+  progressUpdates: z.array(progressUpdateRowSchema),
+  dailyLogs: z.array(dailyLogRowSchema),
+  pendingReview: z.object({ id: z.number(), reasonCode: z.enum(REVIEW_REASONS), proposal: z.enum(REVIEW_PROPOSALS).nullable(), note: z.string().nullable(), requestedAt: dateTime }).nullable(),
+  exceptions: z.array(taskExceptionSchema),
   openIssueCount: z.number(),
   latestCrewReport: z
     .object({ id: z.number(), submissionNo: z.number(), summary: z.string(), hasBacklog: z.boolean(), backlogNote: z.string().nullable(), isProxy: z.boolean(), revisionReason: z.string().nullable() })

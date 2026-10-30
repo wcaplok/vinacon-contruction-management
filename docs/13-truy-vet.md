@@ -19,18 +19,18 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | FR-13 | `WORK_TYPE_CREATE`, `WORK_TYPE_UPDATE`, `WORK_TYPE_COPY`, `WORK_TYPE_SET_ACTIVE`, `WORK_TYPE_DELETE` | `TRADES`, `WORK_TYPES`, `CATALOG_SOURCES` | MH-W11 | TC-13 (`apps/api/src/test/tc-13.test.ts`) |
 | FR-14 | `CATALOG_DRAFT_CREATE`, `CATALOG_DRAFT_SAVE`, `CATALOG_DRAFT_DELETE`, `CATALOG_SUBMIT`, `CATALOG_ISSUE`, `CATALOG_RETURN` | `CATALOG_VERSIONS`, `CATALOG_VERSION` | MH-W12 | TC-14 (`apps/api/src/test/tc-14.test.ts`) |
 | FR-15 | `THRESHOLD_UPDATE` | `PROJECT` | MH-W10 | TC-15 (`apps/api/src/test/tc-15.test.ts`) |
-| FR-16 | `TASK_CREATE`, `TASK_UPDATE_DRAFT`, `TASK_DELETE`, `TASK_CLONE` | — | MH-W14 | TC-16 (`apps/api/src/test/tc-16.test.ts`) |
-| FR-17 | `TASK_CREATE`, `TASK_SET_PREDECESSORS` | `TASK_PREDECESSOR_OPTIONS` | MH-W14 | TC-17 (`apps/api/src/test/tc-17.test.ts`) |
+| FR-16 | `TASK_CREATE`, `TASK_UPDATE_DRAFT`, `TASK_DELETE`, `TASK_CLONE` | `TASK_TRACKING` | MH-W13, MH-W14 | TC-16 (`apps/api/src/test/tc-16.test.ts`) |
+| FR-17 | `TASK_CREATE`, `TASK_SET_PREDECESSORS` | `TASK`, `TASK_PREDECESSOR_OPTIONS` | MH-W13, MH-W14 | TC-17 (`apps/api/src/test/tc-17.test.ts`) |
 | FR-18 | `TASK_ASSIGN`, `REVIEW_REQUEST_DECIDE`, `TASK_REVOKE` | `CREW_LOAD` | MH-W15 | TC-18 (`apps/api/src/test/tc-18.test.ts`) |
 | FR-19 | `TASK_ACCEPT` | `CATALOG_VERSION`, `MY_CREW_TASKS`, `TASK` | MH-M01, MH-M02 | TC-19 (`apps/api/src/test/tc-19.test.ts`) |
-| FR-20 | `REVIEW_REQUEST_CREATE`, `REVIEW_REQUEST_WITHDRAW` | — | MH-M09 | TC-20 (`apps/api/src/test/tc-20.test.ts`) |
+| FR-20 | `REVIEW_REQUEST_CREATE`, `REVIEW_REQUEST_WITHDRAW` | — | MH-M01, MH-M02, MH-M09 | TC-20 (`apps/api/src/test/tc-20.test.ts`) |
 | FR-21 | `REVIEW_REQUEST_DECIDE`, `TASK_REVOKE` | `REVIEW_REQUESTS` | MH-W16, MH-W17, MH-M18 | TC-21 (`apps/api/src/test/tc-21.test.ts`) |
 | FR-22 | `CHECKLIST_SAVE` | `TASK_START_BLOCKERS` | MH-M03 | TC-22 (`apps/api/src/test/tc-22.test.ts`) |
 | FR-23 | `INSPECTION_REQUEST_BEFORE`, `INSPECTION_REQUEST_WITHDRAW` | — | MH-M03, MH-M07 | TC-23 (`apps/api/src/test/tc-23.test.ts`) |
-| FR-24 | `EXCEPTION_REQUEST`, `EXCEPTION_DECIDE` | `EXCEPTIONS` | MH-W16, MH-W18, MH-M04, MH-M19 | TC-24 (`apps/api/src/test/tc-24.test.ts`) |
+| FR-24 | `EXCEPTION_REQUEST`, `EXCEPTION_DECIDE` | `EXCEPTIONS` | MH-W16, MH-W18, MH-M01, MH-M02, MH-M03, MH-M04, MH-M19 | TC-24 (`apps/api/src/test/tc-24.test.ts`) |
 | FR-25 | `TASK_START` | `MY_CREW_TASKS`, `TASK_START_BLOCKERS` | MH-M01, MH-M02 | TC-25 (`apps/api/src/test/tc-25.test.ts`) |
 | FR-26 | `PROGRESS_UPDATE` | — | MH-M05 | TC-26 (`apps/api/src/test/tc-26.test.ts`) |
-| FR-27 | `PROGRESS_UPDATE`, `DAILY_LOG_CREATE` | `DAILY_LOGS` | MH-W16, MH-M05, MH-M06 | TC-27 (`apps/api/src/test/tc-27.test.ts`) |
+| FR-27 | `PROGRESS_UPDATE`, `DAILY_LOG_CREATE` | `DAILY_LOGS` | MH-W16, MH-M01, MH-M02, MH-M05, MH-M06 | TC-27 (`apps/api/src/test/tc-27.test.ts`) |
 | FR-28 | `TASK_REPORT_DONE`, `TASK_WITHDRAW_DONE` | `MY_CREW_TASKS` | MH-M01, MH-M02 | TC-28 (`apps/api/src/test/tc-28.test.ts`) |
 | FR-29 | `ISSUE_CREATE`, `ISSUE_MARK_EXTERNAL` | `ISSUES` | MH-W19, MH-M07, MH-M11 | TC-29 (`apps/api/src/test/tc-29.test.ts`) |
 | FR-30 | `ISSUE_ACCEPT`, `ISSUE_ESCALATE` | `ISSUES`, `ISSUE` | MH-W19, MH-M10 | TC-30 (`apps/api/src/test/tc-30.test.ts`) |
@@ -118,9 +118,9 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | MH-W10 | Cấu hình ngưỡng | W | QLDA | `/web/p/[projectId]/thresholds` | PROJECT | THRESHOLD_UPDATE |
 | MH-W11 | Loại công việc | W | QC, QLDA | `/web/p/[projectId]/work-types` | WORK_TYPES, CATALOG_SOURCES, TRADES | WORK_TYPE_CREATE, WORK_TYPE_UPDATE, WORK_TYPE_COPY, WORK_TYPE_SET_ACTIVE, WORK_TYPE_DELETE |
 | MH-W12 | Danh mục chất lượng | W | QC, QLDA | `/web/p/[projectId]/work-types/[workTypeId]` | CATALOG_VERSIONS, CATALOG_VERSION | CATALOG_DRAFT_CREATE, CATALOG_DRAFT_SAVE, CATALOG_DRAFT_DELETE, CATALOG_SUBMIT, CATALOG_ISSUE, CATALOG_RETURN |
-| MH-W13 | Theo dõi Công việc | W | ĐPV, QLDA | `/web/p/[projectId]/tasks` | TASK_TRACKING, PROJECT_STRUCTURE, WORK_TYPES, PROJECT_CREWS |  |
-| MH-W14 | Lập, sửa Công việc | W | ĐPV | `/web/p/[projectId]/tasks/edit` | PROJECT_STRUCTURE, WORK_TYPES, TASK, TASK_PREDECESSOR_OPTIONS | TASK_CREATE, TASK_UPDATE_DRAFT, TASK_DELETE, TASK_CLONE, TASK_SET_PREDECESSORS |
-| MH-W15 | Giao Công việc cho Tổ | W | ĐPV | `/web/p/[projectId]/assign` | TASK_TRACKING, CREW_LOAD | TASK_ASSIGN |
+| MH-W13 | Theo dõi Công việc | W | ĐPV, QLDA | `/web/p/[projectId]/tasks` | TASK_TRACKING, TASK, PROJECT_STRUCTURE, WORK_TYPES, PROJECT_CREWS | TASK_DELETE |
+| MH-W14 | Lập, sửa Công việc | W | ĐPV | `/web/p/[projectId]/tasks/edit` | PROJECT_STRUCTURE, WORK_TYPES, TASK, TASK_TRACKING, TASK_PREDECESSOR_OPTIONS | TASK_CREATE, TASK_UPDATE_DRAFT, TASK_DELETE, TASK_CLONE, TASK_SET_PREDECESSORS |
+| MH-W15 | Giao Công việc cho Tổ | W | ĐPV | `/web/p/[projectId]/assign` | TASK_TRACKING, TASK, CREW_LOAD | TASK_ASSIGN |
 | MH-W16 | Chi tiết Công việc | W | ĐPV, QLDA, QC | `/web/p/[projectId]/tasks/[taskId]` | TASK, TASK_TIMELINE, TASK_COMPLETE_BLOCKERS, TASK_DEPENDENTS, ISSUES, INSPECTION, CREW_REPORT_PREFILL, EXPORT_INSPECTION_PDF | TASK_REVOKE, TASK_CHANGE_PLAN, TASK_SUSPEND, TASK_RESUME, TASK_CANCEL, TASK_REOPEN, TASK_CONFIRM_COMPLETE, TASK_REQUEST_REVISION, INSPECTION_REQUEST_SUPPLEMENTARY, CREW_REPORT_SUBMIT, EXCEPTION_DECIDE, DAILY_LOG_CREATE, ISSUE_CREATE |
 | MH-W17 | Yêu cầu xem xét | W | ĐPV | `/web/p/[projectId]/review-requests` | REVIEW_REQUESTS, CREW_LOAD | REVIEW_REQUEST_DECIDE |
 | MH-W18 | Ngoại lệ chờ duyệt | W | QLDA | `/web/p/[projectId]/exceptions` | EXCEPTIONS | EXCEPTION_DECIDE |
@@ -131,9 +131,9 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | MH-W23 | Báo cáo chất lượng | W | QLDA, ĐPV, QC | `/web/p/[projectId]/reports/quality` | REPORT_QUALITY, PROJECT_STRUCTURE, PROJECT_CREWS, WORK_TYPES, EXPORT_EXCEL, EXPORT_INSPECTION_PDF |  |
 | MH-W24 | Báo cáo vướng mắc | W | QLDA, ĐPV | `/web/p/[projectId]/reports/issues` | REPORT_ISSUES, PROJECT_STRUCTURE, PROJECT_CREWS, EXPORT_EXCEL |  |
 | MH-W25 | Truy vết Công việc | W | QLDA, ĐPV, QC | `/web/p/[projectId]/trace` | TASK_TRACKING, TASK_TIMELINE, INSPECTION, EXPORT_INSPECTION_PDF |  |
-| MH-M01 | Công việc của Tổ | M | TT | `/m/p/[projectId]/crew-tasks` | MY_CREW_TASKS | TASK_ACCEPT, TASK_START, TASK_REPORT_DONE, TASK_REPORT_FIXED, TASK_WITHDRAW_DONE, REVIEW_REQUEST_WITHDRAW, INSPECTION_REQUEST_WITHDRAW |
-| MH-M02 | Chi tiết Công việc (Mobile) | M | TT, ĐPV, QLDA, QC | `/m/tasks/[taskId]` | TASK, TASK_TIMELINE, TASK_COMPLETE_BLOCKERS | TASK_ACCEPT, TASK_START, TASK_REPORT_DONE, TASK_REPORT_FIXED, TASK_WITHDRAW_DONE, TASK_SUSPEND, TASK_RESUME, TASK_CONFIRM_COMPLETE, TASK_REQUEST_REVISION, INSPECTION_REQUEST_SUPPLEMENTARY |
-| MH-M03 | Rà điều kiện bắt đầu | M | TT | `/m/tasks/[taskId]/checklist` | TASK, TASK_START_BLOCKERS | CHECKLIST_SAVE, INSPECTION_REQUEST_BEFORE, INSPECTION_REQUEST_WITHDRAW |
+| MH-M01 | Công việc của Tổ | M | TT | `/m/p/[projectId]/crew-tasks` | MY_CREW_TASKS | TASK_ACCEPT, TASK_START, TASK_REPORT_DONE, TASK_REPORT_FIXED, TASK_WITHDRAW_DONE, REVIEW_REQUEST_CREATE, REVIEW_REQUEST_WITHDRAW, INSPECTION_REQUEST_WITHDRAW, EXCEPTION_REQUEST |
+| MH-M02 | Chi tiết Công việc (Mobile) | M | TT, ĐPV, QLDA, QC | `/m/tasks/[taskId]` | TASK, TASK_TIMELINE, TASK_COMPLETE_BLOCKERS | TASK_ACCEPT, TASK_START, TASK_REPORT_DONE, TASK_REPORT_FIXED, TASK_WITHDRAW_DONE, TASK_SUSPEND, TASK_RESUME, TASK_CONFIRM_COMPLETE, TASK_REQUEST_REVISION, REVIEW_REQUEST_CREATE, REVIEW_REQUEST_WITHDRAW, INSPECTION_REQUEST_SUPPLEMENTARY, EXCEPTION_REQUEST, EXCEPTION_DECIDE |
+| MH-M03 | Rà điều kiện bắt đầu | M | TT | `/m/tasks/[taskId]/checklist` | TASK, TASK_START_BLOCKERS | CHECKLIST_SAVE, INSPECTION_REQUEST_BEFORE, INSPECTION_REQUEST_WITHDRAW, EXCEPTION_REQUEST |
 | MH-M04 | Xin ngoại lệ điều kiện bắt đầu | M | TT, ĐPV | `/m/tasks/[taskId]/exception` | TASK, TASK_START_BLOCKERS | EXCEPTION_REQUEST |
 | MH-M05 | Cập nhật tiến độ | M | TT | `/m/tasks/[taskId]/progress` | TASK | PROGRESS_UPDATE |
 | MH-M06 | Ghi nhật ký | M | TT, ĐPV | `/m/tasks/[taskId]/log` | TASK | DAILY_LOG_CREATE |

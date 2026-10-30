@@ -1,19 +1,21 @@
 import { useState } from 'react';
-import { Platform, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { StyleSheet, Text, TextInput, type StyleProp, type TextInputProps, type TextStyle, View } from 'react-native';
 import { color } from './theme';
 
 interface FieldProps extends TextInputProps {
   label: string;
   error?: string;
   required?: boolean;
+  labelStyle?: StyleProp<TextStyle>;
+  errorStyle?: StyleProp<TextStyle>;
 }
 
-export function Field({ label, error, required = false, onFocus, onBlur, style, ...props }: FieldProps) {
+export function Field({ label, error, required = false, labelStyle, errorStyle, onFocus, onBlur, style, ...props }: FieldProps) {
   const [focused, setFocused] = useState(false);
 
   return (
     <View style={styles.group}>
-      <Text style={styles.label}>{label}{required ? ' *' : ''}</Text>
+        <Text style={[styles.label, labelStyle]}>{label}{required ? ' *' : ''}</Text>
       <TextInput
         {...props}
         accessibilityLabel={label}
@@ -32,7 +34,7 @@ export function Field({ label, error, required = false, onFocus, onBlur, style, 
           Boolean(error) && styles.inputError,
         ]}
       />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text style={[styles.error, errorStyle]}>{error}</Text> : null}
     </View>
   );
 }

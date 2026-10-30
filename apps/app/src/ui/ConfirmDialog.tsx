@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from './Button';
-import { color } from './theme';
+import { color, font } from './theme';
 
 interface ConfirmDialogProps {
   visible: boolean;
@@ -9,11 +9,23 @@ interface ConfirmDialogProps {
   message: string;
   requireReason?: boolean;
   noteLabel?: string;
+  notePlaceholder?: string;
+  noteMaxLength?: number;
   onCancel(): void;
   onConfirm(reason: string): void;
 }
 
-export function ConfirmDialog({ visible, title, message, requireReason = false, noteLabel, onCancel, onConfirm }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  visible,
+  title,
+  message,
+  requireReason = false,
+  noteLabel,
+  notePlaceholder,
+  noteMaxLength,
+  onCancel,
+  onConfirm,
+}: ConfirmDialogProps) {
   const [reason, setReason] = useState('');
   const [focused, setFocused] = useState(false);
   const valid = !requireReason || Boolean(reason.trim());
@@ -25,27 +37,28 @@ export function ConfirmDialog({ visible, title, message, requireReason = false, 
   }, [visible]);
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.overlay}>
-        <View style={styles.dialog}>
+        <View style={styles.overlay}>
+          <View style={styles.dialog}>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.message}>{message}</Text>
-          {requireReason ? (
+            {requireReason || noteLabel ? (
               <View style={styles.reasonGroup}>
-                <Text style={styles.reasonLabel}>{noteLabel ?? 'Lý do *'}</Text>
+                  <Text style={styles.reasonLabel}>{noteLabel ?? 'Lý do *'}</Text>
             <TextInput
               value={reason}
               onChangeText={setReason}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-                placeholder="Nhập lý do"
+                  placeholder={notePlaceholder ?? 'Nhập lý do'}
+                maxLength={noteMaxLength}
               multiline
               style={[styles.input, focused && styles.inputFocused]}
             />
               </View>
           ) : null}
-          <View style={styles.actions}>
-            <Button kind="secondary" label="Quay lại" onPress={onCancel} />
-            <Button kind={valid ? 'primary' : 'disabled'} label="Xác nhận" disabled={!valid} onPress={() => onConfirm(reason.trim())} />
+            <View style={styles.actions}>
+              <Button style={styles.actionButton} kind="secondary" label="Quay lại" onPress={onCancel} />
+              <Button style={styles.actionButton} kind={valid ? 'primary' : 'disabled'} label="Xác nhận" disabled={!valid} onPress={() => onConfirm(reason.trim())} />
           </View>
         </View>
       </View>
@@ -54,23 +67,28 @@ export function ConfirmDialog({ visible, title, message, requireReason = false, 
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: color.overlay },
-  dialog: { width: '100%', maxWidth: 520, gap: 16, padding: 24, borderRadius: 12, backgroundColor: color.bg },
-  title: { color: color.text, fontSize: 18, fontWeight: '700' },
-  message: { color: color.text, fontSize: 16, lineHeight: 24 },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: color.overlay },
+  dialog: { width: '100%', maxWidth: 520, gap: 16, padding: 20, borderRadius: 12, backgroundColor: color.bg },
+    title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
+    message: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   reasonGroup: { gap: 6 },
-  reasonLabel: { color: color.text, fontSize: 14, fontWeight: '600' },
+    reasonLabel: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '500' },
   input: {
-    minHeight: 88,
+      minHeight: 96,
     borderWidth: 1,
     borderColor: color.border,
     borderRadius: 8,
     padding: 12,
     color: color.text,
+      fontFamily: font.family,
+      fontSize: 16,
+      lineHeight: 24,
+      textAlignVertical: 'top',
     outlineWidth: 0,
   },
   inputFocused: {
     borderColor: color.primary,
   },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+    actions: { flexDirection: 'row', gap: 12 },
+  actionButton: { flex: 1 },
 });

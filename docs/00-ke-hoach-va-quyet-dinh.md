@@ -9,7 +9,7 @@ Tài liệu này chốt công nghệ, kiến trúc và cách tổ chức bộ th
 | Hồ sơ khảo sát, BRD (đã khóa) | Nghiệp vụ gốc | 1 |
 | SRS (FR-01–FR-53, NFR-01–NFR-18, mục 3.6) | Chức năng, kênh, trạng thái, kiểm chứng TC | 2 |
 | Thiết kế CSDL: `db/migrations/001_schema.sql`, `db/comments.sql` | Bảng, cột, ràng buộc, luật trong trigger | 3 |
-| Đặc tả giao diện (GD-01–GD-15, TP-01–TP-11, bảng 4.1–4.4, 48 màn hình) và tệp Figma | Màn hình, nút, chữ hiển thị | 4 |
+| Đặc tả giao diện (GD-01–GD-15, TP-01–TP-11, bảng 4.1–4.4, 48 màn hình) và [tệp Figma VINACON](https://www.figma.com/design/W20DuAHo5zY5JnBM8alGt9/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy---Copy-?node-id=0-1&p=f&t=qqNiPM1moqnbbTVb-0) | Màn hình, nút, chữ hiển thị | 4 |
 | Bộ thiết kế hệ thống này | Công nghệ, kiến trúc, API, cách cài đặt | 5 |
 
 Bộ thiết kế này không thêm nghiệp vụ. Chỗ tài liệu đã khóa chưa nói rõ được ghi "Cần xác thực khi khảo sát thực tế" và chọn phương án đơn giản nhất.

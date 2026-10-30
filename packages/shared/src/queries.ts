@@ -106,15 +106,15 @@ export const QUERIES = {
   PROJECT_STRUCTURE: def({ title: 'Hạng mục, khu vực', fr: ['FR-10'], path: '/projects/:projectId/structure', actors: STAFF, params: z.object({ projectId: id }), returns: 'sections[{ id, code, name, isActive, canDelete, areas[{ id, code, name, locationDesc, isActive, canDelete, coordinatorNames[] }] }]' }),
   PROJECT_MEMBERS: def({ title: 'Thành viên dự án', fr: ['FR-11'], path: '/projects/:projectId/members', actors: [ADMIN, PM_W], params: z.object({ projectId: id, includeEnded: z.coerce.boolean().default(false) }), returns: '{ memberId, accountId, fullName, phone, role, areaIds[], validFrom, validTo }[]' }),
   PROJECT_CREWS: def({ title: 'Tổ tham gia dự án', fr: ['FR-12'], path: '/projects/:projectId/crews', actors: [PM_W, CO_W, QC_W], params: z.object({ projectId: id, includeLeft: z.coerce.boolean().default(false) }), returns: '{ projectCrewId, crewId, code, name, tradeName, leaderName, joinedOn, leftOn, leaveReason }[]' }),
-  WORK_TYPES: def({ title: 'Loại công việc', fr: ['FR-13'], path: '/projects/:projectId/work-types', actors: [PM_W, CO_W, QC_W], params: z.object({ projectId: id, onlyUsable: z.coerce.boolean().default(false) }), returns: '{ id, code, name, tradeId, isActive, effectiveVersionId, openVersion: { id, status } | null, canDelete }[]', source: 'onlyUsable = đang dùng và có phiên bản EFFECTIVE (MH-W14)' }),
-  CATALOG_SOURCES: def({ title: 'Loại công việc của dự án khác để sao chép', fr: ['FR-13'], path: '/work-types/copy-sources', actors: [QC_W], params: z.object({ excludeProjectId: id }), returns: '{ workTypeId, projectCode, code, name, effectiveVersionNo }[]' }),
+    WORK_TYPES: def({ title: 'Loại công việc', fr: ['FR-13'], path: '/projects/:projectId/work-types', actors: [PM_W, CO_W, QC_W], params: z.object({ projectId: id, onlyUsable: z.coerce.boolean().default(false) }), returns: '{ id, code, name, description, tradeId, isActive, effectiveVersionId, effectiveVersionNo, openVersion: { id, status, versionNo } | null, taskCount, canDelete }[]', source: 'onlyUsable = đang dùng và có phiên bản EFFECTIVE (MH-W14)' }),
+    CATALOG_SOURCES: def({ title: 'Loại công việc của dự án khác để sao chép', fr: ['FR-13'], path: '/work-types/copy-sources', actors: [QC_W], params: z.object({ excludeProjectId: z.coerce.number().int().positive() }), returns: '{ workTypeId, projectCode, code, name, effectiveVersionNo }[]' }),
   CATALOG_VERSIONS: def({ title: 'Các phiên bản danh mục', fr: ['FR-14'], path: '/work-types/:workTypeId/versions', actors: [PM_W, QC_W], params: z.object({ workTypeId: id }), returns: '{ id, versionNo, status, draftedByName, issuedByName, issuedAt, changeNote, returnReason }[]' }),
   CATALOG_VERSION: def({ title: 'Nội dung phiên bản danh mục', fr: ['FR-14', 'FR-19'], path: '/catalog-versions/:versionId', actors: [PM, CO, QC, { role: 'CREW_LEADER', channels: M, scope: 'PROJECT' }], params: z.object({ versionId: id }), returns: 'catalogVersionSchema' }),
 
   // ---------------------------------------------------------------- Công việc
   TASK_TRACKING: def({
     title: 'Theo dõi Công việc',
-    fr: ['FR-33', 'FR-48'],
+    fr: ['FR-16', 'FR-33', 'FR-48'],
     path: '/projects/:projectId/tasks',
     actors: [PM, CO, { ...QC, channels: W }],
     params: pageParams.extend({
@@ -137,7 +137,7 @@ export const QUERIES = {
     source: 'v_task_tracking JOIN task, area',
   }),
   MY_CREW_TASKS: def({ title: 'Công việc của Tổ', fr: ['FR-19', 'FR-25', 'FR-28'], path: '/projects/:projectId/my-crew-tasks', actors: [{ role: 'CREW_LEADER', channels: M, scope: 'PROJECT' }], params: z.object({ projectId: id, status: z.enum(TASK_STATUSES).optional() }), returns: 'taskCardSchema[] (có actions: nút chính và menu, GD-01)' }),
-  TASK: def({ title: 'Chi tiết Công việc', fr: ['FR-19', 'FR-33', 'FR-42'], path: '/tasks/:taskId', actors: [PM, CO, QC, TT_TASK], params: z.object({ taskId: id }), returns: 'taskDetailSchema' }),
+    TASK: def({ title: 'Chi tiết Công việc', fr: ['FR-17', 'FR-19', 'FR-33', 'FR-42'], path: '/tasks/:taskId', actors: [PM, CO, QC, TT_TASK], params: z.object({ taskId: id }), returns: 'taskDetailSchema' }),
   TASK_TIMELINE: def({ title: 'Truy vết Công việc (dòng thời gian)', fr: ['FR-48'], path: '/tasks/:taskId/timeline', actors: [{ ...PM, channels: W }, CO_W, QC_W, TT_TASK], params: z.object({ taskId: id }), returns: 'timelineItemSchema[]', source: 'task_status_history, crew_assignment, checklist_result, start_exception, review_request, progress_update, daily_log, inspection, issue, crew_report, audit_log' }),
   TASK_START_BLOCKERS: def({ title: 'Điều kiện bắt đầu còn thiếu', fr: ['FR-22', 'FR-25'], path: '/tasks/:taskId/start-blockers', actors: [TT_TASK, CO, PM], params: z.object({ taskId: id }), returns: 'blockerSchema[]', source: 'start_blockers()' }),
   TASK_COMPLETE_BLOCKERS: def({ title: 'Điều kiện xác nhận Hoàn tất còn thiếu', fr: ['FR-42'], path: '/tasks/:taskId/complete-blockers', actors: [CO], params: z.object({ taskId: id }), returns: 'blockerSchema[]', source: 'complete_blockers()' }),

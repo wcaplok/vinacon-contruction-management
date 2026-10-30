@@ -1,0 +1,144 @@
+import type { IssueDto } from '@vinacon/shared';
+import { db } from '../db/kysely';
+import { reporterRightsHolders } from '../services/issue-handler';
+import type { QueryHandler } from './types';
+
+type IssueRow = {
+  id: string | number;
+  taskId: string | number;
+  taskCode: string;
+  category: IssueDto['category'];
+  level: IssueDto['level'];
+  status: IssueDto['status'];
+  content: string;
+  isBlocking: boolean;
+  reporterId: string | number;
+  reporterName: string;
+  handlerId: string | number;
+  handlerName: string;
+  resolution: string | null;
+  externalCause: boolean | null;
+  inspectionId: string | number | null;
+  checklistItemId: string | number | null;
+  escalationCount: number;
+  recordedAt: Date | string;
+  receivedAt: Date | string;
+  crewId: string | number | null;
+  projectId: string | number;
+  areaId: string | number;
+};
+
+export const ISSUES: QueryHandler<'ISSUES'> = async (ctx, params) => {
+  let query = db.selectFrom('issue as issue')
+    .innerJoin('task as task', 'task.id', 'issue.task_id')
+    .innerJoin('account as reporter', 'reporter.id', 'issue.reporter_id')
+    .innerJoin('account as handler', 'handler.id', 'issue.handler_id')
+    .select([
+      'issue.id as id',
+      'issue.task_id as taskId',
+      'task.code as taskCode',
+      'issue.category as category',
+      'issue.level as level',
+      'issue.status as status',
+      'issue.content as content',
+      'issue.is_blocking as isBlocking',
+      'issue.reporter_id as reporterId',
+      'reporter.full_name as reporterName',
+      'issue.handler_id as handlerId',
+      'handler.full_name as handlerName',
+      'issue.resolution as resolution',
+      'issue.external_cause as externalCause',
+      'issue.inspection_id as inspectionId',
+      'issue.checklist_item_id as checklistItemId',
+      'issue.escalation_count as escalationCount',
+      'issue.recorded_at as recordedAt',
+      'issue.received_at as receivedAt',
+      'issue.crew_id as crewId',
+      'task.project_id as projectId',
+      'task.area_id as areaId',
+    ])
+    .where('task.project_id', '=', String(params.projectId));
+  if (params.status) query = query.where('issue.status', '=', params.status);
+  if (params.level) query = query.where('issue.level', '=', params.level);
+  if (params.category) query = query.where('issue.category', '=', params.category);
+  if (params.taskId !== undefined) query = query.where('issue.task_id', '=', String(params.taskId));
+  if (params.mine === 'HANDLING') query = query.where('issue.handler_id', '=', String(ctx.accountId));
+
+  const rows = await query.orderBy('issue.recorded_at', 'desc').orderBy('issue.id', 'desc').execute() as IssueRow[];
+  const role = ctx.actingRole;
+  const project = ctx.projects.get(params.projectId);
+  const currentCrewTaskIds = role === 'CREW_LEADER'
+    ? new Set((await db.selectFrom('task as task')
+      .innerJoin('crew_assignment as assignment', (join) => join
+        .onRef('assignment.task_id', '=', 'task.id')
+        .on('assignment.revoked_at', 'is', null))
+      .innerJoin('project_crew as projectCrew', (join) => join
+        .onRef('projectCrew.crew_id', '=', 'assignment.crew_id')
+        .onRef('projectCrew.project_id', '=', 'task.project_id')
+        .on('projectCrew.left_on', 'is', null))
+      .select('task.id as taskId')
+      .where('task.project_id', '=', String(params.projectId))
+      .where('assignment.crew_id', 'in', [...(project?.crewIds ?? [])].map(String))
+      .execute()).map((row) => Number(row.taskId)))
+    : null;
+
+  const visibleRows: IssueRow[] = [];
+  for (const row of rows) {
+    const reporterId = Number(row.reporterId);
+    const handlerId = Number(row.handlerId);
+    const reporterRight = params.mine === 'REPORTED' || role === 'CREW_LEADER'
+      ? (await reporterRightsHolders({
+        id: Number(row.id),
+        reporterId,
+        taskId: Number(row.taskId),
+        projectId: Number(row.projectId),
+        areaId: Number(row.areaId),
+        crewId: row.crewId === null ? null : Number(row.crewId),
+      })).some((right) => right.accountId === ctx.accountId && right.role === role)
+      : reporterId === ctx.accountId;
+    if (params.mine === 'REPORTED' && !reporterRight) continue;
+    if (role === 'CREW_LEADER'
+      && !currentCrewTaskIds?.has(Number(row.taskId))
+      && reporterId !== ctx.accountId
+      && handlerId !== ctx.accountId
+      && !reporterRight) continue;
+    visibleRows.push(row);
+  }
+
+  const total = visibleRows.length;
+  const pageRows = visibleRows.slice((params.page - 1) * params.pageSize, params.page * params.pageSize);
+  const items: IssueDto[] = pageRows.map((row) => {
+    const projectContext = ctx.projects.get(Number(row.projectId));
+    const canMarkExternal = row.inspectionId !== null && (
+      role === 'PROJECT_MANAGER'
+      || (role === 'COORDINATOR' && Boolean(projectContext?.areaIds.has(Number(row.areaId))))
+    );
+    return {
+      id: Number(row.id),
+      taskId: Number(row.taskId),
+      taskCode: row.taskCode,
+      category: row.category,
+      level: row.level,
+      status: row.status,
+      content: row.content,
+      isBlocking: row.isBlocking,
+      reporterId: Number(row.reporterId),
+      reporterName: row.reporterName,
+      handlerId: Number(row.handlerId),
+      handlerName: row.handlerName,
+      resolution: row.resolution,
+      externalCause: row.externalCause,
+      inspectionId: row.inspectionId === null ? null : Number(row.inspectionId),
+      checklistItemId: row.checklistItemId === null ? null : Number(row.checklistItemId),
+      escalationCount: Number(row.escalationCount),
+      recordedAt: formatDateTime(row.recordedAt),
+      receivedAt: formatDateTime(row.receivedAt),
+      allowedActions: canMarkExternal ? ['MARK_EXTERNAL'] : [],
+    };
+  });
+  return { items, total };
+};
+
+function formatDateTime(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
+}

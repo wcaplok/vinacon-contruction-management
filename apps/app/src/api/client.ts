@@ -14,6 +14,10 @@ import { getStoredToken } from '../session-storage';
 
 const apiRoot = (process.env.EXPO_PUBLIC_API_URL ?? defaultApiRoot()).replace(/\/$/, '');
 
+export function getApiUrl(path: string): string {
+  return `${apiRoot}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 function defaultApiRoot(): string {
   if (Platform.OS === 'web') return 'http://localhost:3000/api/v1';
 
@@ -40,7 +44,19 @@ export async function runCommand<C extends CommandCode>(code: C, input: CommandI
   const def = COMMANDS[code];
   const parsed = def.input.parse(input) as CommandParsed<C>;
   const path = fillPath(def.path, parsed as Record<string, unknown>);
-  return request(path, { method: def.method, body: JSON.stringify(parsed) });
+  const hasBody = def.method !== 'DELETE';
+  const bodyData = { ...(parsed as Record<string, unknown>) };
+  if (typeof input === 'object' && input !== null) {
+    for (const [key, value] of Object.entries(input)) {
+      if (value === '' && bodyData[key] === undefined) {
+        bodyData[key] = '';
+      }
+    }
+  }
+  return request(path, {
+    method: def.method,
+    ...(hasBody ? { body: JSON.stringify(bodyData) } : {}),
+  });
 }
 
 export async function runQuery<Q extends QueryCode>(code: Q, params: QueryParams<Q>): Promise<unknown> {
@@ -69,10 +85,10 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
   const token = await getStoredToken();
   const channel = Platform.OS === 'web' ? 'WEB' : 'MOBILE';
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
     'X-Channel': channel,
     'X-App-Version': '1.0.0',
   };
+  if (init.body) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(`${apiRoot}${path}`, { ...init, headers });
   const data: unknown = await response.json().catch(() => ({}));

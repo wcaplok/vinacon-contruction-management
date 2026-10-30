@@ -11,7 +11,7 @@ Hệ thống quản lý công việc thi công và kiểm soát chất lượng 
 
 ## 2. Nguồn sự thật (khi lệch, nguồn đứng trước thắng)
 
-1. SRS (FR, NFR, bảng 3.6.1, 3.6.2) và Đặc tả giao diện (GD, TP, bảng 4.1–4.4, danh mục màn hình, [Figma thiết kế giao diện](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=139-9062&t=yVqm0SiJTJpNC0lM-0)) – người phụ trách cung cấp.
+1. SRS (FR, NFR, bảng 3.6.1, 3.6.2) và Đặc tả giao diện (GD, TP, bảng 4.1–4.4, danh mục màn hình, [Figma thiết kế giao diện](https://www.figma.com/design/W20DuAHo5zY5JnBM8alGt9/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy---Copy-?node-id=0-1&p=f&t=qqNiPM1moqnbbTVb-0)) – người phụ trách cung cấp.
 2. CSDL: `db/migrations/*.sql` – luật nằm trong trigger.
 3. Hợp đồng: `packages/shared/src/*.ts` – mã trạng thái, nhãn, quyền, lệnh, truy vấn, màn hình, sự kiện.
 4. `docs/*.md` – cách cài đặt.
@@ -74,7 +74,7 @@ Ngày `dd/mm/yyyy`, giờ 24 giờ theo giờ Việt Nam, số thập phân dấ
 | Lỗi, câu từ chối | `errors.ts`, `docs/04` mục 3, `docs/05` mục 3 |
 | Thông báo, nhắc, chuyển cấp tự động | `events.ts`, `docs/06` |
 | Mất kết nối, gửi lại | `docs/07` |
-| Màn hình, thành phần TP, định dạng | `screens.ts`, `docs/08`, Đặc tả giao diện, [Figma](https://www.figma.com/design/ULDkjvtHk4JezG0ZyMsK6Z/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy-?node-id=139-9062&t=yVqm0SiJTJpNC0lM-0) |
+| Màn hình, thành phần TP, định dạng | `screens.ts`, `docs/08`, Đặc tả giao diện, [Figma](https://www.figma.com/design/W20DuAHo5zY5JnBM8alGt9/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy---Copy-?node-id=0-1&p=f&t=qqNiPM1moqnbbTVb-0) |
 | Báo cáo, PPC, Excel, PDF | `docs/09` |
 | Kiểm thử, dữ liệu mẫu, kịch bản | `docs/10`, `db/seed.sql` |
 | Thứ tự làm | `docs/11` |

@@ -3,7 +3,7 @@ import type { Scope } from '@vinacon/shared';
 import { ERROR_CODES, MESSAGES } from '@vinacon/shared';
 import { ApiError } from '../db/errors';
 import type { RequestCtx } from './context';
-import { roleIsEffective, scopeAllows } from './scopes';
+import { hasHistoricalCrewOfTaskScope, roleIsEffective, scopeAllows } from './scopes';
 
 type Actor = { role: Role; channels: Channel[]; scope: Scope };
 type AuthDef = { actors: 'PUBLIC' | 'ANY' | Actor[]; offline?: boolean } | { actors: 'ANY' | Actor[]; offline?: boolean };
@@ -30,7 +30,16 @@ export async function authorize(
     if (kind === 'QUERY' && await roleIsEffective(ctx, actor.role)) eligibleQueryActor = true;
     if (ctx.lockedSync && code === 'ISSUE_CREATE' && actor.role !== 'CREW_LEADER' && actor.role !== 'QC') continue;
     if (code === 'REVIEW_REQUEST_DECIDE' && ctx.channel === 'MOBILE' && inputDecision(input) !== 'KEEP') continue;
-    if (!await scopeAllows(ctx, actor.role, actor.scope, input)) continue;
+      const hasCurrentScope = await scopeAllows(ctx, actor.role, actor.scope, input);
+      const inputRecord = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
+      const allowsHistoricalCrewScope = code === 'PROGRESS_UPDATE'
+        || (code === 'ISSUE_CREATE' && typeof inputRecord.clientUuid === 'string');
+      const hasHistoricalOfflineScope = !hasCurrentScope
+        && allowsHistoricalCrewScope
+        && def.offline === true
+        && ctx.channel === 'MOBILE'
+        && await hasHistoricalCrewOfTaskScope(ctx, actor.role, inputRecord);
+      if (!hasCurrentScope && !hasHistoricalOfflineScope) continue;
     if (kind === 'QUERY' && code === 'ISSUE' && actor.role === 'CREW_LEADER' && !await crewLeaderCanSeeIssue(ctx, input)) continue;
     ctx.actingRole = actor.role;
     return;

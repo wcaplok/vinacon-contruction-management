@@ -1,4 +1,5 @@
 import type { CommandHandlerTable } from './types';
+import { AUTH_SET_PUSH_TOKEN } from './AUTH_SET_PUSH_TOKEN';
 import { AUTH_CHANGE_PASSWORD, AUTH_LOGIN, AUTH_LOGOUT } from './auth';
 import { ACCOUNT_CREATE } from './ACCOUNT_CREATE';
 import { ACCOUNT_LOCK } from './ACCOUNT_LOCK';
@@ -75,6 +76,7 @@ export const commandHandlers: CommandHandlerTable = {
   AUTH_LOGIN,
   AUTH_LOGOUT,
   AUTH_CHANGE_PASSWORD,
+  AUTH_SET_PUSH_TOKEN,
   ACCOUNT_CREATE,
   ACCOUNT_UPDATE,
   ACCOUNT_LOCK,

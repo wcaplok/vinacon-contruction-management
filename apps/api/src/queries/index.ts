@@ -28,6 +28,7 @@ import { PHOTO } from './PHOTO';
 import { EXCEPTIONS } from './EXCEPTIONS';
 import { DAILY_LOGS } from './DAILY_LOGS';
 import { ISSUES } from './ISSUES';
+import { NOTIFICATIONS } from './NOTIFICATIONS';
 
 export const queryHandlers: QueryHandlerTable = {
   ME,
@@ -59,4 +60,5 @@ export const queryHandlers: QueryHandlerTable = {
     EXCEPTIONS,
     DAILY_LOGS,
   ISSUES,
+  NOTIFICATIONS,
 };

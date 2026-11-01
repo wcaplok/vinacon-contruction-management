@@ -1,0 +1,417 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { SCREENS, issueSchema, taskDetailSchema } from '@vinacon/shared';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ApiClientError, runQuery } from '../src/api/client';
+import { useCmd, useQ } from '../src/api/hooks';
+import { notificationFeedSchema } from '../src/notifications';
+import { fmtDateTime } from '../src/format';
+import { useSession } from '../src/session';
+import { color, font } from '../src/ui/theme';
+
+const SCREEN = SCREENS.find((screen) => screen.code === 'MH-C03')!;
+const PAGE_SIZE = 20;
+
+export default function NotificationsScreen() {
+  const { me, selectedProjectId, selectProject } = useSession();
+  const { notificationId: requestedNotificationId } = useLocalSearchParams<{ notificationId?: string }>();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const mobile = me?.channel === 'MOBILE';
+  const [page, setPage] = useState(1);
+  const [openingId, setOpeningId] = useState<number | null>(null);
+  const [unavailableId, setUnavailableId] = useState<number | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const query = useQ('NOTIFICATIONS', { page, pageSize: PAGE_SIZE }, { enabled: Boolean(me) });
+  const parsed = notificationFeedSchema.safeParse(query.data);
+  const feed = parsed.success ? parsed.data : null;
+  const markRead = useCmd('NOTIFICATION_MARK_READ', { invalidate: ['NOTIFICATIONS'] });
+  const current = feed?.items.find((item) => item.id === unavailableId) ?? null;
+
+  const openNotification = useCallback(async (notificationId: number) => {
+    if (!feed || openingId !== null || !me) return;
+    const item = feed.items.find((candidate) => candidate.id === notificationId);
+    if (!item) return;
+    setOpeningId(item.id);
+    setUnavailableId(null);
+    setMessage(null);
+    try {
+      await markRead.mutateAsync({ notificationId: item.id });
+        const project = item.projectId === null
+          ? undefined
+          : me.projects.find((candidate) => candidate.id === item.projectId);
+        if (item.projectId !== null && !me.isAdmin && !project) {
+          setUnavailableId(item.id);
+          return;
+        }
+        const target = item.target;
+        if (target === null) {
+        setMessage('Thông báo đã được đánh dấu đã đọc.');
+        return;
+      }
+
+        const targetScreen = SCREENS.find((screen) => screen.code === target.screen);
+        const targetRoleAllowed = targetScreen?.roles.some((role) => role === 'ADMIN'
+          ? me.isAdmin
+          : item.projectId !== null
+            ? project?.roles.includes(role) ?? false
+            : me.projects.some((candidate) => candidate.roles.includes(role))) ?? false;
+        if (!targetScreen || !targetScreen.channels.includes(me.channel) || !targetRoleAllowed) {
+        setUnavailableId(item.id);
+        return;
+      }
+
+        if (item.objectType === 'issue') {
+          const issue = issueSchema.parse(await runQuery('ISSUE', { issueId: item.objectId }));
+          if (issue.id !== item.objectId) {
+            setUnavailableId(item.id);
+            return;
+          }
+        } else if (item.objectType === 'task') {
+          const taskId = target.params.taskId;
+          if (typeof taskId !== 'number' || taskId !== item.objectId) {
+            setUnavailableId(item.id);
+            return;
+          }
+          const task = taskDetailSchema.parse(await runQuery('TASK', { taskId }));
+          if (task.id !== item.objectId || task.projectId !== item.projectId) {
+            setUnavailableId(item.id);
+            return;
+          }
+      }
+
+        const route = buildNotificationRoute(targetScreen.route, target.params);
+        if (!route) {
+          setUnavailableId(item.id);
+          return;
+        }
+        if (item.projectId !== null) selectProject(item.projectId);
+      router.replace(route as never);
+    } catch (cause) {
+      if (cause instanceof ApiClientError && ['FORBIDDEN', 'NOT_FOUND'].includes(cause.body.error.code)) {
+        setUnavailableId(item.id);
+      } else {
+        setMessage(cause instanceof Error ? cause.message : 'Không thể mở thông báo. Thử lại sau.');
+      }
+    } finally {
+      setOpeningId(null);
+    }
+  }, [feed, openingId, markRead.mutateAsync, me, selectProject]);
+
+  const autoOpenedNotificationId = useRef<number | null>(null);
+  useEffect(() => {
+    const notificationId = Number(requestedNotificationId);
+    if (!requestedNotificationId || !Number.isSafeInteger(notificationId) || notificationId < 1 || !feed) return;
+    if (!feed.items.some((item) => item.id === notificationId) || autoOpenedNotificationId.current === notificationId) return;
+    autoOpenedNotificationId.current = notificationId;
+    void openNotification(notificationId);
+  }, [feed, openNotification, requestedNotificationId]);
+
+  function close() {
+    router.back();
+  }
+
+  if (!me) return null;
+
+  const pageCount = Math.max(1, Math.ceil((feed?.total ?? 0) / PAGE_SIZE));
+    const panelHeight = mobile ? undefined : Math.max(0, Math.min(height - 64, 290));
+    const desktopPanelWidth = Math.min(Math.max(width - 24, 0), 440);
+    const desktopPanelRight = Math.max(12, Math.min(120, width - desktopPanelWidth - 12));
+    const projectSubtitle = me.projects.find((project) => project.id === selectedProjectId)?.name
+      ?? me.projects[0]?.name
+      ?? 'Thông báo';
+  const currentProject = current === null || current.projectId === null
+    ? undefined
+    : me.projects.find((project) => project.id === current.projectId);
+  const canReturnToCrewTasks = mobile && current?.objectType === 'task'
+    && currentProject?.roles.includes('CREW_LEADER') === true;
+  const taskCode = current?.objectType === 'task'
+    ? current.content.match(/\b[A-Z0-9]{1,6}-\d{3}\b/)?.[0]
+    : undefined;
+    const taskRevocation = current?.objectType === 'task'
+      ? /^Công việc (.+?) đã thu hồi khỏi (.+?)\. Lý do:/.exec(current.content)
+      : null;
+    const unavailableMessage = taskRevocation
+      ? `${taskRevocation[1]} đã được thu hồi khỏi ${taskRevocation[2]} nên bạn không còn quyền xem Công việc này.`
+      : 'Bạn không còn quyền xem nội dung này.';
+  const unavailableTitle = taskCode ? `Không mở được ${taskCode}` : 'Không mở được thông báo';
+
+    return (
+      <>
+        <Stack.Screen options={{
+          presentation: mobile ? 'card' : 'transparentModal',
+          animation: mobile ? 'slide_from_right' : 'fade',
+          contentStyle: mobile ? styles.mobileScreen : styles.transparentScreen,
+        }} />
+        <View style={[styles.overlay, mobile
+          ? {
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom,
+            alignItems: 'stretch',
+            justifyContent: 'flex-start',
+            backgroundColor: color.bgMuted,
+          }
+          : styles.overlayWeb]}>
+          <Pressable
+            accessibilityLabel="Đóng danh sách thông báo"
+            style={StyleSheet.absoluteFill}
+            onPress={close}
+          />
+          <View
+            accessibilityViewIsModal
+            onStartShouldSetResponder={() => true}
+            style={[styles.panel, mobile
+              ? { width: '100%', maxHeight: '100%' }
+              : {
+                position: 'absolute',
+                top: 52,
+                right: desktopPanelRight,
+                width: desktopPanelWidth,
+                height: panelHeight,
+                maxHeight: panelHeight,
+              }, mobile && styles.panelMobile]}
+          >
+            <View style={[styles.headingRow, mobile && styles.headingRowMobile]}>
+              {mobile ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Quay lại"
+                  onPress={close}
+                  style={styles.backButton}
+                >
+                  <Text style={styles.backText}>‹</Text>
+                </Pressable>
+              ) : null}
+              <View style={styles.headingCopy}>
+                <Text style={[styles.title, mobile && styles.titleMobile]}>{SCREEN.name}</Text>
+                {mobile ? <Text style={[styles.subtitle, styles.subtitleMobile]}>{projectSubtitle}</Text> : null}
+              </View>
+            </View>
+
+            {unavailableId !== null && !mobile ? (
+              <View style={styles.unavailable}>
+                <Text style={styles.unavailableTitle}>Không còn quyền xem</Text>
+                <Text style={styles.unavailableText}>Bạn không còn quyền xem nội dung này.</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setUnavailableId(null)}
+                  style={styles.returnButton}
+                >
+                  <Text style={styles.returnButtonText}>Quay lại danh sách thông báo</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <>
+                {query.error ? (
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    {query.error instanceof Error ? query.error.message : 'Không tải được thông báo.'}
+                  </Text>
+                ) : null}
+                {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
+                <ScrollView
+                  style={styles.listScroll}
+                  contentContainerStyle={[styles.listContent, mobile && styles.listContentMobile]}
+                >
+                  {query.isLoading ? <Text style={styles.state}>Đang tải thông báo…</Text> : null}
+                  {!query.isLoading && !query.error && feed?.items.length === 0 ? (
+                    <View style={[styles.empty, mobile && styles.emptyMobile]}>
+                      <Text style={[styles.emptyTitle, mobile && styles.emptyTitleMobile]}>
+                        Chưa có thông báo nào.
+                      </Text>
+                      <Text style={[styles.emptyText, mobile && styles.emptyTextMobile]}>
+                        Thông báo về Công việc của Tổ, kết quả kiểm và vướng mắc của bạn sẽ hiện ở đây.
+                      </Text>
+                    </View>
+                  ) : null}
+                  {feed?.items.map((item) => {
+                    const unread = item.readAt === null;
+                    const itemDate = fmtNotificationDate(item.createdAt);
+                    return (
+                      <Pressable
+                        key={item.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: openingId !== null, selected: unavailableId === item.id }}
+                        accessibilityLabel={`${item.projectName ?? 'Thông báo hệ thống'}, ${fmtDateTime(item.createdAt)}. ${item.content}${unread ? '. Chưa đọc' : ''}`}
+                        disabled={openingId !== null}
+                        onPress={() => void openNotification(item.id)}
+                        style={[styles.row, mobile && styles.rowMobile, unread && (mobile ? styles.rowUnreadMobile : styles.rowUnread), openingId === item.id && styles.rowOpening]}
+                      >
+                        <View style={[styles.rowContent, mobile && styles.rowContentMobile]}>
+                          {unread ? (
+                            <Text style={[styles.unreadLabel, mobile && styles.unreadLabelMobile]}>Chưa đọc</Text>
+                          ) : null}
+                          <Text style={[styles.body, mobile && styles.bodyMobile, unread && styles.unreadText, mobile && unread && styles.unreadTextMobile]}>
+                            {item.content}
+                          </Text>
+                          <Text
+                            numberOfLines={mobile ? undefined : 1}
+                            style={[styles.projectName, mobile && styles.mobileFooter]}
+                          >
+                            {`${item.projectName ?? 'Thông báo hệ thống'} · ${itemDate}`}
+                          </Text>
+                        </View>
+                        {openingId === item.id ? <Text style={styles.opening}>…</Text> : null}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+                {feed && feed.total > PAGE_SIZE ? (
+                  <View style={styles.pagination}>
+                    <Text style={styles.paginationText}>{page} / {pageCount}</Text>
+                    <View style={styles.pageButtons}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Trang trước"
+                        disabled={page <= 1}
+                        onPress={() => setPage((value) => Math.max(1, value - 1))}
+                        style={[styles.pageButton, page <= 1 && styles.pageButtonDisabled]}
+                      >
+                        <Text style={styles.pageButtonText}>‹</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Trang sau"
+                        disabled={page >= pageCount}
+                        onPress={() => setPage((value) => Math.min(pageCount, value + 1))}
+                        style={[styles.pageButton, page >= pageCount && styles.pageButtonDisabled]}
+                      >
+                        <Text style={styles.pageButtonText}>›</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : null}
+              </>
+            )}
+          </View>
+        </View>
+        <Modal
+          visible={mobile && unavailableId !== null}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          onRequestClose={() => setUnavailableId(null)}
+        >
+          <View style={styles.dialogBackdrop}>
+            <View accessibilityViewIsModal style={styles.unavailableDialog}>
+              <Text style={styles.dialogTitle}>{unavailableTitle}</Text>
+              <Text style={styles.dialogBody}>{unavailableMessage}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  const projectId = current?.projectId;
+                  setUnavailableId(null);
+                  if (canReturnToCrewTasks && projectId !== null && projectId !== undefined) {
+                    selectProject(projectId);
+                    router.replace(`/m/p/${projectId}/crew-tasks` as never);
+                  }
+                }}
+                style={styles.dialogButton}
+              >
+                <Text style={styles.dialogButtonText}>
+                  {canReturnToCrewTasks ? 'Về Công việc của Tổ' : 'Quay lại danh sách thông báo'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+      </>
+    );
+}
+
+function buildNotificationRoute(template: string, params: Record<string, string | number>): string | null {
+  const usedParams = new Set<string>();
+  let missingParam = false;
+  const route = template.replace(/\[([^\]]+)\]/g, (_match, name: string) => {
+    const value = params[name];
+    if (value === undefined) {
+      missingParam = true;
+      return '';
+    }
+    usedParams.add(name);
+    return encodeURIComponent(String(value));
+  });
+  if (missingParam) return null;
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    if (!usedParams.has(name)) query.set(name, String(value));
+  }
+  return query.size > 0 ? `${route}?${query.toString()}` : route;
+}
+
+const styles = StyleSheet.create({
+  transparentScreen: { backgroundColor: 'transparent' },
+  mobileScreen: { backgroundColor: color.bgMuted },
+    overlay: { ...StyleSheet.absoluteFill, zIndex: 20, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: color.overlay },
+    overlayWeb: { alignItems: 'flex-end', justifyContent: 'flex-start', padding: 0, backgroundColor: 'transparent' },
+    panel: { overflow: 'hidden', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: color.border, backgroundColor: color.bg, shadowColor: '#111827', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
+    panelMobile: { flex: 1, maxHeight: '100%', padding: 0, borderRadius: 0, borderWidth: 0, backgroundColor: color.bgMuted, shadowOpacity: 0, elevation: 0 },
+    headingRow: { height: 40, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8, paddingHorizontal: 8, backgroundColor: color.bg },
+    headingRowMobile: { height: 56, minHeight: 56, gap: 4, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: color.border },
+    headingCopy: { flex: 1, gap: 0 },
+    title: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+    titleMobile: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
+    subtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 16, fontWeight: '500' },
+    subtitleMobile: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
+    backButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+    backText: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
+    listScroll: { flex: 1, minHeight: 0 },
+    listContent: { gap: 0, padding: 0, paddingBottom: 0 },
+    listContentMobile: { gap: 12, padding: 16, paddingBottom: 20 },
+    row: { flexDirection: 'column', alignItems: 'stretch', gap: 2, paddingHorizontal: 8, paddingVertical: 10, borderRadius: 6, backgroundColor: 'transparent' },
+    rowUnread: { backgroundColor: color.primaryLight },
+    rowUnreadMobile: { backgroundColor: color.bg },
+    rowMobile: { minHeight: 0, gap: 4, padding: 16, borderRadius: 12, backgroundColor: color.bg },
+  rowOpening: { opacity: 0.6 },
+    rowContent: { flex: 1, minWidth: 0, gap: 2 },
+    rowContentMobile: { gap: 4 },
+    unreadLabel: { color: color.primary, fontFamily: font.family, fontSize: 12, lineHeight: 16, fontWeight: '500' },
+    unreadLabelMobile: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
+    projectName: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  unreadText: { fontWeight: '600' },
+    unreadTextMobile: { fontWeight: '600' },
+    body: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '400' },
+    bodyMobile: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
+    mobileFooter: { fontSize: 14, lineHeight: 20 },
+  opening: { color: color.primary, fontSize: 18, lineHeight: 20 },
+  state: { padding: 20, color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  empty: { alignItems: 'center', gap: 6, paddingVertical: 64, paddingHorizontal: 24 },
+  emptyMobile: { width: '100%', alignSelf: 'stretch', alignItems: 'center', gap: 8, paddingVertical: 48, paddingHorizontal: 16, borderRadius: 12, backgroundColor: color.bg },
+  emptyTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  emptyTitleMobile: { fontWeight: '400', textAlign: 'center' },
+  emptyText: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  emptyTextMobile: { textAlign: 'center' },
+  error: { marginHorizontal: 20, marginTop: 14, color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  message: { marginHorizontal: 20, marginTop: 12, color: color.primary, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
+  pagination: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, borderTopWidth: 1, borderColor: color.border },
+  paginationText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
+  pageButtons: { flexDirection: 'row', gap: 8 },
+  pageButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.border, borderRadius: 6, backgroundColor: color.bg },
+  pageButtonDisabled: { opacity: 0.4 },
+  pageButtonText: { color: color.text, fontFamily: font.family, fontSize: 22, lineHeight: 26 },
+  unavailable: { alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 300, padding: 32 },
+  unavailableIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#FEF3C7' },
+  unavailableIconText: { color: '#92400E', fontSize: 22, fontWeight: '700' },
+  unavailableTitle: { color: color.text, fontFamily: font.family, fontSize: 18, lineHeight: 26, fontWeight: '600' },
+  unavailableText: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  unavailableContext: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 18, textAlign: 'center' },
+  returnButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, marginTop: 8, borderRadius: 6, backgroundColor: color.primaryLight },
+  returnButtonText: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  dialogBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: 'rgba(0,0,0,0.45)' },
+  unavailableDialog: { width: '100%', maxWidth: 328, gap: 16, padding: 20, borderRadius: 12, backgroundColor: color.bg },
+  dialogTitle: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
+  dialogBody: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '400' },
+  dialogButton: { height: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 8, backgroundColor: color.primary },
+  dialogButtonText: { color: color.bg, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+});
+
+function fmtNotificationDate(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+}

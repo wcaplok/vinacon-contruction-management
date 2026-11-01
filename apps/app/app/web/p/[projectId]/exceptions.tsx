@@ -1,7 +1,7 @@
 // MH-W18 Ngoại lệ chờ duyệt
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { EXCEPTION_STATUSES, EXCEPTION_STATUS_LABEL, SCREENS, TASK_ACTION_RULES, type ExceptionStatus } from '@vinacon/shared';
+import { EXCEPTION_STATUSES, EXCEPTION_STATUS_LABEL, SCREENS, TASK_ACTION_RULES } from '@vinacon/shared';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
@@ -23,12 +23,11 @@ export default function WebExceptionsScreen() {
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const canDecide = Boolean(project?.roles.includes('PROJECT_MANAGER')) && me?.channel === 'WEB';
-  const [status, setStatus] = useState<ExceptionStatus>(EXCEPTION_STATUSES[0]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [dialogMode, setDialogMode] = useState<boolean | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  const exceptionsQuery = useQ('EXCEPTIONS', { projectId, status }, { enabled: validProjectId && canDecide });
+  const exceptionsQuery = useQ('EXCEPTIONS', { projectId, status: EXCEPTION_STATUSES[0] }, { enabled: validProjectId && canDecide });
   const parsedRows = exceptionRowsSchema.safeParse(exceptionsQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
   const selected = rows.find((row) => row.id === selectedId) ?? null;
@@ -41,12 +40,6 @@ export default function WebExceptionsScreen() {
     }
     if (selectedId === null || !rows.some((row) => row.id === selectedId)) setSelectedId(rows[0]!.id);
   }, [rows, selectedId]);
-
-  function changeStatus(nextStatus: ExceptionStatus) {
-    setStatus(nextStatus);
-    setSelectedId(null);
-    setMessage(null);
-  }
 
   function openDecision(approve: boolean) {
     if (!selected || selected.status !== EXCEPTION_STATUSES[0]) return;
@@ -85,11 +78,6 @@ export default function WebExceptionsScreen() {
 
       <View style={[styles.layout, narrow && styles.layoutNarrow]}>
         <View style={[styles.listPanel, narrow && styles.panelNarrow]}>
-          <View style={styles.statusTabs} accessibilityRole="tablist">
-            {EXCEPTION_STATUSES.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: status === item }} onPress={() => changeStatus(item)} style={[styles.statusTab, status === item && styles.statusTabSelected]}>
-              <Text style={[styles.statusTabText, status === item && styles.statusTabTextSelected]}>{EXCEPTION_STATUS_LABEL[item]}</Text>
-            </Pressable>)}
-          </View>
           <DataTable
             columns={columns}
             rows={rows}

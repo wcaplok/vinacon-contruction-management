@@ -46,8 +46,8 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | FR-40 | `INSPECTION_RECORD` | — | MH-C03 | TC-40 (`apps/api/src/test/tc-40.test.ts`) |
 | FR-41 | `CREW_REPORT_SUBMIT` | `CREW_REPORT_PREFILL` | MH-W16, MH-M08 | TC-41 (`apps/api/src/test/tc-41.test.ts`) |
 | FR-42 | `TASK_REQUEST_REVISION`, `TASK_CONFIRM_COMPLETE`, `INSPECTION_REQUEST_SUPPLEMENTARY` | `TASK`, `TASK_COMPLETE_BLOCKERS` | MH-W16, MH-M02 | TC-42 (`apps/api/src/test/tc-42.test.ts`) |
-| FR-43 | `TASK_REOPEN` | `TASK_DEPENDENTS` | MH-W16 | TC-43 (`apps/api/src/test/tc-43.test.ts`) |
-| FR-44 | — | `OVERVIEW` | MH-W21, MH-M16 | TC-44 (`apps/api/src/test/tc-44.test.ts`) |
+| FR-43 | `TASK_REOPEN` | `TASK`, `TASK_TIMELINE`, `TASK_DEPENDENTS` | MH-W16 | TC-43 (`apps/api/src/test/tc-43.test.ts`) |
+| FR-44 | — | `INSPECTION_QUEUE`, `OVERVIEW` | MH-W21, MH-M16 | TC-44 (`apps/api/src/test/tc-44.test.ts`) |
 | FR-45 | — | `REPORT_PROGRESS` | MH-W22 | TC-45 (`apps/api/src/test/tc-45.test.ts`) |
 | FR-46 | — | `REPORT_QUALITY` | MH-W23 | TC-46 (`apps/api/src/test/tc-46.test.ts`) |
 | FR-47 | — | `REPORT_ISSUES` | MH-W24 | TC-47 (`apps/api/src/test/tc-47.test.ts`) |
@@ -121,12 +121,12 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | MH-W13 | Theo dõi Công việc | W | ĐPV, QLDA | `/web/p/[projectId]/tasks` | TASK_TRACKING, TASK, PROJECT_STRUCTURE, WORK_TYPES, PROJECT_CREWS | TASK_DELETE |
 | MH-W14 | Lập, sửa Công việc | W | ĐPV | `/web/p/[projectId]/tasks/edit` | PROJECT_STRUCTURE, WORK_TYPES, TASK, TASK_TRACKING, TASK_PREDECESSOR_OPTIONS | TASK_CREATE, TASK_UPDATE_DRAFT, TASK_DELETE, TASK_CLONE, TASK_SET_PREDECESSORS |
 | MH-W15 | Giao Công việc cho Tổ | W | ĐPV | `/web/p/[projectId]/assign` | TASK_TRACKING, TASK, CREW_LOAD | TASK_ASSIGN |
-| MH-W16 | Chi tiết Công việc | W | ĐPV, QLDA, QC | `/web/p/[projectId]/tasks/[taskId]` | TASK, TASK_TIMELINE, TASK_COMPLETE_BLOCKERS, TASK_DEPENDENTS, ISSUES, INSPECTION, CREW_REPORT_PREFILL, EXPORT_INSPECTION_PDF | TASK_REVOKE, TASK_CHANGE_PLAN, TASK_SUSPEND, TASK_RESUME, TASK_CANCEL, TASK_REOPEN, TASK_CONFIRM_COMPLETE, TASK_REQUEST_REVISION, INSPECTION_REQUEST_SUPPLEMENTARY, CREW_REPORT_SUBMIT, EXCEPTION_DECIDE, DAILY_LOG_CREATE, ISSUE_CREATE |
+| MH-W16 | Chi tiết Công việc | W | ĐPV, QLDA, QC | `/web/p/[projectId]/tasks/[taskId]` | TASK, TASK_TRACKING, TASK_TIMELINE, TASK_COMPLETE_BLOCKERS, TASK_DEPENDENTS, ISSUES, INSPECTION, CREW_REPORT_PREFILL, EXPORT_INSPECTION_PDF | TASK_REVOKE, TASK_CHANGE_PLAN, TASK_SUSPEND, TASK_RESUME, TASK_CANCEL, TASK_REOPEN, TASK_CONFIRM_COMPLETE, TASK_REQUEST_REVISION, INSPECTION_REQUEST_SUPPLEMENTARY, CREW_REPORT_SUBMIT, EXCEPTION_DECIDE, DAILY_LOG_CREATE, ISSUE_CREATE |
 | MH-W17 | Yêu cầu xem xét | W | ĐPV | `/web/p/[projectId]/review-requests` | REVIEW_REQUESTS, CREW_LOAD | REVIEW_REQUEST_DECIDE |
 | MH-W18 | Ngoại lệ chờ duyệt | W | QLDA | `/web/p/[projectId]/exceptions` | EXCEPTIONS | EXCEPTION_DECIDE |
 | MH-W19 | Vướng mắc | W | ĐPV, QLDA | `/web/p/[projectId]/issues` | ISSUES, ISSUE | ISSUE_CREATE, ISSUE_ACCEPT, ISSUE_ESCALATE, ISSUE_RESOLVE, ISSUE_CONFIRM_CLOSE, ISSUE_REJECT_RESOLUTION, ISSUE_MARK_EXTERNAL |
 | MH-W20 | Hàng chờ kiểm | W | QC | `/web/p/[projectId]/inspection-queue` | INSPECTION_QUEUE |  |
-| MH-W21 | Bảng tổng quan dự án | W | QLDA, ĐPV, QC | `/web/p/[projectId]/overview` | OVERVIEW, PROJECT_STRUCTURE, EXPORT_EXCEL |  |
+| MH-W21 | Bảng tổng quan dự án | W | QLDA, ĐPV, QC | `/web/p/[projectId]/overview` | PROJECT, OVERVIEW, PROJECT_STRUCTURE, EXPORT_EXCEL |  |
 | MH-W22 | Báo cáo tiến độ | W | QLDA, ĐPV | `/web/p/[projectId]/reports/progress` | REPORT_PROGRESS, DAILY_LOGS, PROJECT_STRUCTURE, PROJECT_CREWS, WORK_TYPES, EXPORT_EXCEL |  |
 | MH-W23 | Báo cáo chất lượng | W | QLDA, ĐPV, QC | `/web/p/[projectId]/reports/quality` | REPORT_QUALITY, PROJECT_STRUCTURE, PROJECT_CREWS, WORK_TYPES, EXPORT_EXCEL, EXPORT_INSPECTION_PDF |  |
 | MH-W24 | Báo cáo vướng mắc | W | QLDA, ĐPV | `/web/p/[projectId]/reports/issues` | REPORT_ISSUES, PROJECT_STRUCTURE, PROJECT_CREWS, EXPORT_EXCEL |  |

@@ -1,7 +1,7 @@
 import { CREW_CARD_NOTE, TASK_ACTION_RULES, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
 import { sql } from 'kysely';
 import { db } from '../db/kysely';
-import { loadWithdrawDoneAllowed } from '../services/task-actions';
+import { loadCrewReportAvailability, loadWithdrawDoneAllowed } from '../services/task-actions';
 import { loadTaskStartBlockers } from '../services/task-start-blockers';
 import type { QueryHandler } from './types';
 
@@ -56,6 +56,7 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
   if (rows.length === 0) return [];
 
   const taskIds = rows.map((row) => String(row.id));
+    const crewReportAvailability = await loadCrewReportAvailability(db, taskIds);
     const withdrawDoneAllowedTaskIds = await loadWithdrawDoneAllowed(db, taskIds);
     const startBlockerRows = await Promise.all(rows
       .filter((row) => row.status === 'ACCEPTED')
@@ -145,7 +146,7 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
         String(request.taskId) === String(id) && request.status === 'WAITING',
       );
       const actions = TASK_ACTION_RULES
-        .filter((rule) => ['ACCEPT', 'START', 'UPDATE_PROGRESS', 'REPORT_DONE', 'WITHDRAW_DONE', 'REVIEW_REQUEST', 'REVIEW_WITHDRAW', 'CHECKLIST', 'REQUEST_INSPECTION', 'WITHDRAW_INSPECTION_REQUEST', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action)
+            .filter((rule) => ['ACCEPT', 'START', 'UPDATE_PROGRESS', 'REPORT_DONE', 'REPORT_FIXED', 'VIEW_DEFECTS', 'WITHDRAW_DONE', 'SUBMIT_REPORT', 'REVIEW_REQUEST', 'REVIEW_WITHDRAW', 'CHECKLIST', 'REQUEST_INSPECTION', 'WITHDRAW_INSPECTION_REQUEST', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action)
         && rule.roles.includes('CREW_LEADER')
         && rule.channels.includes('MOBILE')
         && rule.statuses.includes(status))
@@ -153,6 +154,7 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
       .filter((rule) => !rule.visibleIf?.includes('HAS_PENDING_REVIEW') || pendingReviewTaskIds.has(String(id)))
         .filter((rule) => !rule.visibleIf?.includes('HAS_REQUESTABLE_BEFORE_POINT') || hasRequestableBeforePoint)
         .filter((rule) => !rule.visibleIf?.includes('HAS_WAITING_BEFORE_REQUEST') || hasWaitingBeforeRequest)
+        .filter((rule) => !rule.visibleIf?.includes('CREW_STILL_PRESENT') || crewReportAvailability.crewStillPresent.has(String(id)))
         .filter((rule) => !rule.visibleIf?.includes('WITHDRAW_DONE_ALLOWED') || withdrawDoneAllowedTaskIds.has(String(id)))
         .map((rule) => {
           const blockers = rule.action === 'START' ? startBlockersByTask.get(String(id)) ?? [] : [];

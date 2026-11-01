@@ -131,6 +131,7 @@ export default function ProgressUpdateScreen() {
   if (!SCREEN || !validTaskId) return <Text style={styles.state}>Không tìm thấy Công việc.</Text>;
   if (taskQuery.isLoading && !task) return <ActivityIndicator style={styles.loading} color={color.primary} />;
   if (!task) return <Text accessibilityRole="alert" style={styles.state}>Không tải được Công việc. Kết nối mạng rồi thử lại.</Text>;
+  const taskProjectId = 'projectId' in task ? task.projectId : null;
 
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -138,11 +139,14 @@ export default function ProgressUpdateScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="Quay lại chi tiết Công việc" onPress={() => router.back()} style={styles.back}>
           <Text style={styles.backText}>‹</Text>
         </Pressable>
-        <Text style={styles.headerTitle}>{SCREEN.name}</Text>
+          <View style={styles.headerCopy}>
+            <Text numberOfLines={1} style={styles.headerTitle}>{SCREEN.name} · {task.code}</Text>
+            <Text numberOfLines={1} style={styles.headerSubtitle}>{me?.projects.find((item) => item.id === taskProjectId)?.name ?? 'Dự án'}</Text>
+          </View>
       </View>
-      <View style={[styles.network, connected ? styles.networkConnected : styles.networkOffline]}>
-        <Text style={styles.networkText}>{connected ? 'Đã kết nối' : 'Mất kết nối'} · {pendingCount} mục chờ gửi</Text>
-      </View>
+        {!connected || pendingCount > 0 ? <View style={[styles.network, connected ? styles.networkConnected : styles.networkOffline]}>
+          <Text style={[styles.networkText, !connected && styles.networkOfflineText]}>{connected ? 'Đã kết nối' : 'Mất kết nối'} · {pendingCount} mục chờ gửi</Text>
+        </View> : null}
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.summary}>
           <View style={styles.summaryTop}>
@@ -157,8 +161,9 @@ export default function ProgressUpdateScreen() {
           {'effectiveDueDate' in task ? <Text style={styles.meta}>Hạn {fmtDate(task.effectiveDueDate)}</Text> : null}
         </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Bước tiến độ</Text>
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Cập nhật tiến độ</Text>
+            <Text style={styles.label}>Mức hoàn thành</Text>
           <Text style={styles.help}>Chọn mức gần nhất với tình hình thi công thực tế.</Text>
           <View style={styles.steps}>
             {PROGRESS_STEPS.map((value) => {
@@ -176,10 +181,7 @@ export default function ProgressUpdateScreen() {
               );
             })}
           </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Khối lượng hôm nay</Text>
+            <Text style={styles.label}>Khối lượng hôm nay</Text>
           {task.plannedQuantity !== null && task.unit ? <>
             <Text style={styles.help}>Đã thực hiện cộng dồn {fmtQty(task.cumulativeQuantity, task.plannedQuantity, task.unit)}.</Text>
             <View style={styles.quantityInputRow}>
@@ -194,12 +196,9 @@ export default function ProgressUpdateScreen() {
               <Text style={styles.unit}>{task.unit}</Text>
             </View>
           </> : <Text style={styles.help}>Công việc chưa khai báo khối lượng dự kiến.</Text>}
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Nhật ký hôm nay</Text>
+            <Text style={styles.label}>Hôm nay làm gì</Text>
           <TextInput
-            accessibilityLabel="Hôm nay làm gì"
+              accessibilityLabel="Nội dung công việc hôm nay"
             value={logContent}
             onChangeText={setLogContent}
             multiline
@@ -230,13 +229,16 @@ export default function ProgressUpdateScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.bgMuted },
   header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: color.border, backgroundColor: color.bg },
+    headerCopy: { flex: 1, minWidth: 0, gap: 1 },
   back: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
   backText: { color: color.primary, fontSize: 34, lineHeight: 40 },
-  headerTitle: { color: color.text, fontFamily: font.family, fontSize: 18, lineHeight: 26, fontWeight: '700' },
+    headerTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 23, fontWeight: '700' },
+    headerSubtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
   network: { minHeight: 34, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   networkConnected: { backgroundColor: '#DCFCE7' },
   networkOffline: { backgroundColor: '#FEF3C7' },
   networkText: { color: '#166534', fontFamily: font.family, fontSize: 13, fontWeight: '600' },
+    networkOfflineText: { color: '#92400E' },
   scroll: { flex: 1 },
   content: { gap: 12, padding: 16, paddingBottom: 28 },
   summary: { gap: 7, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
@@ -248,6 +250,7 @@ const styles = StyleSheet.create({
   quantity: { color: color.text, fontFamily: font.family, fontSize: 15, lineHeight: 22, fontWeight: '600' },
   section: { gap: 10, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
   sectionTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 22, fontWeight: '700' },
+    label: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   help: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 19 },
   steps: { flexDirection: 'row', gap: 8 },
   step: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },

@@ -1,24 +1,40 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { TaskCardDto } from '@vinacon/shared';
+import { PROGRESS_STEP_LABEL, type TaskCardDto } from '@vinacon/shared';
 import { fmtDue, fmtQty } from '../format';
 import { Button } from './Button';
 import { TaskStatusChip } from './TaskStatusChip';
 import { WarningChips } from './WarningChips';
-import { color } from './theme';
+import { color, font } from './theme';
 
-export function TaskCard({ task, onAction, onActionMenu, onPress, startRequiresConnection = false }: {
+export function TaskCard({ task, onAction, onActionMenu, onPress, startRequiresConnection = false, showCrew = false, showProgress = false, trackingLayout = false }: {
   task: TaskCardDto;
   onAction(action: string): void;
   onActionMenu?(): void;
   onPress?(): void;
   startRequiresConnection?: boolean;
+  showCrew?: boolean;
+  showProgress?: boolean;
+  trackingLayout?: boolean;
 }) {
   const primary = task.actions?.find((action) => action.primary
     && (action.enabled || (action.action === 'START' && action.blockers.length > 0)));
+  const viewDefectsAction = task.actions?.find((action) => action.action === 'VIEW_DEFECTS');
   const hasMenuActions = Boolean(onActionMenu && task.actions?.some((action) => !action.primary));
   const startOffline = primary?.action === 'START' && startRequiresConnection;
-  return (
-    <View style={styles.card}>
+    const locationSummary = [
+      `${task.areaCode} · ${task.areaName}`,
+      ...(showCrew ? [task.crewName ?? 'Chưa phân Tổ'] : []),
+      fmtDue(task),
+    ].join(' · ');
+      const trackingLocationSummary = [
+        task.areaName,
+        ...(showCrew ? [task.crewName ?? 'Chưa phân Tổ'] : []),
+        fmtDue(task),
+      ].join(' · ');
+    const quantitySummary = task.plannedQuantity !== null && task.unit ? fmtQty(task.cumulativeQuantity, task.plannedQuantity, task.unit) : null;
+      const progressSummary = `${task.progressStep ? `Tiến độ ${PROGRESS_STEP_LABEL[task.progressStep]}` : 'Chưa cập nhật tiến độ'}${quantitySummary ? ` · ${quantitySummary}` : ''}`;
+    return (
+      <View style={[styles.card, trackingLayout && styles.trackingCard]}>
       <Pressable
         accessibilityRole={onPress ? 'button' : undefined}
         accessibilityLabel={onPress ? `Mở chi tiết Công việc ${task.code}` : undefined}
@@ -26,16 +42,32 @@ export function TaskCard({ task, onAction, onActionMenu, onPress, startRequiresC
         onPress={onPress}
         style={styles.details}
       >
-        <View style={styles.head}><Text style={styles.code}>{task.code}</Text><TaskStatusChip status={task.status} /></View>
-        <Text style={styles.title}>{task.name}</Text>
-        <Text style={styles.meta}>{task.areaCode} · {task.areaName}</Text>
-        <Text style={styles.meta}>{fmtDue(task)}</Text>
-        {task.plannedQuantity !== null && task.unit ? <Text style={styles.meta}>{fmtQty(task.cumulativeQuantity, task.plannedQuantity, task.unit)}</Text> : null}
-        <WarningChips warnings={task.warnings} />
+          {trackingLayout ? <>
+            <Text style={styles.trackingTitle}><Text style={styles.trackingCode}>{task.code}</Text> {task.name}</Text>
+              <View style={styles.trackingChips}><TaskStatusChip status={task.status} /><WarningChips warnings={task.warnings} trackingLayout /></View>
+              <Text style={styles.trackingMeta}>{trackingLocationSummary}</Text>
+            {showProgress ? <Text style={styles.trackingMeta}>{progressSummary}</Text> : null}
+          </> : <>
+            <View style={styles.head}><Text style={styles.code}>{task.code}</Text><TaskStatusChip status={task.status} /></View>
+            <Text style={styles.title}>{task.name}</Text>
+            <Text style={styles.meta}>{task.areaCode} · {task.areaName}</Text>
+            {showCrew ? <Text style={styles.meta}>{`Tổ: ${task.crewName ?? 'Chưa phân tổ'}`}</Text> : null}
+            <Text style={styles.meta}>{fmtDue(task)}</Text>
+          </>}
+          {task.status === 'SUSPENDED' && task.suspendReason ? <Text style={styles.meta}>Lý do tạm dừng: {task.suspendReason}</Text> : null}
+            {!trackingLayout && showProgress ? <Text style={styles.meta}>{task.progressStep ? PROGRESS_STEP_LABEL[task.progressStep] : 'Chưa cập nhật tiến độ'}</Text> : null}
+          {!trackingLayout && task.plannedQuantity !== null && task.unit ? <Text style={styles.meta}>{fmtQty(task.cumulativeQuantity, task.plannedQuantity, task.unit)}</Text> : null}
+          {!trackingLayout ? <WarningChips warnings={task.warnings} /> : null}
       </Pressable>
-        {task.firstDefect ? (
-          <Pressable accessibilityRole="link" onPress={() => onAction('VIEW_DEFECT')}>
-            <Text style={styles.defect}>Yêu cầu làm lại: {task.firstDefect.criterion} · Xem lỗi ›</Text>
+          {task.firstDefect && viewDefectsAction ? (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityState={{ disabled: !viewDefectsAction.enabled }}
+              disabled={!viewDefectsAction.enabled}
+              onPress={() => onAction('VIEW_DEFECTS')}
+              style={[styles.defectCallout, !viewDefectsAction.enabled && styles.defectCalloutDisabled]}
+            >
+              <Text style={styles.defect}>Lỗi: {task.firstDefect.criterion} – {task.firstDefect.description} ›</Text>
           </Pressable>
         ) : null}
       {primary || hasMenuActions ? <View style={styles.actions}>
@@ -63,5 +95,12 @@ export function TaskCard({ task, onAction, onActionMenu, onPress, startRequiresC
     code: { color: color.textMuted, fontWeight: '600' },
     title: { color: color.text, fontSize: 16, fontWeight: '700' },
     meta: { color: color.textMuted },
-    defect: { color: '#991B1B', fontWeight: '600' },
+    trackingCard: { gap: 12, padding: 16, borderRadius: 12 },
+    trackingTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  trackingCode: { color: color.text, fontWeight: '700' },
+  trackingChips: { gap: 6, alignItems: 'flex-start' },
+    trackingMeta: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
+      defectCallout: { padding: 10, borderWidth: 1, borderColor: '#FECACA', borderRadius: 8, backgroundColor: '#FEF2F2' },
+      defectCalloutDisabled: { opacity: 0.55 },
+      defect: { color: '#991B1B', fontWeight: '600' },
   });

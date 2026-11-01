@@ -72,9 +72,9 @@ Người thực hiện: họ tên + vai trò lúc thao tác (`audit_log.actor_ro
 
 ## 7. Xuất file – FR-50
 
-**Excel** (`exceljs`): một trang tính cho mỗi báo cáo; hàng 1 ghi "Xuất bởi <họ tên>, lúc <hh:mm dd/mm/yyyy>"; hàng 2 ghi bộ lọc; từ hàng 4 là bảng đúng phạm vi đang xem; ngày kiểu Date định dạng `dd/mm/yyyy`; số dùng định dạng có dấu phẩy thập phân. Tên tệp: `<mã dự án>_<báo cáo>_<yyyymmdd-hhmm>.xlsx`.
+**Excel** (`exceljs`): một trang tính cho mỗi báo cáo; hàng 1 ghi "Xuất bởi <họ tên>, lúc <hh:mm dd/mm/yyyy>"; hàng 2 ghi bộ lọc; hàng 3 để trống; từ hàng 4 là bảng đúng phạm vi đang xem; ngày kiểu Date định dạng `dd/mm/yyyy`; số dùng định dạng có dấu phẩy thập phân. Tên tệp: `<mã dự án>_<báo cáo>_<yyyymmdd-hhmm>.xlsx`.
 
-**PDF phiếu kết quả một lần kiểm** (`pdfkit`, phông Noto Sans nhúng): tiêu đề "Phiếu kết quả tự kiểm chất lượng" (không dùng chữ "nghiệm thu", RL-12, CT-01); mã lần kiểm; dự án; Công việc (mã, tên, khu vực, Tổ); mốc kiểm và thời điểm; bảng tiêu chí – kết quả – mô tả lỗi; ảnh (tối đa 2 ảnh một hàng, kèm thời điểm chụp); nhận xét; người kiểm; thời điểm ghi, thời điểm máy chủ nhận; dòng cuối "Xuất bởi <họ tên> lúc <thời điểm>. Bản gốc là bản ghi trong hệ thống."
+**PDF phiếu kết quả một lần kiểm** (`pdfkit`, phông Noto Sans nhúng): tiêu đề "Phiếu kết quả kiểm" theo Figma `MH-W16` (`142:8537`; không dùng chữ "nghiệm thu", RL-12, CT-01); mã lần kiểm; dự án; Công việc (mã, tên, khu vực, Hạng mục, Loại công việc, Tổ); mốc kiểm, loại mốc, số lần kiểm; bảng tiêu chí – kết quả – mô tả lỗi; ảnh (tối đa 2 ảnh một hàng, kèm thời điểm chụp); nhận xét; người kiểm; thời điểm ghi, thời điểm máy chủ nhận; dòng cuối "Xuất bởi <họ tên> lúc <hh:mm dd/mm/yyyy>. Bản gốc là bản ghi trong hệ thống."
 
 ## 8. Hiệu năng (NFR-01)
 

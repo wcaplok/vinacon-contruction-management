@@ -10,6 +10,7 @@ export function TaskActionSheet({
   onClose,
   onAction,
   onViewDetail,
+    includePrimaryActions = false,
 }: {
   visible: boolean;
   taskCode: string;
@@ -18,27 +19,31 @@ export function TaskActionSheet({
   onClose(): void;
   onAction(action: AllowedAction): void;
   onViewDetail?(): void;
+    includePrimaryActions?: boolean;
 }) {
-  const menuActions = actions.filter((action) => !action.primary);
+    const menuActions = includePrimaryActions ? actions : actions.filter((action) => !action.primary);
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Pressable accessibilityRole="button" accessibilityLabel="Đóng thao tác Công việc" onPress={onClose} style={StyleSheet.absoluteFill} />
         <View style={styles.sheet}>
             <Text style={styles.taskSummary}>{taskCode} {taskName}</Text>
-          {menuActions.map((action) => (
-            <Pressable
-              key={action.action}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !action.enabled }}
-              disabled={!action.enabled}
-              onPress={() => onAction(action)}
-              style={[styles.action, !action.enabled && styles.actionDisabled]}
-            >
-              <Text style={styles.actionLabel}>{action.label}</Text>
-              {!action.enabled && action.disabledReason ? <Text style={styles.reason}>{action.disabledReason}</Text> : null}
-            </Pressable>
-          ))}
+            {menuActions.map((action) => {
+              const canSelect = action.enabled || (includePrimaryActions && action.primary);
+              return (
+                <Pressable
+                  key={action.action}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !canSelect }}
+                  disabled={!canSelect}
+                  onPress={() => onAction(action)}
+                  style={[styles.action, !action.enabled && styles.actionDisabled]}
+                >
+                  <Text style={styles.actionLabel}>{action.label}</Text>
+                  {!action.enabled && action.disabledReason ? <Text style={styles.reason}>{action.disabledReason}</Text> : null}
+                </Pressable>
+              );
+            })}
           {onViewDetail ? (
             <Pressable accessibilityRole="button" onPress={onViewDetail} style={styles.action}>
               <Text style={styles.actionLabel}>Xem chi tiết</Text>

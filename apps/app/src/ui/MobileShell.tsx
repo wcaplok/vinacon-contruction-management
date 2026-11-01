@@ -1,10 +1,11 @@
 import { router, Slot, usePathname } from 'expo-router';
-import { Image, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MOBILE_TABS, ROLE_PRIORITY, SCREENS, type Role } from '@vinacon/shared';
 import { useSession } from '../session';
 import { NetworkStrip } from './NetworkStrip';
 import { ProjectPicker } from './ProjectPicker';
+import { NotificationBell } from './NotificationBell';
 import { color } from './theme';
 
 export function MobileShell() {
@@ -18,7 +19,10 @@ export function MobileShell() {
   const accountInitial = Array.from(me.fullName.trim().split(/\s+/).pop() ?? '')[0]?.toLocaleUpperCase('vi-VN') ?? '';
   const role = ROLE_PRIORITY.find((candidate) => project?.roles.includes(candidate) && candidate !== 'ADMIN') as Exclude<Role, 'ADMIN'> | undefined;
   const tabs = role ? MOBILE_TABS[role] : [];
-  const isTaskWorkflow = /^\/m\/tasks\/[^/]+(?:\/.*)?$/.test(pathname) || pathname === '/m/outbox';
+  const isTaskWorkflow = /^\/m\/tasks\/[^/]+(?:\/.*)?$/.test(pathname)
+    || /^\/m\/inspection-requests\/[^/]+(?:\/.*)?$/.test(pathname)
+      || /^\/m\/inspections\/[^/]+(?:\/.*)?$/.test(pathname)
+    || pathname === '/m/outbox';
   return (
       <View style={[styles.safeArea, { paddingTop: topInset, paddingBottom: insets.bottom }]}>
         <View style={styles.root}>
@@ -26,9 +30,7 @@ export function MobileShell() {
               <>
                 <View style={styles.header}>
                   {project ? <ProjectPicker compact /> : <Text style={styles.brand}>VINACON</Text>}
-                    <View accessible accessibilityLabel="Thông báo" style={styles.notification}>
-                      <Image source={require('../../assets/figma/notification-bell.png')} style={styles.notificationIcon} />
-                    </View>
+                      <NotificationBell compact style={styles.notification} />
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Mở tài khoản của ${me.fullName}`}
@@ -70,8 +72,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bgMuted },
   header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, backgroundColor: color.bg, borderBottomWidth: 1, borderColor: color.border },
   brand: { color: color.primary, fontWeight: '800', fontSize: 16 },
-  notification: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center' },
-  notificationIcon: { width: 24, height: 24 },
+    notification: { width: 40 },
   accountAction: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: '#E5E7EB' },
   avatarInitial: { color: color.primary, fontSize: 13, fontWeight: '600' },

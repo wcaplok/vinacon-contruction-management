@@ -8,6 +8,7 @@ import { ApiClientError } from '../../../../src/api/client';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
 import { queueTaskReportDone } from '../../../../src/offline/task-report-done';
+import { queueTaskReportFixed } from '../../../../src/offline/task-report-fixed';
 import { flushOutbox } from '../../../../src/offline/sync';
 import { ConfirmDialog } from '../../../../src/ui/ConfirmDialog';
 import { RefusalDialog } from '../../../../src/ui/RefusalDialog';
@@ -24,6 +25,7 @@ export default function CrewTasksScreen() {
   const [selectedStatus, setSelectedStatus] = useState<TaskStatus | null>(null);
   const [selectedTask, setSelectedTask] = useState<TaskCardDto | null>(null);
   const [reportTask, setReportTask] = useState<TaskCardDto | null>(null);
+  const [fixedTask, setFixedTask] = useState<TaskCardDto | null>(null);
   const [withdrawTask, setWithdrawTask] = useState<TaskCardDto | null>(null);
   const [startTask, setStartTask] = useState<TaskCardDto | null>(null);
   const [startRefusal, setStartRefusal] = useState<{ task: TaskCardDto; message: string; blockers: Blocker[] } | null>(null);
@@ -66,6 +68,31 @@ export default function CrewTasksScreen() {
             queryClient.invalidateQueries({ queryKey: ['TASK'] }),
           ]);
         }
+      Alert.alert('Đã lưu báo cáo', connected
+        ? 'Báo cáo đã được đưa vào hàng chờ và sẽ tự đồng bộ.'
+        : 'Đang mất kết nối. Báo cáo sẽ tự gửi khi có mạng.');
+    } catch (error) {
+      Alert.alert('Chưa lưu được', error instanceof Error ? error.message : 'Không thể lưu báo cáo trên thiết bị.');
+    }
+  }
+
+  async function confirmReportFixed(note: string) {
+    if (!fixedTask || !me) return;
+    try {
+      const added = await queueTaskReportFixed(me.accountId, fixedTask.id, fixedTask.code, note);
+      setFixedTask(null);
+      if (!added) {
+        Alert.alert('Đã có trong hàng chờ', 'Báo Đã khắc phục của Công việc này đang chờ đồng bộ.');
+        return;
+      }
+      if (connected) {
+        await flushOutbox(me.accountId);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['MY_CREW_TASKS'] }),
+          queryClient.invalidateQueries({ queryKey: ['TASK'] }),
+          queryClient.invalidateQueries({ queryKey: ['INSPECTION_QUEUE'] }),
+        ]);
+      }
       Alert.alert('Đã lưu báo cáo', connected
         ? 'Báo cáo đã được đưa vào hàng chờ và sẽ tự đồng bộ.'
         : 'Đang mất kết nối. Báo cáo sẽ tự gửi khi có mạng.');
@@ -172,8 +199,9 @@ export default function CrewTasksScreen() {
                 if (action === 'ACCEPT') setSelectedTask(task);
                   else if (action === 'START') chooseStart(task);
                     else if (action === 'REPORT_DONE') setReportTask(task);
+                    else if (action === 'SUBMIT_REPORT') router.push(`/m/tasks/${task.id}/crew-report` as never);
                   else if (action === 'UPDATE_PROGRESS') router.push(`/m/tasks/${task.id}/progress` as never);
-                  if (action === 'VIEW_DEFECT' && task.firstDefect) router.push(`/m/inspections/${task.firstDefect.inspectionId}` as never);
+                    if (action === 'VIEW_DEFECTS' && task.firstDefect) router.push(`/m/inspections/${task.firstDefect.inspectionId}` as never);
               }}
             />
           ))}
@@ -197,6 +225,16 @@ export default function CrewTasksScreen() {
         onCancel={() => setReportTask(null)}
         onConfirm={(note) => void confirmReportDone(note)}
       />
+        <ConfirmDialog
+          visible={fixedTask !== null}
+          title={fixedTask ? `Báo Đã khắc phục ${fixedTask.code}?` : 'Báo Đã khắc phục?'}
+          message={fixedTask ? `Công việc “${fixedTask.name}” sẽ trở về Thi công xong. QC sẽ nhận yêu cầu kiểm lại các mốc sau thi công chưa đạt.` : ''}
+          noteLabel="Ghi chú khắc phục (không bắt buộc)"
+          notePlaceholder="Nhập ghi chú, tối đa 255 ký tự"
+          noteMaxLength={255}
+          onCancel={() => setFixedTask(null)}
+          onConfirm={(note) => void confirmReportFixed(note)}
+        />
       <ConfirmDialog
         visible={withdrawTask !== null}
         title={withdrawTask ? `Rút lại Thi công xong ${withdrawTask.code}?` : 'Rút lại Thi công xong?'}
@@ -243,6 +281,10 @@ export default function CrewTasksScreen() {
                 router.push(`/m/tasks/${taskId}/log` as never);
               } else if (action.action === 'REPORT_DONE') {
                 setReportTask(menuTask);
+                } else if (action.action === 'REPORT_FIXED') {
+                  setFixedTask(menuTask);
+                } else if (action.action === 'VIEW_DEFECTS' && menuTask.firstDefect) {
+                  router.push(`/m/inspections/${menuTask.firstDefect.inspectionId}` as never);
               } else if (action.action === 'WITHDRAW_DONE') {
                   if (connected) setWithdrawTask(menuTask);
               } else if (action.action === 'EXCEPTION_REQUEST') {

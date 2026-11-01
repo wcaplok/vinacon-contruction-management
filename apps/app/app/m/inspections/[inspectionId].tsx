@@ -1,10 +1,11 @@
 // MH-M07 Xem lỗi của lần kiểm Không đạt
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useNetInfo } from '@react-native-community/netinfo';
+import { useQueryClient } from '@tanstack/react-query';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   APPLY_STATUSES,
-  APPLY_STATUS_LABEL,
   CONCLUSIONS,
   CONCLUSION_LABEL,
   INSPECTION_REQUEST_STATUS_LABEL,
@@ -19,9 +20,13 @@ import {
 import { z } from 'zod';
 import { getApiUrl } from '../../../src/api/client';
 import { useCmd, useQ } from '../../../src/api/hooks';
+import { flushOutbox } from '../../../src/offline/sync';
+import { queueTaskReportFixed } from '../../../src/offline/task-report-fixed';
 import { fmtDateTime } from '../../../src/format';
 import { useSession } from '../../../src/session';
 import { Button } from '../../../src/ui/Button';
+import { ConfirmDialog } from '../../../src/ui/ConfirmDialog';
+import { NetworkStrip } from '../../../src/ui/NetworkStrip';
 import { StatusChip } from '../../../src/ui/StatusChip';
 import { color, font } from '../../../src/ui/theme';
 
@@ -95,8 +100,21 @@ export default function InspectionDefectScreen() {
   const inspectionId = Number(rawInspectionId);
   const validInspectionId = Number.isSafeInteger(inspectionId) && inspectionId > 0;
   const { me, token } = useSession();
+    const netInfo = useNetInfo();
+    const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
+    const queryClient = useQueryClient();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [failedPhotos, setFailedPhotos] = useState<Record<string, boolean>>({});
+  const [reportFixedVisible, setReportFixedVisible] = useState(false);
+  const [reportingFixed, setReportingFixed] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<{
+    url: string;
+    fileKey: string;
+    takenAt: string;
+    criterion: string;
+    defect: string;
+  } | null>(null);
+  const [lightboxFailed, setLightboxFailed] = useState(false);
   const query = useQ('INSPECTION', { inspectionId }, { enabled: validInspectionId && me?.channel === 'MOBILE' });
   const parsed = inspectionDetailSchema.safeParse(query.data);
   const detail = parsed.success ? parsed.data : null;
@@ -121,6 +139,36 @@ export default function InspectionDefectScreen() {
     }
   }
 
+  async function reportIssueFixed(note: string) {
+    if (!detail || !me || !reportFixedAction?.enabled || reportingFixed) return;
+    setReportingFixed(true);
+    try {
+      setErrorMessage(null);
+      const added = await queueTaskReportFixed(me.accountId, detail.task.id, detail.task.code, note);
+      setReportFixedVisible(false);
+      if (!added) {
+        Alert.alert('Đã có trong hàng chờ', 'Báo Đã khắc phục của Công việc này đang chờ đồng bộ.');
+        return;
+      }
+      if (connected) {
+        await flushOutbox(me.accountId);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['INSPECTION'] }),
+          queryClient.invalidateQueries({ queryKey: ['TASK'] }),
+          queryClient.invalidateQueries({ queryKey: ['MY_CREW_TASKS'] }),
+          queryClient.invalidateQueries({ queryKey: ['INSPECTION_QUEUE'] }),
+        ]);
+      }
+      Alert.alert('Đã lưu báo cáo', connected
+        ? 'Báo cáo đã được đưa vào hàng chờ và sẽ tự đồng bộ.'
+        : 'Đang mất kết nối. Báo cáo sẽ tự gửi khi có mạng.');
+    } catch (cause) {
+      setErrorMessage(cause instanceof Error ? cause.message : 'Không thể báo đã khắc phục.');
+    } finally {
+      setReportingFixed(false);
+    }
+    }
+
   if (!validInspectionId) return <Text style={styles.state}>Không tìm thấy lần kiểm.</Text>;
   if (query.isLoading) return <Text style={styles.state}>Đang tải kết quả kiểm tra…</Text>;
   if (query.error || !detail) {
@@ -137,8 +185,8 @@ export default function InspectionDefectScreen() {
   const isBeforePoint = point.timing === POINT_TIMINGS[0];
   const failedCriteria = detail.criteria.filter((criterion) => criterion.result === CONCLUSIONS[1]);
   const passingCriteria = detail.criteria.filter((criterion) => criterion.result === CONCLUSIONS[0]);
-  const applyLabel = APPLY_STATUS_LABEL[inspection.applyStatus];
   const requestAction = detail.requestAction;
+    const reportFixedAction = taskDetail?.allowedActions.find((action) => action.action === 'REPORT_FIXED');
 
   return (
     <View style={styles.page}>
@@ -147,10 +195,11 @@ export default function InspectionDefectScreen() {
           <Text style={styles.backText}>‹</Text>
         </Pressable>
         <View style={styles.headerText}>
-          <Text numberOfLines={1} style={styles.headerTitle}>{SCREEN.name} · {task.code}</Text>
+            <Text numberOfLines={1} style={styles.headerTitle}>Xem lỗi · {task.code}</Text>
           <Text numberOfLines={1} style={styles.headerSubtitle}>{task.projectName}</Text>
         </View>
       </View>
+        <NetworkStrip />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
@@ -158,30 +207,41 @@ export default function InspectionDefectScreen() {
         <View style={styles.resultCard}>
           <View style={styles.resultHeading}>
             <View style={styles.resultCopy}>
-              <Text style={styles.eyebrow}>KẾT QUẢ KIỂM TRA</Text>
-              <Text style={styles.pointName}>{point.name}</Text>
+                <Text style={styles.pointName}>{point.name}</Text>
+                <Text style={styles.meta}>{point.name} · {POINT_TIMING_LABEL[point.timing]}</Text>
             </View>
             <StatusChip label={CONCLUSION_LABEL[inspection.conclusion]} colorName="red" />
           </View>
-          <Text style={styles.meta}>{POINT_TIMING_LABEL[point.timing]} · {task.code} · {task.areaCode} · {task.areaName}</Text>
           <View style={styles.divider} />
-          <InfoRow label="Người kiểm tra" value={inspection.inspectorName} />
-          <InfoRow label="Thời điểm ghi nhận" value={fmtDateTime(inspection.recordedAt)} />
-          {applyLabel ? <InfoRow label="Áp dụng kết quả" value={applyLabel} /> : null}
+            <InfoRow label="Người kiểm" value={inspection.inspectorName} />
+            <InfoRow label="Thời điểm" value={fmtDateTime(inspection.recordedAt)} />
           {inspection.remark ? <InfoRow label="Nhận xét" value={inspection.remark} /> : null}
         </View>
 
-        <Section title="Nội dung chưa đạt" count={failedCriteria.length}>
+            <Section title={`Tiêu chí chưa đạt (${failedCriteria.length})`} tone="red">
           {failedCriteria.length === 0 ? <Text style={styles.body}>Không có tiêu chí chưa đạt được ghi nhận.</Text> : failedCriteria.map((criterion) => (
             <View key={criterion.criterionId} style={styles.criterionCard}>
               <View style={styles.criterionHeading}>
                 <Text style={styles.criterionTitle}>{criterion.content}</Text>
-                <StatusChip label={CONCLUSION_LABEL[criterion.result]} colorName="red" />
               </View>
               <Text style={styles.defectLabel}>Mô tả lỗi</Text>
               <Text style={styles.body}>{criterion.defectDescription || 'Chưa có mô tả lỗi.'}</Text>
-              {detail.photos.filter((photo) => photo.criterionId === criterion.criterionId).map((photo) => (
-                <View key={photo.fileKey} style={styles.photoWrap}>
+                <View style={styles.photoRow}>
+                  {detail.photos.filter((photo) => photo.criterionId === criterion.criterionId).map((photo) => (
+                    <Pressable
+                      key={photo.fileKey}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Phóng to ảnh kiểm tra tiêu chí ${criterion.content}`}
+                      onPress={() => {
+                        setLightboxFailed(false);
+                        setSelectedPhoto({
+                          ...photo,
+                          criterion: criterion.content,
+                          defect: criterion.defectDescription || 'Chưa có mô tả lỗi.',
+                        });
+                      }}
+                      style={styles.photoWrap}
+                    >
                   {failedPhotos[photo.fileKey] ? <Text style={styles.photoFallback}>Không tải được ảnh kiểm tra.</Text> : (
                     <Image
                       accessibilityLabel={`Ảnh kiểm tra tiêu chí ${criterion.content}`}
@@ -191,47 +251,50 @@ export default function InspectionDefectScreen() {
                       style={styles.photo}
                     />
                   )}
-                  <Text style={styles.photoCaption}>Ảnh ghi nhận · {fmtDateTime(photo.takenAt)}</Text>
+                      <Text style={styles.photoCaption}>Chạm ảnh để phóng to</Text>
+                    </Pressable>
+                  ))}
+                  {detail.photos.every((photo) => photo.criterionId !== criterion.criterionId) ? <Text style={styles.meta}>Không có ảnh đính kèm.</Text> : null}
                 </View>
-              ))}
             </View>
           ))}
         </Section>
 
-        {passingCriteria.length > 0 ? <Section title="Tiêu chí đạt" count={passingCriteria.length}>
+            {passingCriteria.length > 0 ? <Section title={`Tiêu chí Đạt (${passingCriteria.length})`}>
           {passingCriteria.map((criterion) => (
             <View key={criterion.criterionId} style={styles.passingCriterion}>
-              <Text style={styles.body}>{criterion.content}</Text>
-              <StatusChip label={CONCLUSION_LABEL[criterion.result]} colorName="green" />
+                <Text style={styles.passingText}>Đạt · {criterion.content}</Text>
             </View>
           ))}
         </Section> : null}
 
-        {detail.linkedIssues.length > 0 ? <Section title="Vướng mắc liên quan" count={detail.linkedIssues.length}>
+          {detail.linkedIssues.length > 0 ? <Section title={`Vướng mắc liên quan (${detail.linkedIssues.length})`}>
           {detail.linkedIssues.map((issue) => <Text key={issue.id} style={styles.body}>{issue.content}</Text>)}
         </Section> : null}
 
-        <View style={styles.infoCard}>
-          <Text style={styles.infoTitle}>Trạng thái Công việc</Text>
-          <Text style={styles.body}>{TASK_STATUS_LABEL[task.status]}</Text>
-          <Text style={styles.helper}>
-            {isBeforePoint
-              ? 'Lỗi ở mốc trước thi công không tạo bước “Đã khắc phục”. Công việc giữ nguyên trạng thái; Tổ trưởng có thể yêu cầu kiểm lại sau khi xử lý.'
-              : 'Kết quả lần kiểm được lưu cùng Công việc; trạng thái hiện tại không thay đổi tại màn hình này.'}
-          </Text>
+          {isBeforePoint ? <View style={styles.infoCard}>
+            <Text style={styles.infoTitle}>Mốc trước thi công</Text>
+            <Text style={styles.helper}>Sau khi xử lý, hãy gửi lại yêu cầu kiểm mốc. Mốc trước thi công không dùng bước Đã khắc phục.</Text>
+            <Text style={styles.meta}>Trạng thái Công việc: {TASK_STATUS_LABEL[task.status]}</Text>
           {point.waitingRequest ? <Text style={styles.waitingText}>
             {INSPECTION_REQUEST_STATUS_LABEL[point.waitingRequest.status]} · {fmtDateTime(point.waitingRequest.queuedAt)}
             {point.waitingRequest.note ? `\nGhi chú: ${point.waitingRequest.note}` : ''}
           </Text> : null}
-        </View>
+          </View> : null}
+          {!connected && !isBeforePoint ? <Text style={styles.offlineHint}>Đang mất kết nối. Báo cáo sẽ được lưu trên thiết bị và tự gửi khi có mạng.</Text> : null}
       </ScrollView>
 
-        {isBeforePoint && requestAction || canCreateIssue ? <View style={styles.bottomBar}>
+        {isBeforePoint && requestAction || canCreateIssue || reportFixedAction ? <View style={styles.bottomBar}>
           {canCreateIssue ? <Button
             kind="secondary"
             label="Ghi vướng mắc"
             onPress={() => router.push(`/m/tasks/${task.id}/issue-new?inspectionId=${inspection.id}` as never)}
           /> : null}
+            {!isBeforePoint && reportFixedAction ? <Button
+              label={reportFixedAction.label}
+              disabled={!reportFixedAction.enabled || reportingFixed}
+              onPress={() => setReportFixedVisible(true)}
+            /> : null}
           {isBeforePoint && requestAction ? <>
         {requestAction.disabledReason ? <Text style={styles.helper}>{requestAction.disabledReason}</Text> : null}
         <Button
@@ -241,15 +304,53 @@ export default function InspectionDefectScreen() {
         />
           </> : null}
       </View> : null}
+
+        <ConfirmDialog
+          visible={reportFixedVisible}
+          title={`Báo Đã khắc phục ${task.code}?`}
+          message={`Công việc “${task.name}” sẽ trở về Thi công xong. QC sẽ nhận yêu cầu kiểm lại các mốc sau thi công chưa đạt.`}
+          noteLabel="Ghi chú khắc phục (không bắt buộc)"
+          notePlaceholder="Nhập ghi chú, tối đa 255 ký tự"
+          noteMaxLength={255}
+          confirmLabel={reportFixedAction?.label ?? 'Xác nhận'}
+          onCancel={() => setReportFixedVisible(false)}
+          onConfirm={(note) => void reportIssueFixed(note)}
+        />
+
+        <Modal transparent visible={selectedPhoto !== null} animationType="fade" onRequestClose={() => setSelectedPhoto(null)}>
+          <View style={styles.lightbox}>
+            <View style={styles.lightboxHeader}>
+              <Text numberOfLines={1} style={styles.lightboxTitle}>Ảnh kiểm · {task.code}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Đóng ảnh" onPress={() => setSelectedPhoto(null)} style={styles.lightboxClose}>
+                <Text style={styles.lightboxCloseText}>×</Text>
+              </Pressable>
+            </View>
+            {selectedPhoto ? <View style={styles.lightboxBody}>
+              {lightboxFailed ? <Text style={styles.lightboxFallback}>Không tải được ảnh kiểm tra.</Text> : <Image
+                accessibilityLabel={`Ảnh kiểm tra ${selectedPhoto.criterion}`}
+                source={{ uri: getApiUrl(selectedPhoto.url), headers: { Authorization: token ? `Bearer ${token}` : '', 'X-Channel': 'MOBILE' } }}
+                onError={() => setLightboxFailed(true)}
+                resizeMode="contain"
+                style={styles.lightboxImage}
+              />}
+              <Text style={styles.lightboxCriterion}>{selectedPhoto.criterion}</Text>
+              <Text style={styles.lightboxDefect}>{selectedPhoto.defect}</Text>
+              <Text style={styles.lightboxMeta}>{fmtDateTime(selectedPhoto.takenAt)} · {inspection.inspectorName}</Text>
+              <Text style={styles.lightboxMeta}>Ảnh kiểm tra được lưu cùng kết quả, không chỉnh sửa.</Text>
+            </View> : null}
+            <View style={styles.lightboxFooter}>
+              <Button kind="secondary" label="Đóng" onPress={() => setSelectedPhoto(null)} />
+            </View>
+          </View>
+        </Modal>
     </View>
   );
 }
 
-function Section({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
-  return <View style={styles.section}>
+function Section({ title, tone = 'default', children }: { title: string; tone?: 'default' | 'red'; children: React.ReactNode }) {
+  return <View style={[styles.section, tone === 'red' && styles.failedSection]}>
     <View style={styles.sectionHeading}>
       <Text style={styles.sectionTitle}>{title}</Text>
-      <Text style={styles.count}>{count}</Text>
     </View>
     {children}
   </View>;
@@ -271,36 +372,50 @@ const styles = StyleSheet.create({
   headerTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   headerSubtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   scroll: { flex: 1 },
-  content: { gap: 14, padding: 16, paddingBottom: 24 },
-  resultCard: { gap: 10, padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#FECACA', backgroundColor: '#FFF7F7' },
-  resultHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  resultCopy: { flex: 1, gap: 3 },
-  eyebrow: { color: color.textMuted, fontFamily: font.family, fontSize: 11, lineHeight: 16, fontWeight: '700', letterSpacing: 0.5 },
-  pointName: { color: color.text, fontFamily: font.family, fontSize: 17, lineHeight: 24, fontWeight: '700' },
+  content: { gap: 12, padding: 16, paddingBottom: 24 },
+  resultCard: { gap: 10, padding: 16, borderRadius: 12, backgroundColor: color.bg },
+  resultHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  resultCopy: { flex: 1, gap: 2 },
+  pointName: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
   meta: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 19 },
   divider: { height: 1, backgroundColor: color.border, marginVertical: 2 },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16 },
   infoLabel: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 19 },
   infoValue: { flex: 1, color: color.text, fontFamily: font.family, fontSize: 13, lineHeight: 19, textAlign: 'right' },
-  section: { gap: 10, padding: 14, borderRadius: 10, backgroundColor: color.bg },
+  section: { gap: 10, padding: 16, borderRadius: 12, backgroundColor: color.bg },
+  failedSection: { borderLeftWidth: 3, borderLeftColor: '#DC2626' },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sectionTitle: { flex: 1, color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 22, fontWeight: '700' },
-  count: { minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, overflow: 'hidden', color: '#991B1B', backgroundColor: '#FEE2E2', textAlign: 'center', textAlignVertical: 'center', fontFamily: font.family, fontSize: 12, lineHeight: 24, fontWeight: '700' },
   criterionCard: { gap: 8, padding: 12, borderWidth: 1, borderColor: '#FECACA', borderRadius: 8, backgroundColor: '#FFFAFA' },
   criterionHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   criterionTitle: { flex: 1, color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 21, fontWeight: '600' },
   defectLabel: { color: '#991B1B', fontFamily: font.family, fontSize: 12, lineHeight: 18, fontWeight: '700' },
   body: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 21 },
-  photoWrap: { gap: 5, marginTop: 4 },
-  photo: { width: '100%', height: 190, borderRadius: 8, backgroundColor: color.bgMuted },
-  photoFallback: { height: 100, borderRadius: 8, color: color.textMuted, backgroundColor: color.bgMuted, textAlign: 'center', textAlignVertical: 'center', fontFamily: font.family, fontSize: 13 },
-  photoCaption: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 18 },
-  passingCriterion: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: color.border },
+  photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
+  photoWrap: { width: 120, gap: 4 },
+  photo: { width: 120, height: 90, borderRadius: 8, backgroundColor: color.bgMuted },
+  photoFallback: { width: 120, height: 90, borderRadius: 8, color: color.textMuted, backgroundColor: color.bgMuted, textAlign: 'center', textAlignVertical: 'center', fontFamily: font.family, fontSize: 12, lineHeight: 17 },
+  photoCaption: { color: color.textMuted, fontFamily: font.family, fontSize: 11, lineHeight: 16 },
+  passingCriterion: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: color.border },
+  passingText: { color: '#166534', fontFamily: font.family, fontSize: 14, lineHeight: 21 },
   infoCard: { gap: 7, padding: 14, borderRadius: 10, backgroundColor: '#EFF6FF' },
   infoTitle: { color: color.text, fontFamily: font.family, fontSize: 15, lineHeight: 22, fontWeight: '700' },
   helper: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 19 },
   waitingText: { color: color.primary, fontFamily: font.family, fontSize: 13, lineHeight: 20, fontWeight: '600' },
+  offlineHint: { padding: 12, borderRadius: 8, color: '#854D0E', backgroundColor: '#FEF3C7', fontFamily: font.family, fontSize: 13, lineHeight: 19 },
   bottomBar: { gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, borderTopWidth: 1, borderColor: color.border, backgroundColor: color.bg },
+  lightbox: { flex: 1, backgroundColor: color.bgMuted },
+  lightboxHeader: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, backgroundColor: color.bg },
+  lightboxTitle: { flex: 1, color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  lightboxClose: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  lightboxCloseText: { color: color.text, fontFamily: font.family, fontSize: 28, lineHeight: 32 },
+  lightboxBody: { flex: 1, justifyContent: 'center', gap: 8, padding: 16 },
+  lightboxImage: { width: '100%', aspectRatio: 4 / 3, maxHeight: '60%', borderRadius: 8, backgroundColor: '#111827' },
+  lightboxFallback: { width: '100%', aspectRatio: 4 / 3, color: color.textMuted, backgroundColor: color.bg, textAlign: 'center', textAlignVertical: 'center', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  lightboxCriterion: { color: color.text, fontFamily: font.family, fontSize: 15, lineHeight: 22, fontWeight: '700' },
+  lightboxDefect: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
+  lightboxMeta: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 19 },
+  lightboxFooter: { padding: 16, borderTopWidth: 1, borderColor: color.border, backgroundColor: color.bg },
   error: { padding: 16, color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 21 },
   state: { padding: 16, color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 21 },
 });

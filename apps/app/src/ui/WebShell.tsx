@@ -1,13 +1,15 @@
-import { router, Slot, usePathname } from 'expo-router';
-import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { router, Slot, useLocalSearchParams, usePathname } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ROLE_LABEL, ROLE_PRIORITY, SCREENS, WEB_MENU, type Role } from '@vinacon/shared';
 import { useSession } from '../session';
 import { ProjectPicker } from './ProjectPicker';
+import { NotificationBell } from './NotificationBell';
 import { font } from './theme';
 
 export function WebShell() {
   const { me, selectedProjectId } = useSession();
   const pathname = usePathname();
+  const { traceFromScreen } = useLocalSearchParams<{ traceFromScreen?: string | string[] }>();
   const { width } = useWindowDimensions();
   const compactNavigation = width < 900;
   const compactHeader = width < 520;
@@ -24,9 +26,7 @@ export function WebShell() {
       <View style={[styles.header, compactHeader && styles.headerCompact]}>
         <Text style={styles.brand}>VINACON</Text>
         {project ? <View style={[styles.projectPicker, compactHeader && styles.projectPickerCompact]}><ProjectPicker /></View> : null}
-          <View accessible accessibilityLabel="Thông báo" style={[styles.notification, compactHeader && styles.notificationCompact]}>
-            <Image source={require('../../assets/figma/notification-bell.png')} style={styles.notificationIcon} />
-          </View>
+            <NotificationBell style={[styles.notification, compactHeader && styles.notificationCompact]} />
         <Pressable accessibilityRole="button" onPress={() => router.push('/account')} style={styles.account}>
           {!compactHeader ? <Text numberOfLines={1} style={styles.accountName}>{accountRole ? `${me.fullName} · ${accountRole}` : me.fullName}</Text> : null}
           <View style={styles.avatar}><Text style={styles.avatarInitial}>{accountInitial}</Text></View>
@@ -44,7 +44,10 @@ export function WebShell() {
             if (!screen) return null;
             const route = screen.route.replace('[projectId]', String(project?.id ?? selectedProjectId));
             const isProjectSetup = item.screen === 'MH-W06' && /^\/web\/p\/[^/]+\/(info|structure|members|crews|thresholds)$/.test(pathname);
-            const active = pathname === route || isProjectSetup;
+            const traceSource = Array.isArray(traceFromScreen) ? traceFromScreen[0] : traceFromScreen;
+            const active = pathname.endsWith('/trace') && traceSource
+              ? item.screen === traceSource
+              : pathname === route || isProjectSetup;
             return <Text key={item.screen} onPress={() => router.push(route as never)} style={[styles.link, compactNavigation && styles.linkCompact, active && styles.active]}>{item.label}</Text>;
           })}
         </ScrollView>
@@ -61,9 +64,8 @@ const styles = StyleSheet.create({
   brand: { color: '#1D4ED8', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   projectPicker: { flexShrink: 1, maxWidth: 360 },
   projectPickerCompact: { flex: 1, maxWidth: 180, minWidth: 0 },
-  notification: { width: 40, height: 40, marginLeft: 'auto', alignItems: 'center', justifyContent: 'center' },
+    notification: { marginLeft: 'auto' },
   notificationCompact: { marginLeft: 0 },
-  notificationIcon: { width: 24, height: 24 },
   account: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   accountName: { maxWidth: 280, flexShrink: 1, color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   avatar: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: '#E5E7EB' },

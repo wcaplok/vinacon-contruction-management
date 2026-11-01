@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useNetInfo } from '@react-native-community/netinfo';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   APPLY_STATUS_LABEL,
@@ -10,28 +10,34 @@ import {
   CONCLUSION_LABEL,
   INSPECTION_REQUEST_STATUS_LABEL,
   INSPECTION_REQUEST_TYPE_LABEL,
+  ISSUE_STATUS_LABEL,
   POINT_TIMING_LABEL,
-    REVIEW_PROPOSAL_LABEL,
-  REVIEW_REASON_LABEL,
-    REVIEW_STATUS_LABEL,
+    ROLE_LABEL,
   TASK_STATUS_LABEL,
+  issueSchema,
   taskDetailSchema,
+    timelineItemSchema,
   type Blocker,
 } from '@vinacon/shared';
+import { z } from 'zod';
 import { ApiClientError } from '../../../../src/api/client';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
 import { queueTaskReportDone } from '../../../../src/offline/task-report-done';
+import { queueTaskReportFixed } from '../../../../src/offline/task-report-fixed';
 import { flushOutbox } from '../../../../src/offline/sync';
-import { fmtDate, fmtDateTime, fmtQty } from '../../../../src/format';
+import { fmtDate, fmtDateTime, fmtDue, fmtQty } from '../../../../src/format';
 import { Button } from '../../../../src/ui/Button';
 import { ConfirmDialog } from '../../../../src/ui/ConfirmDialog';
 import { RefusalDialog } from '../../../../src/ui/RefusalDialog';
 import { StatusChip } from '../../../../src/ui/StatusChip';
 import { TaskStatusChip } from '../../../../src/ui/TaskStatusChip';
 import { TaskActionSheet } from '../../../../src/ui/TaskActionSheet';
+import { SelectField } from '../../../../src/ui/SelectField';
 import { WarningChips } from '../../../../src/ui/WarningChips';
 import { color, font } from '../../../../src/ui/theme';
+
+const issuePageSchema = z.object({ items: z.array(issueSchema), total: z.number() });
 
 export default function TaskDetailScreen() {
   const { taskId: rawTaskId } = useLocalSearchParams<{ taskId: string }>();
@@ -39,22 +45,49 @@ export default function TaskDetailScreen() {
   const validTaskId = Number.isSafeInteger(taskId) && taskId > 0;
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [reportDoneVisible, setReportDoneVisible] = useState(false);
+  const [reportFixedVisible, setReportFixedVisible] = useState(false);
   const [withdrawDoneVisible, setWithdrawDoneVisible] = useState(false);
   const [startConfirmVisible, setStartConfirmVisible] = useState(false);
+  const [suspendVisible, setSuspendVisible] = useState(false);
+  const [resumeVisible, setResumeVisible] = useState(false);
   const [startRefusal, setStartRefusal] = useState<{ message: string; blockers: Blocker[] } | null>(null);
+  const [completeConfirmVisible, setCompleteConfirmVisible] = useState(false);
+  const [completeRefusal, setCompleteRefusal] = useState<{ message: string; blockers: Blocker[] } | null>(null);
+  const [revisionVisible, setRevisionVisible] = useState(false);
+  const [supplementaryVisible, setSupplementaryVisible] = useState(false);
+  const [supplementaryPointId, setSupplementaryPointId] = useState('');
+  const [supplementaryNote, setSupplementaryNote] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
+  const [activeTab, setActiveTab] = useState<'INFO' | 'INSPECTION' | 'ISSUES' | 'TIMELINE'>('INFO');
   const netInfo = useNetInfo();
   const { me } = useSession();
   const queryClient = useQueryClient();
   const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
   const taskQuery = useQ('TASK', { taskId }, { enabled: validTaskId });
+  const timelineQuery = useQ('TASK_TIMELINE', { taskId }, { enabled: validTaskId });
+  const task = taskQuery.data ? taskDetailSchema.parse(taskQuery.data) : null;
+  const issuesQuery = useQ('ISSUES', { projectId: task?.projectId ?? 0, taskId, page: 1, pageSize: 5 }, { enabled: validTaskId && task !== null });
   const accept = useCmd('TASK_ACCEPT', { invalidate: ['TASK', 'MY_CREW_TASKS'] });
   const start = useCmd('TASK_START', { invalidate: ['TASK', 'MY_CREW_TASKS', 'TASK_START_BLOCKERS'] });
   const withdrawDone = useCmd('TASK_WITHDRAW_DONE', { invalidate: ['TASK', 'MY_CREW_TASKS'] });
-  const task = taskQuery.data ? taskDetailSchema.parse(taskQuery.data) : null;
+  const suspendTask = useCmd('TASK_SUSPEND', { invalidate: ['TASK', 'TASK_TRACKING', 'TASK_TIMELINE', 'MY_CREW_TASKS', 'INSPECTION_QUEUE'] });
+  const resumeTask = useCmd('TASK_RESUME', { invalidate: ['TASK', 'TASK_TRACKING', 'TASK_TIMELINE', 'MY_CREW_TASKS', 'INSPECTION_QUEUE'] });
+  const confirmComplete = useCmd('TASK_CONFIRM_COMPLETE', { invalidate: ['TASK', 'MY_CREW_TASKS', 'TASK_TRACKING', 'TASK_TIMELINE', 'TASK_COMPLETE_BLOCKERS'] });
+  const requestRevision = useCmd('TASK_REQUEST_REVISION', { invalidate: ['TASK', 'MY_CREW_TASKS', 'TASK_TRACKING', 'TASK_TIMELINE'] });
+  const requestSupplementary = useCmd('INSPECTION_REQUEST_SUPPLEMENTARY', { invalidate: ['TASK', 'TASK_TIMELINE', 'INSPECTION_QUEUE', 'TASK_COMPLETE_BLOCKERS'] });
+  const parsedTimeline = timelineItemSchema.array().safeParse(timelineQuery.data);
+  const timelineItems = parsedTimeline.success ? parsedTimeline.data : [];
+  const parsedIssuePage = issuePageSchema.safeParse(issuesQuery.data);
+  const issueRows = parsedIssuePage.success ? parsedIssuePage.data.items : [];
+  const completeAction = task?.allowedActions.find((action) => action.action === 'CONFIRM_COMPLETE');
+  const revisionAction = task?.allowedActions.find((action) => action.action === 'REQUEST_REVISION');
+  const supplementaryAction = task?.allowedActions.find((action) => action.action === 'REQUEST_SUPPLEMENTARY');
   const acceptAction = task?.allowedActions.find((action) => action.action === 'ACCEPT' && action.enabled);
   const startAction = task?.allowedActions.find((action) => action.action === 'START');
   const progressAction = task?.allowedActions.find((action) => action.action === 'UPDATE_PROGRESS' && action.enabled);
+  const suspendAction = task?.allowedActions.find((action) => action.action === 'SUSPEND');
+  const resumeAction = task?.allowedActions.find((action) => action.action === 'RESUME');
+  const crewReportAction = task?.allowedActions.find((action) => action.action === 'SUBMIT_REPORT' || action.action === 'SUBMIT_REPORT_PROXY');
   const showStartAction = Boolean(startAction && (startAction.enabled || startAction.blockers.length > 0));
 
   async function confirmAcceptance() {
@@ -92,6 +125,40 @@ export default function TaskDetailScreen() {
     }
   }
 
+  async function confirmReportFixed(note: string) {
+    if (!task || !me) return;
+    try {
+      const added = await queueTaskReportFixed(me.accountId, task.id, task.code, note);
+      setReportFixedVisible(false);
+      if (!added) {
+        Alert.alert('Đã có trong hàng chờ', 'Báo Đã khắc phục của Công việc này đang chờ đồng bộ.');
+        return;
+      }
+      if (connected) {
+        await flushOutbox(me.accountId);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['TASK'] }),
+          queryClient.invalidateQueries({ queryKey: ['MY_CREW_TASKS'] }),
+          queryClient.invalidateQueries({ queryKey: ['INSPECTION_QUEUE'] }),
+        ]);
+      }
+      Alert.alert('Đã lưu báo cáo', connected
+        ? 'Báo cáo đã được đưa vào hàng chờ và sẽ tự đồng bộ.'
+        : 'Đang mất kết nối. Báo cáo sẽ tự gửi khi có mạng.');
+    } catch (error) {
+      Alert.alert('Chưa lưu được', error instanceof Error ? error.message : 'Không thể lưu báo cáo trên thiết bị.');
+    }
+  }
+
+  function openLatestDefect() {
+    if (!task) return;
+    const failures = task.points.flatMap((point) => point.inspections)
+      .filter((inspection) => inspection.conclusion === 'FAIL' && inspection.applyStatus === 'APPLIED')
+      .sort((left, right) => Date.parse(left.recordedAt) - Date.parse(right.recordedAt));
+    const latestFailure = failures[failures.length - 1];
+    if (latestFailure) router.push(`/m/inspections/${latestFailure.id}` as never);
+  }
+
   async function confirmWithdrawDone() {
     if (!task) return;
     if (!connected) {
@@ -106,6 +173,116 @@ export default function TaskDetailScreen() {
       const message = error instanceof ApiClientError ? error.body.error.message : error instanceof Error ? error.message : 'Không thể rút lại Thi công xong.';
       Alert.alert('Chưa rút lại được', message);
     }
+  }
+
+  async function confirmSuspend(reason: string) {
+    if (!task || !suspendAction) return;
+    if (!connected) {
+      Alert.alert('Cần kết nối', `${suspendAction.label} Công việc cần kết nối mạng.`);
+      return;
+    }
+    try {
+      await suspendTask.mutateAsync({ taskId: task.id, reason });
+      setSuspendVisible(false);
+    } catch (error) {
+      const message = error instanceof ApiClientError ? error.body.error.message : error instanceof Error ? error.message : 'Không thể thực hiện thao tác này.';
+      Alert.alert('Chưa thực hiện được', message);
+    }
+  }
+
+  async function confirmResume() {
+    if (!task || !resumeAction) return;
+    if (!connected) {
+      Alert.alert('Cần kết nối', `${resumeAction.label} Công việc cần kết nối mạng.`);
+      return;
+    }
+    try {
+      await resumeTask.mutateAsync({ taskId: task.id });
+      setResumeVisible(false);
+    } catch (error) {
+      const message = error instanceof ApiClientError ? error.body.error.message : error instanceof Error ? error.message : 'Không thể thực hiện thao tác này.';
+      Alert.alert('Chưa thực hiện được', message);
+    }
+  }
+
+  function chooseComplete() {
+    if (!task || !completeAction) return;
+    if (!connected) {
+      Alert.alert('Cần kết nối', 'Xác nhận Hoàn tất cần kết nối mạng.');
+      return;
+    }
+    if (completeAction.blockers.length > 0) {
+      setCompleteRefusal({
+        message: completeBlockerMessage(completeAction.blockers, completeAction.disabledReason ?? 'Chưa đủ điều kiện xác nhận Hoàn tất.'),
+        blockers: completeAction.blockers,
+      });
+      return;
+    }
+    if (completeAction.enabled) setCompleteConfirmVisible(true);
+    else Alert.alert('Chưa xác nhận Hoàn tất được', completeAction.disabledReason ?? 'Chưa đủ điều kiện xác nhận Hoàn tất.');
+  }
+
+  async function confirmCompletion() {
+    if (!task || !connected) {
+      Alert.alert('Cần kết nối', 'Xác nhận Hoàn tất cần kết nối mạng.');
+      return;
+    }
+    try {
+      await confirmComplete.mutateAsync({ taskId: task.id });
+      setCompleteConfirmVisible(false);
+    } catch (error) {
+      if (error instanceof ApiClientError && error.body.error.code === 'BLOCKED') {
+        const blockers = error.body.error.blockers ?? [];
+        setCompleteConfirmVisible(false);
+        setCompleteRefusal({
+          message: completeBlockerMessage(blockers, error.body.error.message),
+          blockers,
+        });
+        return;
+      }
+      Alert.alert('Chưa xác nhận được', error instanceof Error ? error.message : 'Không thể xác nhận Hoàn tất.');
+    }
+  }
+
+  async function confirmRevision(reason: string) {
+    if (!task || !revisionAction) return;
+    if (!connected) {
+      Alert.alert('Cần kết nối', 'Yêu cầu xem lại cần kết nối mạng.');
+      return;
+    }
+    try {
+      await requestRevision.mutateAsync({ taskId: task.id, reason });
+      setRevisionVisible(false);
+    } catch (error) {
+      Alert.alert('Chưa gửi được yêu cầu', error instanceof Error ? error.message : 'Không thể yêu cầu xem lại báo cáo cấp tổ.');
+    }
+  }
+
+  async function confirmSupplementaryRequest() {
+    if (!task || !supplementaryAction) return;
+    if (!connected) {
+      Alert.alert('Cần kết nối', 'Yêu cầu kiểm bổ sung cần kết nối mạng.');
+      return;
+    }
+    const inspectionPointId = Number(supplementaryPointId);
+    if (!Number.isSafeInteger(inspectionPointId) || inspectionPointId <= 0) return;
+    try {
+      await requestSupplementary.mutateAsync({
+        taskId: task.id,
+        inspectionPointId,
+        ...(supplementaryNote.trim() ? { note: supplementaryNote.trim() } : {}),
+      });
+      setSupplementaryVisible(false);
+      setSupplementaryNote('');
+    } catch (error) {
+      Alert.alert('Chưa gửi được yêu cầu', error instanceof Error ? error.message : 'Không thể yêu cầu kiểm bổ sung.');
+    }
+  }
+
+  function openCompleteBlocker(blocker: Blocker) {
+    if (!task) return;
+    if (blocker.screen === 'MH-M10') router.push(`/m/p/${task.projectId}/issues?taskId=${task.id}` as never);
+    setCompleteRefusal(null);
   }
 
   function chooseStart() {
@@ -151,6 +328,19 @@ export default function TaskDetailScreen() {
   if (!validTaskId) return <Text style={styles.state}>Không tìm thấy Công việc.</Text>;
   if (taskQuery.isLoading) return <ActivityIndicator style={styles.loading} color={color.primary} />;
   if (taskQuery.error || !task) return <Text accessibilityRole="alert" style={styles.error}>{taskQuery.error instanceof Error ? taskQuery.error.message : 'Không tải được chi tiết Công việc.'}</Text>;
+  const projectName = me?.projects.find((item) => item.id === task.projectId)?.name ?? 'Dự án';
+  const createIssueAction = task.allowedActions.find((action) => action.action === 'CREATE_ISSUE');
+  const issueEvents = timelineItems.filter((item) => item.kind === 'ISSUE');
+  const latestCrewReportEvent = task.latestCrewReport
+    ? timelineItems.find((item) => item.kind === 'CREW_REPORT' && item.refId === task.latestCrewReport?.id)
+    : undefined;
+  const summaryInspections = task.points.flatMap((point) => [...point.inspections]
+    .sort((left, right) => Date.parse(left.recordedAt) - Date.parse(right.recordedAt))
+    .map((inspection, index) => ({ point, inspection, inspectionNo: index + 1 })))
+    .sort((left, right) => Date.parse(right.inspection.recordedAt) - Date.parse(left.inspection.recordedAt))
+    .slice(0, 2);
+  const latestIssue = [...issueRows].sort((left, right) => Date.parse(right.recordedAt) - Date.parse(left.recordedAt))[0];
+  const supplementaryPoints = task.points.filter((point) => point.timing === 'AFTER');
 
   return (
     <View style={styles.page}>
@@ -158,123 +348,170 @@ export default function TaskDetailScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="Quay lại danh sách Công việc" onPress={() => router.back()} style={styles.back}>
           <Text style={styles.backText}>‹</Text>
         </Pressable>
-        <Text style={styles.headerTitle}>Chi tiết Công việc</Text>
+          <View style={styles.headerCopy}>
+            <Text numberOfLines={1} style={styles.headerTitle}>{task.code} {task.name}</Text>
+            <Text numberOfLines={1} style={styles.headerSubtitle}>{projectName}</Text>
+          </View>
       </View>
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <View style={styles.summaryCard}>
+        {task.status === 'CREW_REPORTED' ? <View style={styles.statusCard}>
           <View style={styles.rowBetween}>
-            <Text style={styles.code}>{task.code}</Text>
+            <Text style={styles.statusCode}>{task.code}</Text>
             <TaskStatusChip status={task.status} />
           </View>
-          <Text style={styles.title}>{task.name}</Text>
-          <Text style={styles.meta}>{task.areaCode} · {task.areaName}</Text>
-          <Text style={styles.meta}>{task.workTypeCode} · {task.workTypeName} · Phiên bản {task.catalogVersionNo}</Text>
-          <WarningChips warnings={task.warnings} />
+          <Text style={styles.statusMeta}>{`${task.areaName} · ${task.assignment?.crewName ?? 'Chưa giao Tổ'} · ${fmtDue(task)}`}</Text>
+        </View> : null}
+
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {([
+            ['INFO', 'Thông tin'],
+            ['INSPECTION', 'Kiểm tra'],
+            ['ISSUES', 'Vướng mắc'],
+            ['TIMELINE', 'Dòng thời gian'],
+          ] as const).map(([tab, label]) => <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: activeTab === tab }} onPress={() => setActiveTab(tab)} style={[styles.tab, activeTab === tab && styles.tabSelected]}>
+            <Text numberOfLines={1} style={[styles.tabText, activeTab === tab && styles.tabTextSelected]}>{label}</Text>
+          </Pressable>)}
         </View>
 
-        <DetailSection title="Thông tin Công việc">
-          <InfoRow label="Ngày bắt đầu" value={fmtDate(task.plannedStartDate)} />
-          <InfoRow label="Hạn" value={fmtDate(task.effectiveDueDate)} />
-          {task.plannedQuantity !== null && task.unit ? <InfoRow label="Khối lượng" value={fmtQty(task.cumulativeQuantity, task.plannedQuantity, task.unit)} /> : null}
-          <InfoRow label="Nội dung" value={task.description || '—'} />
-          <InfoRow label="Yêu cầu kỹ thuật" value={task.technicalRequirements || '—'} />
-          <InfoRow label="Bản vẽ, tài liệu tham chiếu" value={task.referenceDocuments || '—'} />
-        </DetailSection>
-
-        <DetailSection title="Phân công Tổ">
-          {task.assignment ? <>
-            <InfoRow label="Tổ" value={`${task.assignment.crewName} · ${task.assignment.leaderName ?? 'Chưa có Tổ trưởng'}`} />
-            <InfoRow label="Người giao" value={task.assignment.assignedByName} />
-            <InfoRow label="Thời điểm giao" value={fmtDateTime(task.assignment.assignedAt)} />
-            <InfoRow label="Tiếp nhận" value={task.assignment.acceptedAt ? `${task.assignment.acceptedByName ?? ''} · ${fmtDateTime(task.assignment.acceptedAt)}` : 'Chưa tiếp nhận'} />
-          </> : <Text style={styles.meta}>Chưa có phân công Tổ.</Text>}
-          {task.status === 'AWAITING_ACCEPTANCE' ? <Text style={styles.note}>Tiếp nhận chưa có nghĩa là Công việc đủ điều kiện bắt đầu.</Text> : null}
-        </DetailSection>
-
-        <DetailSection title="Việc tiền nhiệm">
-          {task.predecessors.length === 0 ? <Text style={styles.meta}>Không có việc tiền nhiệm.</Text> : task.predecessors.map((predecessor) => (
-            <View key={predecessor.id} style={styles.predecessor}>
-              <View style={styles.predecessorText}>
-                <Text style={styles.itemTitle}>{predecessor.code} · {predecessor.name}</Text>
-                <Text style={styles.meta}>{TASK_STATUS_LABEL[predecessor.status]}</Text>
-              </View>
-            </View>
-          ))}
-        </DetailSection>
-
-        <DetailSection title="Checklist điều kiện bắt đầu">
-          {task.checklist.length === 0 ? <Text style={styles.meta}>Danh mục chưa có mục checklist.</Text> : task.checklist.map((item) => (
-            <View key={item.itemId} style={styles.listItem}>
-              <View style={styles.itemBody}>
-                <Text style={styles.group}>{CHECKLIST_GROUP_LABEL[item.group]}{item.isMandatory ? ' · Bắt buộc' : ''}</Text>
-                <Text style={styles.itemTitle}>{item.content}</Text>
-                {item.note ? <Text style={styles.meta}>{item.note}</Text> : null}
-              </View>
-              <StatusChip label={CHECKLIST_RESULT_LABEL[item.waived ? 'WAIVED' : item.result ?? 'NOT_PASS']} colorName={item.waived ? 'orange' : item.result === 'PASS' ? 'green' : 'gray'} />
-            </View>
-          ))}
-        </DetailSection>
-
-        <DetailSection title="Mốc kiểm và tiêu chí">
-          {task.points.length === 0 ? <Text style={styles.meta}>Danh mục chưa có mốc kiểm.</Text> : task.points.map((point) => (
-            <View key={point.id} style={styles.pointCard}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+          {activeTab === 'INFO' ? <>
+              <DetailSection title="Báo cáo cấp tổ">
+                {task.latestCrewReport ? <View style={styles.summaryContent}>
+                  <Text style={styles.body}>{task.latestCrewReport.summary}</Text>
+                  <Text style={styles.meta}>{`Lần gửi #${task.latestCrewReport.submissionNo} · ${latestCrewReportEvent?.actorName ?? task.assignment?.leaderName ?? 'Tổ trưởng'} · Tổ trưởng${latestCrewReportEvent ? ` · ${fmtDate(latestCrewReportEvent.at)}` : ''}`}</Text>
+                  {task.latestCrewReport.isProxy ? <Text style={styles.warningNote}>Điều phối viên gửi thay</Text> : null}
+                  <Text style={styles.meta}>{`Tồn đọng: ${task.latestCrewReport.hasBacklog ? 'Có' : 'Không'}`}</Text>
+                  {task.latestCrewReport.hasBacklog && task.latestCrewReport.backlogNote ? <Text style={styles.meta}>{`Nội dung tồn đọng: ${task.latestCrewReport.backlogNote}`}</Text> : null}
+                  {task.latestCrewReport.revisionReason ? <Text style={styles.revisionNote}>{`Yêu cầu xem lại: ${task.latestCrewReport.revisionReason}`}</Text> : null}
+                </View> : <Text style={styles.meta}>Chưa có báo cáo cấp tổ.</Text>}
+              </DetailSection>
+              <DetailSection title="Kiểm tra">
+                {summaryInspections.length === 0 ? <Text style={styles.meta}>Chưa có lần kiểm được ghi nhận.</Text> : summaryInspections.map(({ point, inspection, inspectionNo }) => <Pressable key={inspection.id} accessibilityRole="link" onPress={() => router.push(`/m/inspections/${inspection.id}` as never)} style={styles.summaryInspectionRow}>
+                  <View style={styles.summaryInspectionCopy}>
+                    <Text style={styles.itemTitle}>{`Lần ${inspectionNo} · ${inspection.previousInspectionId !== null ? 'Kiểm lại' : POINT_TIMING_LABEL[point.timing]}`}</Text>
+                    <Text style={styles.meta}>{`${point.name} · ${inspection.inspectorName} · ${fmtDate(inspection.recordedAt)}`}</Text>
+                  </View>
+                  <StatusChip label={CONCLUSION_LABEL[inspection.conclusion]} colorName={inspection.conclusion === 'PASS' ? 'green' : 'red'} />
+                </Pressable>)}
+              </DetailSection>
+              <DetailSection title="Vướng mắc">
+                {issuesQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
+                {issuesQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{issuesQuery.error instanceof Error ? issuesQuery.error.message : 'Không tải được vướng mắc.'}</Text> : null}
+                {!issuesQuery.isLoading && !issuesQuery.error && !latestIssue ? <Text style={styles.meta}>Chưa ghi nhận vướng mắc.</Text> : null}
+                {latestIssue ? <View style={styles.summaryIssueRow}>
+                  <Text style={[styles.body, styles.summaryIssueText]}>{latestIssue.content}</Text>
+                  <StatusChip label={ISSUE_STATUS_LABEL[latestIssue.status]} colorName={latestIssue.status === 'CLOSED' || latestIssue.status === 'RESOLVED' ? 'green' : latestIssue.status === 'NEW' ? 'orange' : 'gray'} />
+                </View> : null}
+              </DetailSection>
+            <View style={styles.summaryCard}>
               <View style={styles.rowBetween}>
-                <Text style={styles.itemTitle}>{point.name}</Text>
-                {point.latestConclusion ? <StatusChip label={CONCLUSION_LABEL[point.latestConclusion]} colorName={point.latestConclusion === 'PASS' ? 'green' : 'red'} /> : null}
+                <Text style={styles.code}>{task.code}</Text>
+                <TaskStatusChip status={task.status} />
               </View>
-              <Text style={styles.group}>{POINT_TIMING_LABEL[point.timing]}</Text>
-              {point.waitingRequest ? <Text style={styles.meta}>
-                {INSPECTION_REQUEST_TYPE_LABEL[point.waitingRequest.isSupplementary ? 'SUPPLEMENTARY' : point.waitingRequest.type]} · {INSPECTION_REQUEST_STATUS_LABEL[point.waitingRequest.status]}
-              </Text> : null}
-              {point.criteria.map((criterion) => (
-                <View key={criterion.id} style={styles.criterion}>
+              <Text style={styles.title}>{task.name}</Text>
+              <Text style={styles.meta}>{task.areaCode} · {task.areaName}</Text>
+              <Text style={styles.meta}>{task.workTypeCode} · {task.workTypeName} · Phiên bản {task.catalogVersionNo}</Text>
+                {task.status === 'SUSPENDED' && task.suspendReason ? <Text style={styles.note}>Lý do tạm dừng: {task.suspendReason}</Text> : null}
+              <WarningChips warnings={task.warnings} />
+            </View>
+            <DetailSection title="Thông tin Công việc">
+              <InfoRow label="Ngày bắt đầu" value={fmtDate(task.plannedStartDate)} />
+                <InfoRow label="Hạn" value={fmtDue(task).replace(/^Hạn /, '')} />
+              {task.plannedQuantity !== null && task.unit ? <InfoRow label="Khối lượng" value={fmtQty(task.cumulativeQuantity, task.plannedQuantity, task.unit)} /> : null}
+              <InfoRow label="Nội dung" value={task.description || '—'} />
+              <InfoRow label="Yêu cầu kỹ thuật" value={task.technicalRequirements || '—'} />
+              <InfoRow label="Bản vẽ, tài liệu tham chiếu" value={task.referenceDocuments || '—'} />
+            </DetailSection>
+            <DetailSection title="Phân công Tổ">
+              {task.assignment ? <>
+                <InfoRow label="Tổ" value={`${task.assignment.crewName} · ${task.assignment.leaderName ?? 'Chưa có Tổ trưởng'}`} />
+                <InfoRow label="Người giao" value={task.assignment.assignedByName} />
+                <InfoRow label="Thời điểm giao" value={fmtDateTime(task.assignment.assignedAt)} />
+                <InfoRow label="Tiếp nhận" value={task.assignment.acceptedAt ? `${task.assignment.acceptedByName ?? ''} · ${fmtDateTime(task.assignment.acceptedAt)}` : 'Chưa tiếp nhận'} />
+              </> : <Text style={styles.meta}>Chưa có phân công Tổ.</Text>}
+              {task.status === 'AWAITING_ACCEPTANCE' ? <Text style={styles.note}>Tiếp nhận chưa có nghĩa là Công việc đủ điều kiện bắt đầu.</Text> : null}
+            </DetailSection>
+            <DetailSection title="Việc tiền nhiệm">
+              {task.predecessors.length === 0 ? <Text style={styles.meta}>Không có việc tiền nhiệm.</Text> : task.predecessors.map((predecessor) => <View key={predecessor.id} style={styles.predecessor}>
+                <View style={styles.predecessorText}>
+                  <Text style={styles.itemTitle}>{predecessor.code} · {predecessor.name}</Text>
+                  <Text style={styles.meta}>{TASK_STATUS_LABEL[predecessor.status]}</Text>
+                </View>
+              </View>)}
+            </DetailSection>
+          </> : null}
+
+          {activeTab === 'INSPECTION' ? <>
+            <DetailSection title="Checklist điều kiện bắt đầu">
+              {task.checklist.length === 0 ? <Text style={styles.meta}>Danh mục chưa có mục checklist.</Text> : task.checklist.map((item) => <View key={item.itemId} style={styles.listItem}>
+                <View style={styles.itemBody}>
+                  <Text style={styles.group}>{CHECKLIST_GROUP_LABEL[item.group]}{item.isMandatory ? ' · Bắt buộc' : ''}</Text>
+                  <Text style={styles.itemTitle}>{item.content}</Text>
+                  {item.note ? <Text style={styles.meta}>{item.note}</Text> : null}
+                </View>
+                <StatusChip label={CHECKLIST_RESULT_LABEL[item.waived ? 'WAIVED' : item.result ?? 'NOT_PASS']} colorName={item.waived ? 'orange' : item.result === 'PASS' ? 'green' : 'gray'} />
+              </View>)}
+            </DetailSection>
+            <DetailSection title="Mốc kiểm và tiêu chí">
+              {task.points.length === 0 ? <Text style={styles.meta}>Danh mục chưa có mốc kiểm.</Text> : task.points.map((point) => <View key={point.id} style={styles.pointCard}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.itemTitle}>{point.name}</Text>
+                  {point.latestConclusion ? <StatusChip label={CONCLUSION_LABEL[point.latestConclusion]} colorName={point.latestConclusion === 'PASS' ? 'green' : 'red'} /> : null}
+                </View>
+                <Text style={styles.group}>{POINT_TIMING_LABEL[point.timing]}</Text>
+                {point.waitingRequest ? <Text style={styles.meta}>{INSPECTION_REQUEST_TYPE_LABEL[point.waitingRequest.isSupplementary ? 'SUPPLEMENTARY' : point.waitingRequest.type]} · {INSPECTION_REQUEST_STATUS_LABEL[point.waitingRequest.status]}</Text> : null}
+                {point.criteria.map((criterion) => <View key={criterion.id} style={styles.criterion}>
                   <Text style={styles.body}>{criterion.content}</Text>
                   {criterion.methodTolerance ? <Text style={styles.meta}>{criterion.methodTolerance}</Text> : null}
-                </View>
-              ))}
-              {point.inspections.filter((inspection) => APPLY_STATUS_LABEL[inspection.applyStatus] !== null).map((inspection) => (
-                  <View key={inspection.id} style={styles.inspectionSummary}>
-                    <Text style={styles.note}>{APPLY_STATUS_LABEL[inspection.applyStatus]}</Text>
-                    {inspection.conclusion === 'FAIL' ? (
-                      <Pressable accessibilityRole="link" onPress={() => router.push(`/m/inspections/${inspection.id}` as never)}>
-                        <Text style={styles.link}>Xem lỗi ›</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-              ))}
-            </View>
-          ))}
-        </DetailSection>
+                </View>)}
+                  {point.inspections.filter((inspection) => APPLY_STATUS_LABEL[inspection.applyStatus] !== null && (inspection.applyStatus !== 'HELD' || task.status === 'SUSPENDED')).map((inspection) => <View key={inspection.id} style={styles.inspectionSummary}>
+                  <Text style={styles.note}>{APPLY_STATUS_LABEL[inspection.applyStatus]}</Text>
+                  {inspection.conclusion === 'FAIL' ? <Pressable accessibilityRole="link" onPress={() => router.push(`/m/inspections/${inspection.id}` as never)}><Text style={styles.link}>Xem lỗi ›</Text></Pressable> : null}
+                </View>)}
+              </View>)}
+            </DetailSection>
+          </> : null}
 
-          <DetailSection title="Nhật ký">
-            {task.dailyLogs.length === 0 ? <Text style={styles.meta}>Chưa có nhật ký.</Text> : task.dailyLogs.map((log) => (
-              <View key={log.id} style={styles.logItem}>
-                <Text style={styles.meta}>{fmtDate(log.logDate)} · {fmtDateTime(log.recordedAt)} · {log.recordedByName}</Text>
-                <Text style={styles.body}>{log.content}</Text>
-                {log.workerCount !== null ? <Text style={styles.meta}>Số người: {log.workerCount}</Text> : null}
-                {!log.applied ? <Text style={styles.note}>Chưa áp dụng</Text> : null}
-                {log.correctsLogId !== null ? <Text style={styles.note}>Đính chính nhật ký #{log.correctsLogId}</Text> : null}
-                {log.applied && task.allowedActions.some((action) => action.action === 'WRITE_LOG' && action.enabled)
-                  ? <Pressable accessibilityRole="button" onPress={() => router.push(`/m/tasks/${task.id}/log?correctsLogId=${log.id}` as never)} style={styles.logAction}>
-                    <Text style={styles.link}>Ghi đính chính ›</Text>
-                  </Pressable>
-                  : null}
-              </View>
-            ))}
-          </DetailSection>
+          {activeTab === 'ISSUES' ? <DetailSection title="Vướng mắc">
+            {timelineQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
+            {timelineQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{timelineQuery.error instanceof Error ? timelineQuery.error.message : 'Không tải được vướng mắc.'}</Text> : null}
+            {!timelineQuery.isLoading && issueEvents.length === 0 ? <Text style={styles.meta}>Chưa ghi nhận vướng mắc cho Công việc này.</Text> : issueEvents.map((item) => <View key={`${item.refId}-${item.at}`} style={styles.timelineRow}>
+              <Text style={styles.itemTitle}>{item.title}</Text>
+              <Text style={styles.meta}>{fmtDateTime(item.at)} · {item.actorName}</Text>
+              {item.reason ? <Text style={styles.body}>{item.reason}</Text> : null}
+            </View>)}
+            {createIssueAction ? <Button kind="secondary" label={createIssueAction.label} disabled={!createIssueAction.enabled} onPress={() => router.push(`/m/tasks/${task.id}/issue-new` as never)} /> : null}
+          </DetailSection> : null}
 
-        {task.pendingReview ? <DetailSection title="Yêu cầu xem xét">
-            <InfoRow label="Trạng thái" value={REVIEW_STATUS_LABEL.PENDING} />
-          <InfoRow label="Lý do" value={REVIEW_REASON_LABEL[task.pendingReview.reasonCode]} />
-            <InfoRow label="Đề xuất" value={task.pendingReview.proposal ? REVIEW_PROPOSAL_LABEL[task.pendingReview.proposal] : 'Không có'} />
-          <InfoRow label="Ghi chú" value={task.pendingReview.note || '—'} />
-        </DetailSection> : null}
+          {activeTab === 'TIMELINE' ? <DetailSection title="Dòng thời gian">
+            {timelineQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
+            {timelineQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{timelineQuery.error instanceof Error ? timelineQuery.error.message : 'Không tải được dòng thời gian.'}</Text> : null}
+              {!timelineQuery.isLoading && timelineItems.length === 0 ? <Text style={styles.meta}>Chưa có hoạt động được ghi nhận.</Text> : timelineItems.map((item, index) => {
+                const roleLabel = item.actorRole === 'SYSTEM' ? 'Hệ thống' : item.actorRole ? ROLE_LABEL[item.actorRole as keyof typeof ROLE_LABEL] ?? item.actorRole : null;
+                const content = <>
+                  <Text style={styles.itemTitle}>{item.title}</Text>
+                  <Text style={styles.meta}>{fmtDateTime(item.at)} · {item.actorName}{roleLabel ? ` · ${roleLabel}` : ''}</Text>
+                  {item.reason ? <Text style={styles.body}>{item.reason}</Text> : null}
+                </>;
+                return item.kind === 'INSPECTION' && item.refId !== null
+                  ? <Pressable key={`${item.kind}-${item.refId}-${item.at}-${index}`} accessibilityRole="link" onPress={() => router.push(`/m/inspections/${item.refId}` as never)} style={styles.timelineRow}>{content}</Pressable>
+                  : <View key={`${item.kind}-${item.refId}-${item.at}-${index}`} style={styles.timelineRow}>{content}</View>;
+              })}
+          </DetailSection> : null}
       </ScrollView>
 
-        {acceptAction || showStartAction || progressAction || task.allowedActions.some((action) => !action.primary) ? <View style={styles.bottomBar}>
+            {completeAction || acceptAction || showStartAction || progressAction || crewReportAction || task.allowedActions.some((action) => !action.primary) ? <View style={styles.bottomBar}>
+              {completeAction ? <Button
+                style={styles.primaryButton}
+                label={!connected ? 'Xác nhận Hoàn tất · Cần kết nối' : completeAction.label}
+                kind={completeAction.enabled && connected ? 'primary' : 'disabled'}
+                disabled={!connected || !completeAction.enabled || confirmComplete.isPending}
+                allowDisabledPress={!connected ? false : !completeAction.enabled && !confirmComplete.isPending}
+                onPress={chooseComplete}
+              /> : null}
             {acceptAction ? <Button style={styles.primaryButton} label={acceptAction.label} onPress={() => setConfirmVisible(true)} /> : null}
             {progressAction ? <Button style={styles.primaryButton} label={progressAction.label} onPress={() => router.push(`/m/tasks/${task.id}/progress` as never)} /> : null}
+              {crewReportAction?.primary ? <Button style={styles.primaryButton} label={crewReportAction.label} onPress={() => router.push(`/m/tasks/${task.id}/crew-report` as never)} /> : null}
             {showStartAction ? <Button
               style={styles.primaryButton}
               label={!connected ? 'Bắt đầu · Cần kết nối' : startAction!.label}
@@ -289,16 +526,39 @@ export default function TaskDetailScreen() {
           visible={menuVisible}
           taskCode={task.code}
           taskName={task.name}
-            actions={task.allowedActions.map((action) => action.action === 'WITHDRAW_DONE' && !connected
-              ? { ...action, enabled: false, disabledReason: 'Cần kết nối' }
-              : action)}
+            includePrimaryActions={Boolean(completeAction)}
+              actions={task.allowedActions.map((action) => {
+                if (['WITHDRAW_DONE', 'SUSPEND', 'RESUME', 'CONFIRM_COMPLETE', 'REQUEST_REVISION', 'REQUEST_SUPPLEMENTARY'].includes(action.action) && !connected) {
+                  return { ...action, enabled: false, disabledReason: 'Cần kết nối' };
+                }
+                if (action.action === 'REQUEST_SUPPLEMENTARY' && supplementaryPoints.length === 0) {
+                  return { ...action, enabled: false, disabledReason: 'Không có mốc kiểm sau thi công' };
+                }
+                return action;
+              })}
           onClose={() => setMenuVisible(false)}
           onAction={(action) => {
             setMenuVisible(false);
-                if (action.action === 'UPDATE_PROGRESS') {
+              if (action.action === 'CONFIRM_COMPLETE') {
+                chooseComplete();
+              } else if (action.action === 'REQUEST_REVISION') {
+                if (!connected) Alert.alert('Cần kết nối', 'Yêu cầu xem lại cần kết nối mạng.');
+                else setRevisionVisible(true);
+              } else if (action.action === 'REQUEST_SUPPLEMENTARY') {
+                if (!connected) Alert.alert('Cần kết nối', 'Yêu cầu kiểm bổ sung cần kết nối mạng.');
+                else {
+                  setSupplementaryPointId(String(supplementaryPoints[0]?.id ?? ''));
+                  setSupplementaryNote('');
+                  setSupplementaryVisible(true);
+                }
+              } else if (action.action === 'UPDATE_PROGRESS') {
                   router.push(`/m/tasks/${task.id}/progress` as never);
                 } else if (action.action === 'REPORT_DONE') {
                   setReportDoneVisible(true);
+                  } else if (action.action === 'REPORT_FIXED') {
+                    setReportFixedVisible(true);
+                  } else if (action.action === 'VIEW_DEFECTS') {
+                    openLatestDefect();
                 } else if (action.action === 'EXCEPTION_REQUEST') {
                 router.push(`/m/tasks/${task.id}/exception` as never);
               } else if (action.action === 'EXCEPTION_DECIDE') {
@@ -307,9 +567,17 @@ export default function TaskDetailScreen() {
                   router.push(`/m/tasks/${task.id}/log` as never);
                 } else if (action.action === 'CREATE_ISSUE') {
                   router.push(`/m/tasks/${task.id}/issue-new` as never);
+                  } else if (action.action === 'SUBMIT_REPORT' || action.action === 'SUBMIT_REPORT_PROXY') {
+                    router.push(`/m/tasks/${task.id}/crew-report` as never);
                 } else if (action.action === 'WITHDRAW_DONE') {
                   if (!connected) Alert.alert('Cần kết nối', 'Rút lại Thi công xong cần kết nối mạng.');
                   else setWithdrawDoneVisible(true);
+                  } else if (action.action === 'SUSPEND') {
+                    if (!connected) Alert.alert('Cần kết nối', `${action.label} Công việc cần kết nối mạng.`);
+                    else setSuspendVisible(true);
+                  } else if (action.action === 'RESUME') {
+                    if (!connected) Alert.alert('Cần kết nối', `${action.label} Công việc cần kết nối mạng.`);
+                    else setResumeVisible(true);
               } else if (action.action === 'CHECKLIST' || action.action === 'REQUEST_INSPECTION' || action.action === 'WITHDRAW_INSPECTION_REQUEST') {
                 router.push(`/m/tasks/${task.id}/checklist` as never);
               }
@@ -339,6 +607,16 @@ export default function TaskDetailScreen() {
         onCancel={() => setReportDoneVisible(false)}
         onConfirm={(note) => void confirmReportDone(note)}
       />
+        <ConfirmDialog
+          visible={reportFixedVisible}
+          title={`Báo Đã khắc phục ${task.code}?`}
+          message={`Công việc “${task.name}” sẽ trở về Thi công xong. QC sẽ nhận yêu cầu kiểm lại các mốc sau thi công chưa đạt.`}
+          noteLabel="Ghi chú khắc phục (không bắt buộc)"
+          notePlaceholder="Nhập ghi chú, tối đa 255 ký tự"
+          noteMaxLength={255}
+          onCancel={() => setReportFixedVisible(false)}
+          onConfirm={(note) => void confirmReportFixed(note)}
+        />
       <ConfirmDialog
         visible={withdrawDoneVisible}
         title={`Rút lại Thi công xong ${task.code}?`}
@@ -353,6 +631,28 @@ export default function TaskDetailScreen() {
           onCancel={() => setStartConfirmVisible(false)}
           onConfirm={() => void confirmStart()}
         />
+        <ConfirmDialog
+          visible={suspendVisible}
+            title={`${suspendAction!.label} ${task.code}?`}
+            message={`Công việc dừng đến khi Tiếp tục; số ngày dừng được cộng vào hạn. Trong lúc dừng, Tổ không cập nhật tiến độ, không báo Thi công xong nhưng vẫn ghi được vướng mắc.${task.assignment?.leaderName ? ` Tổ trưởng ${task.assignment.leaderName} nhận thông báo.` : ''}`}
+          requireReason
+            noteLabel="Lý do *"
+          notePlaceholder="Nhập lý do"
+          noteMaxLength={1000}
+          confirmLabel="Xác nhận"
+          onCancel={() => setSuspendVisible(false)}
+          onConfirm={(reason) => void confirmSuspend(reason)}
+        />
+        <ConfirmDialog
+          visible={resumeVisible}
+            title={`${resumeAction!.label} ${task.code}?`}
+          message={task.points.some((point) => point.inspections.some((inspection) => inspection.applyStatus === 'HELD'))
+            ? 'Công việc trở về trạng thái trước khi dừng, hạn hiệu lực được lùi theo số ngày dừng và kết quả kiểm đang chờ sẽ được áp dụng.'
+            : 'Công việc trở về trạng thái trước khi dừng; số ngày dừng được cộng vào hạn hiệu lực.'}
+          confirmLabel={resumeAction!.label}
+          onCancel={() => setResumeVisible(false)}
+          onConfirm={() => void confirmResume()}
+        />
         <RefusalDialog
           visible={startRefusal !== null}
           title={`Chưa bắt đầu được ${task.code}`}
@@ -363,6 +663,68 @@ export default function TaskDetailScreen() {
           onClose={() => setStartRefusal(null)}
           onOpenBlocker={openStartBlocker}
         />
+          <ConfirmDialog
+            visible={completeConfirmVisible}
+            title={`Xác nhận Hoàn tất ${task.code}?`}
+            message={`Công việc chuyển sang Hoàn tất${task.assignment?.leaderName ? `; Tổ trưởng ${task.assignment.leaderName} nhận thông báo` : '; Tổ trưởng nhận thông báo'}. Các Công việc phụ thuộc đã đủ việc tiền nhiệm Hoàn tất được báo để bắt đầu khi đủ các điều kiện khác.`}
+            confirmLabel="Xác nhận"
+            onCancel={() => setCompleteConfirmVisible(false)}
+            onConfirm={() => void confirmCompletion()}
+          />
+          <ConfirmDialog
+            visible={revisionVisible}
+            title={`Yêu cầu xem lại báo cáo cấp tổ ${task.code}?`}
+            message={`Công việc trở về Đạt. ${task.assignment?.leaderName ? `Tổ trưởng ${task.assignment.leaderName}` : 'Tổ trưởng'} nhận thông báo kèm lý do và gửi lại báo cáo cấp tổ.`}
+            requireReason
+            noteLabel="Lý do *"
+            notePlaceholder="Nhập lý do"
+            noteMaxLength={4000}
+            confirmLabel="Xác nhận"
+            onCancel={() => setRevisionVisible(false)}
+            onConfirm={(reason) => void confirmRevision(reason)}
+          />
+          <RefusalDialog
+            visible={completeRefusal !== null}
+            title={`Chưa xác nhận Hoàn tất được ${task.code}`}
+            tone="danger"
+            closeLabel="Quay lại"
+            message={completeRefusal?.message ?? ''}
+            blockers={completeRefusal?.blockers ?? []}
+            onClose={() => setCompleteRefusal(null)}
+            onOpenBlocker={openCompleteBlocker}
+          />
+          <Modal transparent visible={supplementaryVisible} animationType="fade" onRequestClose={() => setSupplementaryVisible(false)}>
+            <View style={styles.dialogOverlay}>
+              <View style={[styles.dialog, styles.supplementaryDialog]}>
+                <Text style={styles.dialogTitle}>{`Yêu cầu kiểm bổ sung ${task.code}`}</Text>
+                <SelectField
+                  label="Mốc kiểm"
+                  required
+                  value={supplementaryPointId}
+                  options={supplementaryPoints.map((point) => ({ value: String(point.id), label: point.name }))}
+                  onChange={setSupplementaryPointId}
+                  placeholder="Chọn mốc kiểm sau thi công"
+                />
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.dialogLabel}>Ghi chú (không bắt buộc)</Text>
+                  <TextInput
+                    value={supplementaryNote}
+                    onChangeText={setSupplementaryNote}
+                    multiline
+                    maxLength={255}
+                    placeholder="Nhập ghi chú"
+                    textAlignVertical="top"
+                    style={styles.supplementaryInput}
+                  />
+                </View>
+                <Text style={styles.dialogMessage}>Mốc vào lại hàng chờ của QC, đánh dấu Kiểm bổ sung. Trạng thái Công việc giữ nguyên.</Text>
+                <View style={styles.dialogActions}>
+                  <Button style={styles.dialogButton} kind="secondary" label="Quay lại" onPress={() => setSupplementaryVisible(false)} />
+                  <Button style={styles.dialogButton} label={requestSupplementary.isPending ? 'Đang gửi…' : 'Xác nhận'} disabled={!supplementaryPointId || requestSupplementary.isPending} onPress={() => void confirmSupplementaryRequest()} />
+                </View>
+              </View>
+            </View>
+          </Modal>
     </View>
   );
 }
@@ -375,13 +737,34 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.infoRow}><Text style={styles.meta}>{label}</Text><Text style={styles.body}>{value}</Text></View>;
 }
 
+function completeBlockerMessage(blockers: readonly Blocker[], fallback: string): string {
+  if (blockers.some((blocker) => blocker.kind === 'SELF_CONFIRM')) {
+    return 'Bạn đang là Tổ trưởng của Tổ thực hiện; Điều phối viên khác cần xác nhận Hoàn tất (RL-05).';
+  }
+  const issueCount = blockers.filter((blocker) => blocker.kind === 'OPEN_ISSUE').length;
+  const supplementaryCount = blockers.filter((blocker) => blocker.kind === 'SUPPLEMENTARY_REQUEST').length;
+  if (issueCount > 0 && supplementaryCount === 0) return `Còn ${issueCount} vướng mắc chưa đóng:`;
+  if (supplementaryCount > 0 && issueCount === 0) return `Còn ${supplementaryCount} yêu cầu kiểm bổ sung chưa có kết quả:`;
+  return blockers.length > 0 ? `Còn ${blockers.length} mục phải xử lý trước:` : fallback;
+}
+
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.bgMuted },
   scroll: { flex: 1 },
   header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: color.border, backgroundColor: color.bg },
   back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   backText: { color: color.primary, fontSize: 34, lineHeight: 40 },
-  headerTitle: { color: color.text, fontFamily: font.family, fontSize: 18, lineHeight: 26, fontWeight: '700' },
+    headerCopy: { flex: 1, minWidth: 0, gap: 1 },
+    headerTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 23, fontWeight: '700' },
+    headerSubtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
+    statusCard: { gap: 8, marginHorizontal: 16, marginTop: 12, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
+    statusCode: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
+    statusMeta: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+    tabs: { minHeight: 44, flexDirection: 'row', borderBottomWidth: 1, borderColor: color.border, backgroundColor: color.bg },
+    tab: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+    tabSelected: { borderBottomColor: color.primary },
+    tabText: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 17 },
+    tabTextSelected: { color: color.primary, fontWeight: '700' },
   content: { gap: 12, padding: 16, paddingBottom: 24 },
   summaryCard: { gap: 10, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
@@ -390,6 +773,13 @@ const styles = StyleSheet.create({
   section: { gap: 10, padding: 16, borderRadius: 12, backgroundColor: color.bg },
   sectionTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
   sectionBody: { gap: 12 },
+    summaryContent: { gap: 8 },
+    summaryInspectionRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderColor: color.border },
+    summaryInspectionCopy: { flex: 1, gap: 3 },
+    summaryIssueRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingTop: 10, borderTopWidth: 1, borderColor: color.border },
+    summaryIssueText: { flex: 1 },
+    warningNote: { color: '#9A3412', fontFamily: font.family, fontSize: 13, lineHeight: 19, fontWeight: '600' },
+    revisionNote: { color: '#9A3412', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   infoRow: { gap: 4 },
   logItem: { gap: 5, paddingVertical: 10, borderTopWidth: 1, borderColor: color.border },
   logAction: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
@@ -404,11 +794,22 @@ const styles = StyleSheet.create({
   pointCard: { gap: 10, padding: 12, borderWidth: 1, borderColor: color.border, borderRadius: 10 },
   criterion: { gap: 4, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: color.primaryLight },
     inspectionSummary: { gap: 4 },
+    timelineRow: { gap: 4, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: color.border },
   note: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
     link: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
     bottomBar: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderColor: color.border, backgroundColor: color.bg },
     primaryButton: { flex: 1 },
     menuButton: { minWidth: 104 },
+    dialogOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: color.overlay },
+    dialog: { width: '100%', maxWidth: 520, gap: 16, padding: 20, borderRadius: 12, backgroundColor: color.bg },
+    supplementaryDialog: { maxWidth: 480 },
+    dialogTitle: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
+    dialogMessage: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
+    dialogLabel: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '500' },
+    fieldGroup: { gap: 6 },
+    supplementaryInput: { minHeight: 88, borderWidth: 1, borderColor: color.border, borderRadius: 8, padding: 12, color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, outlineWidth: 0 },
+    dialogActions: { flexDirection: 'row', gap: 12 },
+    dialogButton: { flex: 1, minWidth: 0 },
   loading: { flex: 1 },
   error: { padding: 16, color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 21 },
   state: { padding: 16, color: color.text },

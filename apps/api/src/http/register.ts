@@ -49,12 +49,20 @@ export function registerRoutes(app: Hono): void {
             : rawBody;
           const params = coercePathParams(c.req.param());
           const input = def.input.parse({ ...normalizedBody, ...params });
+          const authorizationInput = code === 'PHOTO_UPLOAD'
+            ? { ...asRecord(input), requestId: rawBody.requestId, deviceTime: rawBody.deviceTime }
+            : input;
           const handlerInput = code === 'PHOTO_UPLOAD'
-            ? { ...asRecord(input), file: rawBody.file }
+            ? {
+                ...asRecord(input),
+                file: rawBody.file,
+                requestId: typeof rawBody.requestId === 'string' ? Number(rawBody.requestId) : undefined,
+                deviceTime: typeof rawBody.deviceTime === 'string' ? rawBody.deviceTime : undefined,
+              }
             : (code === 'AREA_UPDATE' && 'locationDesc' in rawBody && (rawBody.locationDesc === '' || rawBody.locationDesc === null))
             ? { ...asRecord(input), locationDesc: null }
             : input;
-          await authorize(ctx, def, input, code, 'COMMAND');
+          await authorize(ctx, def, authorizationInput, code, 'COMMAND');
           return c.json(await handler(ctx, handlerInput as never));
       } catch (error) {
         const result = errorResponse(error);
@@ -85,7 +93,7 @@ export function registerRoutes(app: Hono): void {
         };
         const input = def.params.parse(params);
         await authorize(ctx, def, input, code, 'QUERY');
-        const result = await handler(ctx, input as never);
+          const result = await handler(ctx, input as never);
         if (code === 'PHOTO') {
           const photo = result as { bytes: Uint8Array; mimeType: string };
           if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.mimeType)) {
@@ -99,6 +107,22 @@ export function registerRoutes(app: Hono): void {
             'X-Content-Type-Options': 'nosniff',
           });
         }
+          if (code === 'EXPORT_EXCEL' || code === 'EXPORT_INSPECTION_PDF') {
+            if (!isBinaryFileResult(result)) throw new Error(`Bộ xử lý ${code} không trả về tệp hợp lệ`);
+            const expectedMimeType = code === 'EXPORT_EXCEL'
+              ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+              : 'application/pdf';
+            if (result.mimeType !== expectedMimeType) throw new Error(`Bộ xử lý ${code} trả sai định dạng tệp`);
+            const bytes = new Uint8Array(result.bytes.byteLength);
+            bytes.set(result.bytes);
+            const fileName = result.fileName.replace(/[\r\n"\\]/g, '_');
+            return c.body(bytes, 200, {
+              'Cache-Control': 'private, no-store',
+              'Content-Disposition': `attachment; filename="${fileName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+              'Content-Type': expectedMimeType,
+              'X-Content-Type-Options': 'nosniff',
+            });
+          }
         return c.json(result);
       } catch (error) {
         const result = errorResponse(error);
@@ -106,6 +130,12 @@ export function registerRoutes(app: Hono): void {
       }
     });
   }
+}
+
+function isBinaryFileResult(value: unknown): value is { bytes: Uint8Array; mimeType: string; fileName: string } {
+  if (typeof value !== 'object' || value === null) return false;
+  const result = value as { bytes?: unknown; mimeType?: unknown; fileName?: unknown };
+  return result.bytes instanceof Uint8Array && typeof result.mimeType === 'string' && typeof result.fileName === 'string';
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -143,7 +173,12 @@ async function readPhotoUpload(c: Context): Promise<Record<string, unknown>> {
       throw new ApiError('VALIDATION', 'Tệp ảnh không hợp lệ');
     }
     if (file.size > maxJsonBytes) throw new ApiError('VALIDATION', 'Tệp ảnh vượt quá 1 MB');
-    return { clientUuid: form.get('clientUuid'), file };
+    return {
+      clientUuid: form.get('clientUuid'),
+      requestId: form.get('requestId'),
+      deviceTime: form.get('deviceTime'),
+      file,
+    };
   } catch (error) {
     if (error instanceof ApiError) throw error;
     throw new ApiError('VALIDATION', 'Dữ liệu ảnh gửi lên không hợp lệ');

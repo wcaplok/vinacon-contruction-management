@@ -186,6 +186,29 @@ export async function hasHistoricalCrewOfTaskScope(ctx: RequestCtx, role: Role, 
   return taskIds.every((taskId) => authorizedTasks.has(taskId));
 }
 
+export async function hasHistoricalQcScope(ctx: RequestCtx, role: Role, data: Record<string, unknown>): Promise<boolean> {
+  if (role !== 'QC' || typeof data.deviceTime !== 'string') return false;
+  const deviceTime = new Date(data.deviceTime);
+  if (!Number.isFinite(deviceTime.getTime())) return false;
+  const requestId = readId(data.requestId);
+  if (requestId === null) return false;
+  const row = await db.selectFrom('inspection_request as request')
+    .innerJoin('task as task', 'task.id', 'request.task_id')
+    .innerJoin('project_member as member', (join) => join
+      .onRef('member.project_id', '=', 'task.project_id')
+      .on('member.account_id', '=', String(ctx.accountId))
+      .on('member.role', '=', 'QC')
+      .on(sql<boolean>`member.valid_from <= (${deviceTime}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`)
+      .on((eb) => eb.or([
+        eb('member.valid_to', 'is', null),
+        sql<boolean>`member.valid_to >= (${deviceTime}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`,
+      ])))
+    .select('request.id')
+    .where('request.id', '=', String(requestId))
+    .executeTakeFirst();
+  return Boolean(row);
+}
+
 async function hasIssueHandlerScope(ctx: RequestCtx, role: Role, data: Record<string, unknown>): Promise<boolean> {
   const issueId = readId(data.issueId);
   if (issueId === null) return false;

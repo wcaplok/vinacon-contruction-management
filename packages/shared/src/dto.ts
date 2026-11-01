@@ -242,7 +242,9 @@ export const inspectionQueueRowSchema = z.object({
   taskCode: z.string(),
   taskName: z.string(),
   areaCode: z.string(),
+  areaName: z.string(),
   crewCode: z.string().nullable(),
+  crewName: z.string().nullable(),
   pointName: z.string(),
   timing: z.enum(POINT_TIMINGS),
   requestType: z.enum(INSPECTION_REQUEST_TYPES),
@@ -270,8 +272,12 @@ export const issueSchema = z.object({
   inspectionId: z.number().nullable(),
   checklistItemId: z.number().nullable(),
   escalationCount: z.number(),
+  /** Thời điểm người xử lý hiện tại bắt đầu giữ ở cấp hiện tại (FR-32). */
+  handlerSince: dateTime,
   recordedAt: dateTime,
   receivedAt: dateTime,
+  resolvedAt: dateTime.nullable(),
+  closedAt: dateTime.nullable(),
   /** Nút cho người xem: ACCEPT, ESCALATE, RESOLVE, CLOSE, REJECT, MARK_EXTERNAL */
   allowedActions: z.array(z.enum(['ACCEPT', 'ESCALATE', 'RESOLVE', 'CLOSE', 'REJECT', 'MARK_EXTERNAL'])),
 });

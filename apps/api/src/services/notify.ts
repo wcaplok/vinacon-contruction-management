@@ -1,4 +1,5 @@
-import { EVENTS, EXCEPTION_STATUS_LABEL, INSPECTION_REQUEST_TYPE_LABEL, ISSUE_LEVEL_LABEL, REVIEW_DECISION_LABEL, REVIEW_REASON_LABEL, type EventCode } from '@vinacon/shared';
+import { CONCLUSION_LABEL, EVENTS, EXCEPTION_STATUS_LABEL, INSPECTION_REQUEST_TYPE_LABEL, ISSUE_LEVEL_LABEL, REVIEW_DECISION_LABEL, REVIEW_REASON_LABEL, type EventCode } from '@vinacon/shared';
+import { sql } from 'kysely';
 import type { Trx } from '../db/withAction';
 
 export interface NotifyRef {
@@ -18,20 +19,36 @@ export interface NotifyRef {
   reviewRequestId?: number;
   oldLeaderAccountId?: number;
   previousHandlerId?: number;
+  recipientAccountIds?: number[];
   actorAccountId?: number;
   hours?: number;
   occurredAt?: Date;
   reason?: string;
   kindLabel?: string;
   deviceTime?: string;
+  includeProjectQcs?: boolean;
+  inspectionId?: number;
+  pointName?: string;
+  conclusionLabel?: string;
+  count?: number;
+}
+
+export async function markNotificationRead(trx: Trx, notificationId: number, recipientId: number): Promise<boolean> {
+  const updated = await trx.updateTable('notification')
+    .set({ read_at: sql`coalesce(read_at, now())` })
+    .where('id', '=', String(notificationId))
+    .where('recipient_id', '=', String(recipientId))
+    .returning('id')
+    .executeTakeFirst();
+  return Boolean(updated);
 }
 
 export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promise<void> {
   const definition = EVENTS[event];
   if (event === 'SYNC_NOT_APPLIED') {
     if (ref.taskId === undefined) return;
-    const task = await trx.selectFrom('task')
-      .select(['id', 'project_id as projectId', 'area_id as areaId', 'code as taskCode'])
+      const task = await trx.selectFrom('task')
+        .select(['id', 'project_id as projectId', 'area_id as areaId', 'code as taskCode'])
       .where('id', '=', String(ref.taskId))
       .executeTakeFirst();
     if (!task) return;
@@ -142,10 +159,150 @@ export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promis
     return;
   }
 
-    if (event === 'CONSTRUCTION_DONE_WITHDRAWN') {
+  if (event === 'REVISION_REQUESTED' || event === 'TASK_COMPLETED') {
+    if (ref.taskId === undefined) return;
+    const task = await trx.selectFrom('task')
+      .select(['id', 'project_id as projectId', 'code as taskCode', 'name as taskName'])
+      .where('id', '=', String(ref.taskId))
+      .executeTakeFirst();
+    if (!task) return;
+    const recipients = await loadTaskCrewLeaders(trx, Number(task.id));
+    if (recipients.length === 0) return;
+    const content = fill(definition.template, {
+      taskCode: task.taskCode,
+      taskName: task.taskName,
+      reason: ref.reason ?? '',
+    });
+    for (const recipientId of recipients) {
+      await trx.insertInto('notification').values({
+        recipient_id: recipientId,
+        project_id: Number(task.projectId),
+        event_code: event,
+        object_type: definition.object,
+        object_id: Number(task.id),
+        content,
+        needs_push: definition.push.length > 0,
+      }).execute();
+    }
+    return;
+  }
+
+  if (event === 'PREDECESSORS_READY') {
+    if (ref.taskId === undefined) return;
+    const dependents = await trx.selectFrom('task_predecessor as predecessor')
+      .innerJoin('task as dependent', 'dependent.id', 'predecessor.task_id')
+      .select([
+        'dependent.id as id',
+        'dependent.project_id as projectId',
+        'dependent.code as taskCode',
+        'dependent.name as taskName',
+      ])
+      .where('predecessor.predecessor_id', '=', String(ref.taskId))
+      .where('dependent.status', '=', 'ACCEPTED')
+      .execute();
+    for (const dependent of dependents) {
+      const unfinishedPredecessor = await trx.selectFrom('task_predecessor as predecessor')
+        .innerJoin('task as previousTask', 'previousTask.id', 'predecessor.predecessor_id')
+        .select('previousTask.id')
+        .where('predecessor.task_id', '=', String(dependent.id))
+        .where('previousTask.status', '!=', 'COMPLETED')
+        .executeTakeFirst();
+      if (unfinishedPredecessor) continue;
+      const recipients = await loadTaskCrewLeaders(trx, Number(dependent.id));
+      const content = fill(definition.template, {
+        taskCode: dependent.taskCode,
+        taskName: dependent.taskName,
+      });
+      for (const recipientId of recipients) {
+        await trx.insertInto('notification').values({
+          recipient_id: recipientId,
+          project_id: Number(dependent.projectId),
+          event_code: event,
+          object_type: definition.object,
+          object_id: Number(dependent.id),
+          content,
+          needs_push: definition.push.length > 0,
+        }).execute();
+      }
+    }
+    return;
+  }
+
+  if (event === 'INSPECTION_WAIT_OVERDUE') {
+    if (ref.inspectionRequestId === undefined) return;
+    const request = await trx.selectFrom('inspection_request as request')
+      .innerJoin('task as task', 'task.id', 'request.task_id')
+      .innerJoin('inspection_point as point', 'point.id', 'request.inspection_point_id')
+      .select([
+        'request.id as id',
+        'request.status as status',
+        'task.project_id as projectId',
+        'task.area_id as areaId',
+        'task.code as taskCode',
+        'point.name as pointName',
+      ])
+      .where('request.id', '=', String(ref.inspectionRequestId))
+      .executeTakeFirst();
+    if (!request || request.status !== 'WAITING') return;
+
+    const qcRows = await trx.selectFrom('project_member as member')
+      .innerJoin('account as account', 'account.id', 'member.account_id')
+      .select('member.account_id as accountId')
+      .where('member.project_id', '=', request.projectId)
+      .where('member.role', '=', 'QC')
+      .where('member.valid_to', 'is', null)
+      .where('account.status', '=', 'ACTIVE')
+      .execute();
+    const qcRecipients = new Set(qcRows.map((row) => Number(row.accountId)));
+
+    const coordinatorRows = await trx.selectFrom('area_assignment as assignment')
+      .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+      .innerJoin('account as account', 'account.id', 'member.account_id')
+      .select('member.account_id as accountId')
+      .where('assignment.project_id', '=', request.projectId)
+      .where('assignment.area_id', '=', request.areaId)
+      .where('assignment.valid_to', 'is', null)
+      .where('member.role', '=', 'COORDINATOR')
+      .where('member.valid_to', 'is', null)
+      .where('account.status', '=', 'ACTIVE')
+      .execute();
+    const areaRecipients = new Set(coordinatorRows.map((row) => Number(row.accountId)));
+    if (areaRecipients.size === 0) {
+      const managers = await trx.selectFrom('project_member as member')
+        .innerJoin('account as account', 'account.id', 'member.account_id')
+        .select('member.account_id as accountId')
+        .where('member.project_id', '=', request.projectId)
+        .where('member.role', '=', 'PROJECT_MANAGER')
+        .where('member.valid_to', 'is', null)
+        .where('account.status', '=', 'ACTIVE')
+        .execute();
+      for (const manager of managers) areaRecipients.add(Number(manager.accountId));
+    }
+
+    const recipients = new Set([...qcRecipients, ...areaRecipients]);
+    for (const recipientId of recipients) {
+      await trx.insertInto('notification').values({
+        recipient_id: recipientId,
+        project_id: Number(request.projectId),
+        event_code: event,
+        object_type: definition.object,
+        object_id: Number(request.id),
+        content: fill(definition.template, {
+          taskCode: request.taskCode,
+          pointName: request.pointName,
+          hours: ref.hours ?? 0,
+        }),
+        needs_push: definition.push.length > 0 && qcRecipients.has(recipientId),
+        ...(ref.occurredAt ? { created_at: ref.occurredAt } : {}),
+      }).execute();
+    }
+    return;
+  }
+
+      if (event === 'CONSTRUCTION_DONE_WITHDRAWN') {
       if (ref.taskId === undefined) return;
       const task = await trx.selectFrom('task')
-        .select(['id', 'project_id as projectId', 'area_id as areaId', 'code as taskCode'])
+        .select(['id', 'project_id as projectId', 'area_id as areaId', 'code as taskCode', 'name as taskName'])
         .where('id', '=', String(ref.taskId))
         .executeTakeFirst();
       if (!task) return;
@@ -244,6 +401,90 @@ export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promis
         object_id: Number(task.id),
         content,
         needs_push: definition.push.length > 0,
+      }).execute();
+    }
+    return;
+  }
+
+  if (event === 'TASK_DUE_SOON' || event === 'TASK_OVERDUE') {
+    if (ref.taskId === undefined) return;
+    const task = await trx.selectFrom('task as task')
+      .leftJoin('crew_assignment as assignment', (join) => join
+        .onRef('assignment.task_id', '=', 'task.id')
+        .on('assignment.revoked_at', 'is', null))
+      .select([
+        'task.id as id',
+        'task.project_id as projectId',
+        'task.area_id as areaId',
+        'task.code as taskCode',
+        'task.name as taskName',
+        'task.effective_due_date as effectiveDueDate',
+        'task.due_date as dueDate',
+        'assignment.crew_id as crewId',
+      ])
+      .where('task.id', '=', String(ref.taskId))
+      .executeTakeFirst();
+    if (!task) return;
+
+    const coordinatorRows = await trx.selectFrom('area_assignment as assignment')
+      .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+      .innerJoin('account as account', 'account.id', 'member.account_id')
+      .select('account.id as accountId')
+      .where('assignment.project_id', '=', task.projectId)
+      .where('assignment.area_id', '=', task.areaId)
+      .where('assignment.valid_to', 'is', null)
+      .where('member.role', '=', 'COORDINATOR')
+      .where('member.valid_to', 'is', null)
+      .where('account.status', '=', 'ACTIVE')
+      .execute();
+    const areaRecipients = new Set(coordinatorRows.map((row) => Number(row.accountId)));
+    if (areaRecipients.size === 0) {
+      const managerRows = await trx.selectFrom('project_member as member')
+        .innerJoin('account as account', 'account.id', 'member.account_id')
+        .select('account.id as accountId')
+        .where('member.project_id', '=', task.projectId)
+        .where('member.role', '=', 'PROJECT_MANAGER')
+        .where('member.valid_to', 'is', null)
+        .where('account.status', '=', 'ACTIVE')
+        .execute();
+      for (const manager of managerRows) areaRecipients.add(Number(manager.accountId));
+    }
+
+    const recipients = new Set(areaRecipients);
+    if (task.crewId !== null) {
+      const leaderRows = await trx.selectFrom('project_crew as projectCrew')
+        .innerJoin('crew as crew', 'crew.id', 'projectCrew.crew_id')
+        .innerJoin('crew_member as member', (join) => join
+          .onRef('member.crew_id', '=', 'crew.id')
+          .on('member.role', '=', 'LEADER')
+          .on('member.valid_to', 'is', null))
+        .innerJoin('account as account', (join) => join
+          .onRef('account.id', '=', 'member.account_id')
+          .on('account.status', '=', 'ACTIVE'))
+        .select('account.id as accountId')
+        .where('projectCrew.project_id', '=', task.projectId)
+        .where('projectCrew.crew_id', '=', task.crewId)
+        .where('projectCrew.left_on', 'is', null)
+        .where('crew.status', '=', 'ACTIVE')
+        .execute();
+      for (const leader of leaderRows) recipients.add(Number(leader.accountId));
+    }
+
+    const content = fill(definition.template, {
+      taskCode: task.taskCode,
+        taskName: task.taskName,
+      dueDate: formatVietnameseDate(task.effectiveDueDate ?? task.dueDate),
+    });
+    for (const recipientId of recipients) {
+      await trx.insertInto('notification').values({
+        recipient_id: recipientId,
+        project_id: Number(task.projectId),
+        event_code: event,
+        object_type: definition.object,
+        object_id: Number(task.id),
+        content,
+        needs_push: definition.push.length > 0,
+        ...(ref.occurredAt ? { created_at: ref.occurredAt } : {}),
       }).execute();
     }
     return;
@@ -379,9 +620,16 @@ export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promis
     return;
   }
 
-  if (event === 'TASK_PLAN_CHANGED') {
+  if (event === 'TASK_PLAN_CHANGED' || event === 'TASK_SUSPENDED' || event === 'TASK_RESUMED') {
     if (ref.taskId === undefined) return;
-    const task = await trx.selectFrom('task').select(['id', 'project_id as projectId', 'code as taskCode', 'name as taskName'])
+    const task = await trx.selectFrom('task').select([
+      'id',
+      'project_id as projectId',
+      'code as taskCode',
+      'name as taskName',
+      'due_date as dueDate',
+      'effective_due_date as effectiveDueDate',
+    ])
       .where('id', '=', String(ref.taskId)).executeTakeFirst();
     if (!task) return;
     const leader = await trx.selectFrom('crew_assignment as assignment')
@@ -403,9 +651,10 @@ export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promis
       .executeTakeFirst();
     const recipients = new Set<number>();
     if (leader) recipients.add(Number(leader.accountId));
-    const hasWaitingInspection = await trx.selectFrom('inspection_request')
+    const waitingInspection = await trx.selectFrom('inspection_request')
       .select('id').where('task_id', '=', String(task.id)).where('status', '=', 'WAITING').executeTakeFirst();
-    if (hasWaitingInspection) {
+    const includeProjectQcs = ref.includeProjectQcs ?? (event !== 'TASK_PLAN_CHANGED' && Boolean(waitingInspection));
+    if (includeProjectQcs) {
       const qcs = await trx.selectFrom('project_member as member')
         .innerJoin('account as account', 'account.id', 'member.account_id')
         .select('account.id as accountId')
@@ -420,6 +669,393 @@ export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promis
       taskCode: task.taskCode,
       taskName: task.taskName,
       reason: ref.reason ?? '',
+      dueDate: formatVietnameseDate(task.effectiveDueDate ?? task.dueDate),
+    });
+    for (const recipientId of recipients) {
+      await trx.insertInto('notification').values({
+        recipient_id: recipientId,
+        project_id: Number(task.projectId),
+        event_code: event,
+        object_type: definition.object,
+        object_id: Number(task.id),
+        content,
+        needs_push: definition.push.length > 0,
+      }).execute();
+    }
+    return;
+  }
+
+      if (event === 'TASK_REOPENED') {
+        if (ref.taskId === undefined) return;
+        const task = await trx.selectFrom('task')
+          .select(['id', 'project_id as projectId', 'area_id as areaId', 'code as taskCode', 'name as taskName'])
+          .where('id', '=', String(ref.taskId))
+          .executeTakeFirst();
+        if (!task) return;
+
+        const recipients = new Set<number>();
+        const areaCoordinators = await trx.selectFrom('area_assignment as assignment')
+          .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+          .innerJoin('account as account', 'account.id', 'member.account_id')
+          .select('account.id as accountId')
+          .where('assignment.project_id', '=', task.projectId)
+          .where('assignment.area_id', '=', task.areaId)
+          .where('assignment.valid_to', 'is', null)
+          .where('member.role', '=', 'COORDINATOR')
+          .where('member.valid_to', 'is', null)
+          .where('account.status', '=', 'ACTIVE')
+          .execute();
+        for (const coordinator of areaCoordinators) recipients.add(Number(coordinator.accountId));
+
+        const qcs = await trx.selectFrom('project_member as member')
+          .innerJoin('account as account', 'account.id', 'member.account_id')
+          .select('account.id as accountId')
+          .where('member.project_id', '=', task.projectId)
+          .where('member.role', '=', 'QC')
+          .where('member.valid_to', 'is', null)
+          .where('account.status', '=', 'ACTIVE')
+          .execute();
+        for (const qc of qcs) recipients.add(Number(qc.accountId));
+
+        const dependentAreas = await trx.selectFrom('task_predecessor as predecessor')
+          .innerJoin('task as dependent', 'dependent.id', 'predecessor.task_id')
+          .select('dependent.area_id as areaId')
+          .where('predecessor.predecessor_id', '=', String(task.id))
+          .where('dependent.status', 'not in', ['UNASSIGNED', 'AWAITING_ACCEPTANCE', 'ACCEPTED', 'CANCELLED'])
+          .execute();
+        const dependentAreaIds = [...new Set(dependentAreas.map((row) => String(row.areaId)))];
+        if (dependentAreaIds.length > 0) {
+          const dependentCoordinators = await trx.selectFrom('area_assignment as assignment')
+            .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+            .innerJoin('account as account', 'account.id', 'member.account_id')
+            .select('account.id as accountId')
+            .where('assignment.project_id', '=', task.projectId)
+            .where('assignment.area_id', 'in', dependentAreaIds)
+            .where('assignment.valid_to', 'is', null)
+            .where('member.role', '=', 'COORDINATOR')
+            .where('member.valid_to', 'is', null)
+            .where('account.status', '=', 'ACTIVE')
+            .execute();
+          for (const coordinator of dependentCoordinators) recipients.add(Number(coordinator.accountId));
+        }
+
+        const crewLeaders = await trx.selectFrom('crew_assignment as assignment')
+          .innerJoin('crew', 'crew.id', 'assignment.crew_id')
+          .innerJoin('project_crew as projectCrew', (join) => join
+            .onRef('projectCrew.crew_id', '=', 'crew.id')
+            .on('projectCrew.project_id', '=', task.projectId)
+            .on('projectCrew.left_on', 'is', null))
+          .innerJoin('crew_member as member', (join) => join
+            .onRef('member.crew_id', '=', 'crew.id')
+            .on('member.role', '=', 'LEADER')
+            .on('member.valid_to', 'is', null))
+          .innerJoin('account as account', (join) => join
+            .onRef('account.id', '=', 'member.account_id')
+            .on('account.status', '=', 'ACTIVE'))
+          .select('account.id as accountId')
+          .where('assignment.task_id', '=', String(task.id))
+          .where('assignment.revoked_at', 'is', null)
+          .where('crew.status', '=', 'ACTIVE')
+          .execute();
+        for (const leader of crewLeaders) recipients.add(Number(leader.accountId));
+        if (ref.actorAccountId !== undefined) recipients.delete(ref.actorAccountId);
+
+        const content = fill(definition.template, {
+          taskCode: task.taskCode,
+          taskName: task.taskName,
+          reason: ref.reason ?? '',
+        });
+        for (const recipientId of recipients) {
+          await trx.insertInto('notification').values({
+            recipient_id: recipientId,
+            project_id: Number(task.projectId),
+            event_code: event,
+            object_type: definition.object,
+            object_id: Number(task.id),
+            content,
+            needs_push: definition.push.length > 0,
+          }).execute();
+        }
+        return;
+      }
+
+      if (event === 'TASK_CANCELLED') {
+      if (ref.taskId === undefined) return;
+      const task = await trx.selectFrom('task')
+        .select(['id', 'project_id as projectId', 'area_id as areaId', 'code as taskCode', 'name as taskName'])
+        .where('id', '=', String(ref.taskId))
+        .executeTakeFirst();
+      if (!task) return;
+
+      const recipients = new Set<number>();
+      const areaCoordinators = await trx.selectFrom('area_assignment as assignment')
+        .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+        .innerJoin('account as account', 'account.id', 'member.account_id')
+        .select('account.id as accountId')
+        .where('assignment.project_id', '=', task.projectId)
+        .where('assignment.area_id', '=', task.areaId)
+        .where('assignment.valid_to', 'is', null)
+        .where('member.role', '=', 'COORDINATOR')
+        .where('member.valid_to', 'is', null)
+        .where('account.status', '=', 'ACTIVE')
+        .execute();
+      for (const coordinator of areaCoordinators) recipients.add(Number(coordinator.accountId));
+
+      const crewLeaders = await trx.selectFrom('crew_assignment as assignment')
+        .innerJoin('crew', 'crew.id', 'assignment.crew_id')
+        .innerJoin('project_crew as projectCrew', (join) => join
+          .onRef('projectCrew.crew_id', '=', 'crew.id')
+          .on('projectCrew.left_on', 'is', null))
+        .innerJoin('crew_member as member', (join) => join
+          .onRef('member.crew_id', '=', 'crew.id')
+          .on('member.role', '=', 'LEADER')
+          .on('member.valid_to', 'is', null))
+        .innerJoin('account as account', (join) => join
+          .onRef('account.id', '=', 'member.account_id')
+          .on('account.status', '=', 'ACTIVE'))
+        .select('account.id as accountId')
+        .where('assignment.task_id', '=', String(task.id))
+        .where('assignment.revoked_at', 'is', null)
+        .where('projectCrew.project_id', '=', task.projectId)
+        .execute();
+      for (const leader of crewLeaders) recipients.add(Number(leader.accountId));
+
+      const dependentAreas = await trx.selectFrom('task_predecessor as predecessor')
+        .innerJoin('task as dependent', 'dependent.id', 'predecessor.task_id')
+        .select('dependent.area_id as areaId')
+        .where('predecessor.predecessor_id', '=', String(task.id))
+        .execute();
+      const dependentAreaIds = [...new Set(dependentAreas.map((row) => String(row.areaId)))];
+      if (dependentAreaIds.length > 0) {
+        const dependentCoordinators = await trx.selectFrom('area_assignment as assignment')
+          .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+          .innerJoin('account as account', 'account.id', 'member.account_id')
+          .select('account.id as accountId')
+          .where('assignment.project_id', '=', task.projectId)
+          .where('assignment.area_id', 'in', dependentAreaIds)
+          .where('assignment.valid_to', 'is', null)
+          .where('member.role', '=', 'COORDINATOR')
+          .where('member.valid_to', 'is', null)
+          .where('account.status', '=', 'ACTIVE')
+          .execute();
+        for (const coordinator of dependentCoordinators) recipients.add(Number(coordinator.accountId));
+      }
+
+      const hadWaitingInspection = ref.includeProjectQcs ?? Boolean(await trx.selectFrom('inspection_request')
+        .select('id')
+        .where('task_id', '=', String(task.id))
+        .where('status', 'in', ['WAITING', 'ON_HOLD'])
+        .executeTakeFirst());
+      if (hadWaitingInspection) {
+        const qcs = await trx.selectFrom('project_member as member')
+          .innerJoin('account as account', 'account.id', 'member.account_id')
+          .select('account.id as accountId')
+          .where('member.project_id', '=', task.projectId)
+          .where('member.role', '=', 'QC')
+          .where('member.valid_to', 'is', null)
+          .where('account.status', '=', 'ACTIVE')
+          .execute();
+        for (const qc of qcs) recipients.add(Number(qc.accountId));
+      }
+
+      const content = fill(definition.template, {
+        taskCode: task.taskCode,
+        taskName: task.taskName,
+        reason: ref.reason ?? '',
+      });
+      for (const recipientId of recipients) {
+        await trx.insertInto('notification').values({
+          recipient_id: recipientId,
+          project_id: Number(task.projectId),
+          event_code: event,
+          object_type: definition.object,
+          object_id: Number(task.id),
+          content,
+          needs_push: definition.push.length > 0,
+        }).execute();
+      }
+      return;
+    }
+
+    if (event === 'CREW_REPORT_SUBMITTED') {
+      if (ref.taskId === undefined) return;
+      const task = await trx.selectFrom('task as task')
+        .select([
+          'task.id as id',
+          'task.project_id as projectId',
+          'task.area_id as areaId',
+          'task.code as taskCode',
+          'task.name as taskName',
+        ])
+        .where('task.id', '=', String(ref.taskId))
+        .executeTakeFirst();
+      if (!task) return;
+      const coordinatorRows = await trx.selectFrom('area_assignment as assignment')
+        .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+        .innerJoin('account as account', 'account.id', 'member.account_id')
+        .select('account.id as accountId')
+        .where('assignment.project_id', '=', task.projectId)
+        .where('assignment.area_id', '=', task.areaId)
+        .where('assignment.valid_to', 'is', null)
+        .where('member.role', '=', 'COORDINATOR')
+        .where('member.valid_to', 'is', null)
+        .where('account.status', '=', 'ACTIVE')
+        .execute();
+      const recipients = new Set(coordinatorRows.map((row) => Number(row.accountId)));
+      if (recipients.size > 1 && ref.actorAccountId !== undefined) recipients.delete(ref.actorAccountId);
+      const content = fill(definition.template, { taskCode: task.taskCode, taskName: task.taskName });
+      for (const recipientId of recipients) {
+        await trx.insertInto('notification').values({
+          recipient_id: recipientId,
+          project_id: Number(task.projectId),
+          event_code: event,
+          object_type: definition.object,
+          object_id: Number(task.id),
+          content,
+          needs_push: definition.push.length > 0,
+        }).execute();
+      }
+      return;
+    }
+
+    if (event === 'TASK_PASSED') {
+    if (ref.taskId === undefined) return;
+    const task = await trx.selectFrom('task')
+      .select(['id', 'project_id as projectId', 'code as taskCode', 'name as taskName'])
+      .where('id', '=', String(ref.taskId))
+      .executeTakeFirst();
+    if (!task) return;
+    const leader = await trx.selectFrom('crew_assignment as assignment')
+      .innerJoin('crew as crew', 'crew.id', 'assignment.crew_id')
+      .innerJoin('project_crew as projectCrew', (join) => join
+        .onRef('projectCrew.crew_id', '=', 'crew.id')
+        .on('projectCrew.left_on', 'is', null))
+      .innerJoin('crew_member as member', (join) => join
+        .onRef('member.crew_id', '=', 'crew.id')
+        .on('member.role', '=', 'LEADER')
+        .on('member.valid_to', 'is', null))
+      .innerJoin('account as account', (join) => join
+        .onRef('account.id', '=', 'member.account_id')
+        .on('account.status', '=', 'ACTIVE'))
+      .select('account.id as accountId')
+      .where('assignment.task_id', '=', String(task.id))
+      .where('assignment.revoked_at', 'is', null)
+      .where('projectCrew.project_id', '=', task.projectId)
+      .executeTakeFirst();
+    if (!leader) return;
+    await trx.insertInto('notification').values({
+      recipient_id: Number(leader.accountId),
+      project_id: Number(task.projectId),
+      event_code: event,
+      object_type: definition.object,
+      object_id: Number(task.id),
+      content: fill(definition.template, { taskCode: task.taskCode, taskName: task.taskName }),
+      needs_push: definition.push.length > 0,
+    }).execute();
+    return;
+  }
+
+  if (event === 'INSPECTION_RECORDED') {
+    if (ref.inspectionId === undefined) return;
+    const inspection = await trx.selectFrom('inspection as inspection')
+      .innerJoin('task as task', 'task.id', 'inspection.task_id')
+      .innerJoin('inspection_point as point', 'point.id', 'inspection.inspection_point_id')
+      .select([
+        'inspection.id as id',
+        'task.id as taskId',
+        'task.project_id as projectId',
+        'task.area_id as areaId',
+        'task.code as taskCode',
+        'inspection.conclusion as conclusion',
+        'point.name as pointName',
+      ])
+      .where('inspection.id', '=', String(ref.inspectionId))
+      .executeTakeFirst();
+    if (!inspection) return;
+    const recipients = new Set<number>();
+    const leaderRows = await trx.selectFrom('crew_assignment as assignment')
+      .innerJoin('crew as crew', 'crew.id', 'assignment.crew_id')
+      .innerJoin('project_crew as projectCrew', (join) => join
+        .onRef('projectCrew.crew_id', '=', 'crew.id')
+        .on('projectCrew.left_on', 'is', null))
+      .innerJoin('crew_member as member', (join) => join
+        .onRef('member.crew_id', '=', 'crew.id')
+        .on('member.role', '=', 'LEADER')
+        .on('member.valid_to', 'is', null))
+      .innerJoin('account as account', (join) => join
+        .onRef('account.id', '=', 'member.account_id')
+        .on('account.status', '=', 'ACTIVE'))
+      .select('account.id as accountId')
+      .where('assignment.task_id', '=', String(inspection.taskId))
+      .where('assignment.revoked_at', 'is', null)
+      .where('projectCrew.project_id', '=', inspection.projectId)
+      .execute();
+    for (const leader of leaderRows) recipients.add(Number(leader.accountId));
+    const coordinatorRows = await trx.selectFrom('area_assignment as assignment')
+      .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+      .innerJoin('account as account', 'account.id', 'member.account_id')
+      .select('account.id as accountId')
+      .where('assignment.project_id', '=', inspection.projectId)
+      .where('assignment.area_id', '=', inspection.areaId)
+      .where('assignment.valid_to', 'is', null)
+      .where('member.role', '=', 'COORDINATOR')
+      .where('member.valid_to', 'is', null)
+      .where('account.status', '=', 'ACTIVE')
+      .execute();
+    for (const coordinator of coordinatorRows) recipients.add(Number(coordinator.accountId));
+    const content = fill(definition.template, {
+      taskCode: inspection.taskCode,
+      pointName: ref.pointName ?? inspection.pointName,
+      conclusionLabel: ref.conclusionLabel ?? CONCLUSION_LABEL[inspection.conclusion as keyof typeof CONCLUSION_LABEL],
+    });
+    for (const recipientId of recipients) {
+      await trx.insertInto('notification').values({
+        recipient_id: recipientId,
+        project_id: Number(inspection.projectId),
+        event_code: event,
+        object_type: definition.object,
+        object_id: Number(inspection.id),
+        content,
+        needs_push: definition.push.length > 0,
+      }).execute();
+    }
+    return;
+  }
+
+  if (event === 'CONSECUTIVE_FAIL') {
+    if (ref.taskId === undefined) return;
+    const task = await trx.selectFrom('task')
+        .select(['id', 'project_id as projectId', 'area_id as areaId', 'code as taskCode', 'name as taskName'])
+      .where('id', '=', String(ref.taskId))
+      .executeTakeFirst();
+    if (!task) return;
+    const recipients = new Set<number>();
+    const coordinatorRows = await trx.selectFrom('area_assignment as assignment')
+      .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+      .innerJoin('account as account', 'account.id', 'member.account_id')
+      .select('account.id as accountId')
+      .where('assignment.project_id', '=', task.projectId)
+      .where('assignment.area_id', '=', task.areaId)
+      .where('assignment.valid_to', 'is', null)
+      .where('member.role', '=', 'COORDINATOR')
+      .where('member.valid_to', 'is', null)
+      .where('account.status', '=', 'ACTIVE')
+      .execute();
+    const managerRows = await trx.selectFrom('project_member as member')
+      .innerJoin('account as account', 'account.id', 'member.account_id')
+      .select('account.id as accountId')
+      .where('member.project_id', '=', task.projectId)
+      .where('member.role', '=', 'PROJECT_MANAGER')
+      .where('member.valid_to', 'is', null)
+      .where('account.status', '=', 'ACTIVE')
+      .execute();
+    for (const coordinator of coordinatorRows) recipients.add(Number(coordinator.accountId));
+    for (const manager of managerRows) recipients.add(Number(manager.accountId));
+    const content = fill(definition.template, {
+      taskCode: task.taskCode,
+        taskName: task.taskName,
+      pointName: ref.pointName ?? '',
+      count: ref.count ?? 0,
     });
     for (const recipientId of recipients) {
       await trx.insertInto('notification').values({
@@ -446,12 +1082,11 @@ export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promis
         'issue.handler_id as handlerId',
         'task.project_id as projectId',
         'task.code as taskCode',
-        'issue.reporter_id as reporterId',
       ])
       .where('issue.id', '=', String(ref.issueId))
       .executeTakeFirst();
     if (!issue) return;
-    const recipients = new Set([Number(issue.handlerId), Number(issue.reporterId)]);
+    const recipients = new Set([Number(issue.handlerId)]);
     if (ref.previousHandlerId !== undefined) recipients.add(ref.previousHandlerId);
     const activeAccounts = await trx.selectFrom('account')
       .select('id')
@@ -473,10 +1108,76 @@ export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promis
         object_id: Number(issue.issueId),
         content,
         needs_push: definition.push.length > 0,
+          ...(ref.occurredAt ? { created_at: ref.occurredAt } : {}),
       }).execute();
     }
     return;
   }
+
+    if (event === 'ISSUE_OVERDUE') {
+      if (ref.issueId === undefined) return;
+      const issue = await trx.selectFrom('issue as issue')
+        .innerJoin('task as task', 'task.id', 'issue.task_id')
+        .select([
+          'issue.id as issueId',
+          'issue.content as issueContent',
+          'issue.handler_id as handlerId',
+          'task.project_id as projectId',
+        ])
+        .where('issue.id', '=', String(ref.issueId))
+        .executeTakeFirst();
+      if (!issue) return;
+      const handler = await trx.selectFrom('account')
+        .select('id')
+        .where('id', '=', issue.handlerId)
+        .where('status', '=', 'ACTIVE')
+        .executeTakeFirst();
+      if (!handler) return;
+      await trx.insertInto('notification').values({
+        recipient_id: Number(handler.id),
+        project_id: Number(issue.projectId),
+        event_code: event,
+        object_type: definition.object,
+        object_id: Number(issue.issueId),
+        content: fill(definition.template, { issueContent: issue.issueContent, hours: ref.hours ?? 0 }),
+        needs_push: definition.push.length > 0,
+        ...(ref.occurredAt ? { created_at: ref.occurredAt } : {}),
+      }).execute();
+      return;
+    }
+
+    if (event === 'ISSUE_CONFIRM_OVERDUE') {
+      if (ref.issueId === undefined || !ref.recipientAccountIds?.length) return;
+      const issue = await trx.selectFrom('issue as issue')
+        .innerJoin('task as task', 'task.id', 'issue.task_id')
+        .select([
+          'issue.id as issueId',
+          'issue.content as issueContent',
+          'task.project_id as projectId',
+        ])
+        .where('issue.id', '=', String(ref.issueId))
+        .executeTakeFirst();
+      if (!issue) return;
+      const recipients = await trx.selectFrom('account')
+        .select('id')
+        .where('id', 'in', [...new Set(ref.recipientAccountIds)].map(String))
+        .where('status', '=', 'ACTIVE')
+        .execute();
+      const content = fill(definition.template, { issueContent: issue.issueContent, hours: ref.hours ?? 0 });
+      for (const recipient of recipients) {
+        await trx.insertInto('notification').values({
+          recipient_id: Number(recipient.id),
+          project_id: Number(issue.projectId),
+          event_code: event,
+          object_type: definition.object,
+          object_id: Number(issue.issueId),
+          content,
+          needs_push: definition.push.length > 0,
+          ...(ref.occurredAt ? { created_at: ref.occurredAt } : {}),
+        }).execute();
+      }
+      return;
+    }
 
   if (event === 'ISSUE_NEW') {
     if (ref.issueId === undefined) return;
@@ -913,6 +1614,154 @@ export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promis
       return;
     }
 
+    if (event === 'ISSUE_RESOLVED') {
+      if (ref.issueId === undefined) return;
+      const issue = await trx.selectFrom('issue as issue')
+        .innerJoin('task as task', 'task.id', 'issue.task_id')
+        .select([
+          'issue.id as issueId',
+          'issue.content as issueContent',
+          'issue.resolution as resolution',
+          'task.project_id as projectId',
+        ])
+        .where('issue.id', '=', String(ref.issueId))
+        .executeTakeFirst();
+      if (!issue) return;
+      const recipientIds = [...new Set(ref.recipientAccountIds ?? [])];
+      if (recipientIds.length === 0) return;
+      const recipients = await trx.selectFrom('account')
+        .select('id')
+        .where('id', 'in', recipientIds.map(String))
+        .where('status', '=', 'ACTIVE')
+        .execute();
+      const content = fill(definition.template, {
+        issueContent: issue.issueContent,
+        resolution: issue.resolution ?? '',
+      });
+      for (const recipient of recipients) {
+        await trx.insertInto('notification').values({
+          recipient_id: Number(recipient.id),
+          project_id: Number(issue.projectId),
+          event_code: event,
+          object_type: definition.object,
+          object_id: Number(issue.issueId),
+          content,
+          needs_push: definition.push.length > 0,
+        }).execute();
+      }
+      return;
+    }
+
+    if (event === 'ISSUE_REJECTED') {
+      if (ref.issueId === undefined) return;
+      const issue = await trx.selectFrom('issue as issue')
+        .innerJoin('task as task', 'task.id', 'issue.task_id')
+        .select([
+          'issue.id as issueId',
+          'issue.content as issueContent',
+          'issue.handler_id as handlerId',
+          'task.project_id as projectId',
+        ])
+        .where('issue.id', '=', String(ref.issueId))
+        .executeTakeFirst();
+      if (!issue) return;
+      const recipient = await trx.selectFrom('account')
+        .select('id')
+        .where('id', '=', issue.handlerId)
+        .where('status', '=', 'ACTIVE')
+        .executeTakeFirst();
+      if (!recipient) return;
+      await trx.insertInto('notification').values({
+        recipient_id: Number(recipient.id),
+        project_id: Number(issue.projectId),
+        event_code: event,
+        object_type: definition.object,
+        object_id: Number(issue.issueId),
+        content: fill(definition.template, { issueContent: issue.issueContent, reason: ref.reason ?? '' }),
+        needs_push: definition.push.length > 0,
+      }).execute();
+      return;
+    }
+
+    if (event === 'BLOCKING_ISSUE_CLOSED') {
+      if (ref.issueId === undefined) return;
+      const issue = await trx.selectFrom('issue as issue')
+        .innerJoin('task as task', 'task.id', 'issue.task_id')
+        .leftJoin('crew_assignment as assignment', (join) => join
+          .onRef('assignment.task_id', '=', 'task.id')
+          .on('assignment.revoked_at', 'is', null))
+        .select([
+          'issue.is_blocking as isBlocking',
+          'issue.content as issueContent',
+          'task.id as taskId',
+          'task.project_id as projectId',
+          'task.code as taskCode',
+          'assignment.crew_id as crewId',
+        ])
+        .where('issue.id', '=', String(ref.issueId))
+        .executeTakeFirst();
+      if (!issue?.isBlocking || issue.crewId === null) return;
+      const leaders = await trx.selectFrom('crew_member as member')
+        .innerJoin('project_crew as projectCrew', (join) => join
+          .onRef('projectCrew.crew_id', '=', 'member.crew_id')
+          .on('projectCrew.project_id', '=', String(issue.projectId))
+          .on('projectCrew.left_on', 'is', null))
+        .innerJoin('account as account', 'account.id', 'member.account_id')
+        .select('account.id')
+        .where('member.crew_id', '=', String(issue.crewId))
+        .where('member.role', '=', 'LEADER')
+        .where('member.valid_to', 'is', null)
+        .where('account.status', '=', 'ACTIVE')
+        .execute();
+      const content = fill(definition.template, { issueContent: issue.issueContent, taskCode: issue.taskCode });
+      for (const leader of leaders) {
+        await trx.insertInto('notification').values({
+          recipient_id: Number(leader.id),
+          project_id: Number(issue.projectId),
+          event_code: event,
+          object_type: definition.object,
+          object_id: Number(issue.taskId),
+          content,
+          needs_push: definition.push.length > 0,
+        }).execute();
+      }
+      return;
+    }
+
+    if (event === 'ISSUE_ACCEPTED') {
+      if (ref.issueId === undefined) return;
+      const issue = await trx.selectFrom('issue as issue')
+        .innerJoin('task as task', 'task.id', 'issue.task_id')
+        .select([
+          'issue.id as issueId',
+          'issue.content as issueContent',
+          'task.project_id as projectId',
+        ])
+        .where('issue.id', '=', String(ref.issueId))
+        .executeTakeFirst();
+      if (!issue) return;
+      const recipients = [...new Set(ref.recipientAccountIds ?? [])];
+      if (recipients.length === 0) return;
+      const activeAccounts = await trx.selectFrom('account')
+        .select('id')
+        .where('id', 'in', recipients.map(String))
+        .where('status', '=', 'ACTIVE')
+        .execute();
+      const content = fill(definition.template, { issueContent: issue.issueContent });
+      for (const account of activeAccounts) {
+        await trx.insertInto('notification').values({
+          recipient_id: Number(account.id),
+          project_id: Number(issue.projectId),
+          event_code: event,
+          object_type: definition.object,
+          object_id: Number(issue.issueId),
+          content,
+          needs_push: definition.push.length > 0,
+        }).execute();
+      }
+      return;
+    }
+
     if (event === 'EXCEPTION_DECIDED') {
       if (ref.exceptionId === undefined) return;
       const exception = await trx.selectFrom('start_exception as exception')
@@ -950,13 +1799,41 @@ export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promis
     }
 }
 
+async function loadTaskCrewLeaders(trx: Trx, taskId: number): Promise<number[]> {
+  const leaders = await trx.selectFrom('task as task')
+    .innerJoin('crew_assignment as assignment', (join) => join
+      .onRef('assignment.task_id', '=', 'task.id')
+      .on('assignment.revoked_at', 'is', null))
+    .innerJoin('crew_member as member', (join) => join
+      .onRef('member.crew_id', '=', 'assignment.crew_id')
+      .on('member.role', '=', 'LEADER')
+      .on('member.valid_to', 'is', null))
+    .innerJoin('account as account', (join) => join
+      .onRef('account.id', '=', 'member.account_id')
+      .on('account.status', '=', 'ACTIVE'))
+    .select('account.id as accountId')
+    .where('task.id', '=', String(taskId))
+    .execute();
+  return [...new Set(leaders.map((leader) => Number(leader.accountId)))];
+}
+
 function fill(template: string, vars: Record<string, string | number>): string {
   return template.replace(/\{([a-zA-Z]+)\}/g, (_match, key: string) => String(vars[key] ?? ''));
 }
 
 function formatVietnameseDate(value: Date | string): string {
-  const date = value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
-  return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
+  if (typeof value === 'string') {
+    const date = value.slice(0, 10);
+    return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
+  }
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(value);
+  const datePart = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
+  return `${datePart('day')}/${datePart('month')}/${datePart('year')}`;
 }
 
 function formatVietnameseDateTime(value: Date | string): string {

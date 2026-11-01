@@ -929,7 +929,7 @@ export const COMMANDS = {
     path: '/tasks/:taskId/reopen',
     actors: [PM_W],
     input: z.object({ taskId: id, reasonType: z.enum(REOPEN_REASON_TYPES), description: longText }),
-    dbActions: ['REOPEN'],
+      dbActions: ['REOPEN', 'INSPECTION_REQUEST'],
     events: ['TASK_REOPENED', 'INSPECTION_REQUESTED'],
     notes: 'reason = "<nhãn loại>: <mô tả>". Sau khi đổi trạng thái: REINSPECT cho mọi mốc sau thi công.',
   }),

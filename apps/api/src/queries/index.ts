@@ -17,6 +17,8 @@ import { CATALOG_SOURCES } from './CATALOG_SOURCES';
 import { CATALOG_VERSIONS } from './CATALOG_VERSIONS';
 import { CATALOG_VERSION } from './CATALOG_VERSION';
 import { TASK } from './TASK';
+import { TASK_TIMELINE } from './TASK_TIMELINE';
+import { TASK_DEPENDENTS } from './TASK_DEPENDENTS';
 import { TASK_TRACKING } from './TASK_TRACKING';
 import { TASK_PREDECESSOR_OPTIONS } from './TASK_PREDECESSOR_OPTIONS';
 import { CREW_LOAD } from './CREW_LOAD';
@@ -24,11 +26,23 @@ import { MY_CREW_TASKS } from './MY_CREW_TASKS';
 import { REVIEW_REQUESTS } from './REVIEW_REQUESTS';
 import { TASK_START_BLOCKERS } from './TASK_START_BLOCKERS';
 import { INSPECTION } from './INSPECTION';
+import { INSPECTION_QUEUE } from './INSPECTION_QUEUE';
 import { PHOTO } from './PHOTO';
 import { EXCEPTIONS } from './EXCEPTIONS';
 import { DAILY_LOGS } from './DAILY_LOGS';
 import { ISSUES } from './ISSUES';
+import { ISSUE } from './ISSUE';
 import { NOTIFICATIONS } from './NOTIFICATIONS';
+import { INSPECTION_REQUEST } from './INSPECTION_REQUEST';
+import { CREW_REPORT_PREFILL } from './CREW_REPORT_PREFILL';
+import { TASK_COMPLETE_BLOCKERS } from './TASK_COMPLETE_BLOCKERS';
+import { OVERVIEW } from './OVERVIEW';
+import { REPORT_PROGRESS } from './REPORT_PROGRESS';
+import { REPORT_QUALITY } from './REPORT_QUALITY';
+import { REPORT_ISSUES } from './REPORT_ISSUES';
+import { AUDIT_LOG } from './AUDIT_LOG';
+import { EXPORT_EXCEL } from './EXPORT_EXCEL';
+import { EXPORT_INSPECTION_PDF } from './EXPORT_INSPECTION_PDF';
 
 export const queryHandlers: QueryHandlerTable = {
   ME,
@@ -42,6 +56,8 @@ export const queryHandlers: QueryHandlerTable = {
   CATALOG_VERSIONS,
   CATALOG_VERSION,
   TASK,
+    TASK_TIMELINE,
+    TASK_DEPENDENTS,
   TASK_TRACKING,
     MY_CREW_TASKS,
   TASK_PREDECESSOR_OPTIONS,
@@ -56,9 +72,21 @@ export const queryHandlers: QueryHandlerTable = {
   REVIEW_REQUESTS,
   TASK_START_BLOCKERS,
     INSPECTION,
+      INSPECTION_QUEUE,
     PHOTO,
     EXCEPTIONS,
     DAILY_LOGS,
   ISSUES,
-  NOTIFICATIONS,
+    ISSUE,
+    NOTIFICATIONS,
+  INSPECTION_REQUEST,
+    CREW_REPORT_PREFILL,
+  TASK_COMPLETE_BLOCKERS,
+    OVERVIEW,
+  REPORT_PROGRESS,
+    REPORT_QUALITY,
+    REPORT_ISSUES,
+  AUDIT_LOG,
+    EXPORT_EXCEL,
+    EXPORT_INSPECTION_PDF,
 };

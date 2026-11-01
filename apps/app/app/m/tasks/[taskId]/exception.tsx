@@ -92,6 +92,8 @@ export default function RequestStartExceptionScreen() {
   if (taskQuery.isLoading) return <ActivityIndicator style={styles.loading} color={color.primary} />;
   if (taskQuery.error || !task) return <Text accessibilityRole="alert" style={styles.error}>{taskQuery.error instanceof Error ? taskQuery.error.message : 'Không tải được Công việc.'}</Text>;
   if (me?.channel !== 'MOBILE' || !requestAction?.enabled) return <Text style={styles.state}>{requestAction?.disabledReason ?? 'Chưa thể xin ngoại lệ cho Công việc này.'}</Text>;
+  const projectName = me?.projects.find((item) => item.id === task.projectId)?.name ?? 'Dự án';
+  const screenTitle = SCREEN.name.replace(' điều kiện bắt đầu', '');
 
   return (
     <View style={styles.page}>
@@ -100,8 +102,8 @@ export default function RequestStartExceptionScreen() {
           <Text style={styles.backText}>‹</Text>
         </Pressable>
         <View style={styles.headerText}>
-          <Text numberOfLines={1} style={styles.headerTitle}>{SCREEN.name} · {task.code}</Text>
-          <Text numberOfLines={1} style={styles.headerSubtitle}>{task.name}</Text>
+            <Text numberOfLines={1} style={styles.headerTitle}>{screenTitle} · {task.code}</Text>
+            <Text numberOfLines={1} style={styles.headerSubtitle}>{projectName}</Text>
         </View>
       </View>
 
@@ -110,73 +112,68 @@ export default function RequestStartExceptionScreen() {
         {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
         {blockersQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{blockersQuery.error instanceof Error ? blockersQuery.error.message : 'Không tải được điều kiện bắt đầu.'}</Text> : null}
 
-        <View style={styles.introCard}>
-          <Text style={styles.introTitle}>Công việc {task.code} · {task.name}</Text>
-          <Text style={styles.body}>Yêu cầu chỉ áp dụng cho điều kiện phù hợp. Mốc kiểm trước thi công và mục an toàn vẫn phải đạt theo quy định.</Text>
-        </View>
-
         {blockersQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Checklist bắt buộc chưa đạt</Text>
-          {requestableChecklist.length === 0 && safetyChecklist.length === 0 ? <Text style={styles.muted}>Không có mục checklist phù hợp để xin ngoại lệ.</Text> : null}
+            <Text style={styles.sectionTitle}>Chọn điều kiện xin miễn</Text>
+            <Text style={styles.body}>{task.name}</Text>
+            {requestableChecklist.length === 0 && safetyChecklist.length === 0 && eligiblePredecessors.length === 0 ? <Text style={styles.muted}>Không có điều kiện phù hợp để xin ngoại lệ.</Text> : null}
           {requestableChecklist.map((item) => {
             const selected = checklistItemIds.includes(item.itemId);
             return <Pressable key={item.itemId} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} onPress={() => toggleId(item.itemId, checklistItemIds, setChecklistItemIds)} style={[styles.choice, selected && styles.choiceSelected]}>
-              <View style={[styles.checkbox, selected && styles.checkboxSelected]}>{selected ? <Text style={styles.checkmark}>✓</Text> : null}</View>
               <View style={styles.choiceCopy}>
-                <Text style={styles.itemTitle}>{CHECKLIST_GROUP_LABEL[item.group]} · {CHECKLIST_RESULT_LABEL[item.result!]}</Text>
-                <Text style={styles.body}>{item.content}</Text>
+                  <Text style={styles.itemTitle}>{CHECKLIST_GROUP_LABEL[item.group]}</Text>
+                  <Text style={styles.body}>{item.content} · {CHECKLIST_RESULT_LABEL[item.result!]}</Text>
               </View>
+                <Text style={[styles.selectAction, selected && styles.selectActionSelected]}>{selected ? 'Đã chọn' : 'Xin miễn'}</Text>
             </Pressable>;
           })}
           {safetyChecklist.map((item) => <View key={item.itemId} style={styles.lockedChoice}>
-            <Text style={styles.lock}>🔒</Text>
             <View style={styles.choiceCopy}>
-              <Text style={styles.itemTitle}>{CHECKLIST_GROUP_LABEL[item.group]} · Không thể miễn</Text>
+                <Text style={styles.itemTitle}>{CHECKLIST_GROUP_LABEL[item.group]}</Text>
               <Text style={styles.body}>{item.content}</Text>
               <Text style={styles.lockedText}>Mục an toàn bắt buộc phải đạt.</Text>
             </View>
+              <Text style={styles.lockedBadge}>Không thể miễn</Text>
           </View>)}
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Việc tiền nhiệm</Text>
-          {task.predecessors.length === 0 ? <Text style={styles.muted}>Công việc không có việc tiền nhiệm.</Text> : null}
           {eligiblePredecessors.map((item) => {
             const selected = predecessorTaskIds.includes(item.id);
             return <Pressable key={item.id} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} onPress={() => toggleId(item.id, predecessorTaskIds, setPredecessorTaskIds)} style={[styles.choice, selected && styles.choiceSelected]}>
-              <View style={[styles.checkbox, selected && styles.checkboxSelected]}>{selected ? <Text style={styles.checkmark}>✓</Text> : null}</View>
               <View style={styles.choiceCopy}>
-                <Text style={styles.itemTitle}>{item.code} · {item.name}</Text>
+                  <Text style={styles.itemTitle}>Việc tiền nhiệm · {item.code}</Text>
+                  <Text style={styles.body}>{item.name}</Text>
                 <Text style={styles.muted}>{TASK_STATUS_LABEL[item.status]}</Text>
               </View>
+                <Text style={[styles.selectAction, selected && styles.selectActionSelected]}>{selected ? 'Đã chọn' : 'Xin miễn'}</Text>
             </Pressable>;
           })}
           {ineligiblePredecessors.map((item) => <View key={item.id} style={styles.lockedChoice}>
-            <Text style={styles.lock}>🔒</Text>
             <View style={styles.choiceCopy}>
-              <Text style={styles.itemTitle}>{item.code} · {item.name}</Text>
+                <Text style={styles.itemTitle}>Việc tiền nhiệm · {item.code}</Text>
+                <Text style={styles.body}>{item.name}</Text>
               <Text style={styles.muted}>{TASK_STATUS_LABEL[item.status]}</Text>
               <Text style={styles.lockedText}>Chỉ xin ngoại lệ khi việc tiền nhiệm ở trạng thái: {eligiblePredecessorLabels}.</Text>
             </View>
+              <Text style={styles.lockedBadge}>Không thể miễn</Text>
           </View>)}
-        </View>
-
-        <View style={styles.lockedCard}>
-          <Text style={styles.sectionTitle}>Mốc kiểm trước thi công · Không thể miễn</Text>
-          <Text style={styles.body}>Các mốc kiểm trước thi công vẫn phải được QC kiểm và đạt trước khi bắt đầu.</Text>
+            <View style={styles.lockedChoice}>
+              <View style={styles.choiceCopy}>
+                <Text style={styles.itemTitle}>Mốc kiểm trước thi công</Text>
+                <Text style={styles.body}>QC cần kiểm và kết luận Đạt trước khi bắt đầu.</Text>
+              </View>
+              <Text style={styles.lockedBadge}>Không thể miễn</Text>
+            </View>
         </View>
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Thông tin yêu cầu</Text>
-          <Field label="Lý do xin ngoại lệ *" value={reason} onChangeText={setReason} placeholder="Nêu điều kiện cần xin ngoại lệ và lý do" />
-          <Field label="Rủi ro nếu tiếp tục *" value={risk} onChangeText={setRisk} placeholder="Mô tả rủi ro có thể phát sinh" />
-          <Field label="Biện pháp giảm thiểu *" value={mitigation} onChangeText={setMitigation} placeholder="Nêu biện pháp kiểm soát và người thực hiện" />
+            <Field label="Lý do *" value={reason} onChangeText={setReason} placeholder="Nêu lý do xin ngoại lệ" />
+            <Field label="Rủi ro *" value={risk} onChangeText={setRisk} placeholder="Mô tả rủi ro có thể phát sinh" />
+            <Field label="Biện pháp *" value={mitigation} onChangeText={setMitigation} placeholder="Nêu biện pháp giảm thiểu" />
         </View>
       </ScrollView>
 
       <View style={styles.bottomBar}>
-        <Text style={styles.selectedCount}>Đã chọn {selectedCount} điều kiện</Text>
+          <Text style={styles.recipient}>Gửi tới Quản lý dự án · {projectName}</Text>
         <Button label={requestAction.label} disabled={selectedCount === 0 || !reason.trim() || !risk.trim() || !mitigation.trim() || submit.isPending || blockersQuery.isLoading || Boolean(blockersQuery.error)} onPress={() => void submitRequest()} />
       </View>
     </View>
@@ -199,20 +196,17 @@ const styles = StyleSheet.create({
   headerTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
   headerSubtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   scroll: { flex: 1 },
-  content: { gap: 12, padding: 16, paddingBottom: 20 },
-  introCard: { gap: 8, padding: 16, borderRadius: 12, backgroundColor: color.bg },
-  introTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
+    content: { gap: 12, padding: 16, paddingBottom: 20 },
   card: { gap: 12, padding: 16, borderRadius: 12, backgroundColor: color.bg },
   lockedCard: { gap: 8, padding: 16, borderWidth: 1, borderColor: '#FCD34D', borderRadius: 12, backgroundColor: '#FFFBEB' },
   sectionTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
   choice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 12, borderWidth: 1, borderColor: color.border, borderRadius: 10, backgroundColor: color.bg },
   choiceSelected: { borderWidth: 2, borderColor: color.primary, backgroundColor: color.primaryLight },
   lockedChoice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 12, borderWidth: 1, borderColor: color.border, borderRadius: 10, backgroundColor: '#F3F4F6' },
-  checkbox: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.border, borderRadius: 4, backgroundColor: color.bg },
-  checkboxSelected: { borderColor: color.primary, backgroundColor: color.primary },
-  checkmark: { color: color.bg, fontSize: 15, lineHeight: 20, fontWeight: '700' },
-  lock: { fontSize: 17, lineHeight: 22 },
   choiceCopy: { flex: 1, gap: 4 },
+    selectAction: { alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: color.primary, borderRadius: 8, color: color.primary, fontFamily: font.family, fontSize: 12, lineHeight: 18, fontWeight: '700' },
+    selectActionSelected: { color: color.bg, backgroundColor: color.primary },
+    lockedBadge: { alignSelf: 'center', color: color.textMuted, fontFamily: font.family, fontSize: 11, lineHeight: 16, fontWeight: '600' },
   itemTitle: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   body: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 21 },
   muted: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 19 },
@@ -221,7 +215,7 @@ const styles = StyleSheet.create({
   label: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   input: { minHeight: 92, borderWidth: 1, borderColor: color.border, borderRadius: 8, padding: 12, color: color.text, fontFamily: font.family, fontSize: 15, lineHeight: 22, outlineWidth: 0 },
   bottomBar: { gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderColor: color.border, backgroundColor: color.bg },
-  selectedCount: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
+    recipient: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 18 },
   message: { color: '#166534', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   error: { padding: 12, color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   loading: { flex: 1 },

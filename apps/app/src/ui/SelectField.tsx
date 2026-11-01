@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
   View,
   type StyleProp,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import { color } from './theme';
@@ -16,6 +17,7 @@ import { color } from './theme';
 export interface SelectOption {
   value: string;
   label: string;
+  disabled?: boolean;
 }
 
 export interface SelectFieldProps {
@@ -28,6 +30,8 @@ export interface SelectFieldProps {
   placeholder?: string;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  labelStyle?: StyleProp<TextStyle>;
+  valueStyle?: StyleProp<TextStyle>;
 }
 
 export function SelectField({
@@ -40,6 +44,8 @@ export function SelectField({
   placeholder = 'Chọn',
   disabled = false,
   style,
+  labelStyle,
+  valueStyle,
 }: SelectFieldProps) {
   const [visible, setVisible] = useState(false);
   const [popup, setPopup] = useState({ left: 12, top: 12, width: 200, height: 128 });
@@ -68,7 +74,7 @@ export function SelectField({
 
   return (
     <View style={styles.group}>
-      <Text style={styles.label}>
+        <Text style={[styles.label, labelStyle]}>
         {label}
         {required ? ' *' : ''}
       </Text>
@@ -89,7 +95,7 @@ export function SelectField({
       >
         <Text
           numberOfLines={1}
-          style={[styles.value, !selectedLabel && styles.placeholder]}
+            style={[styles.value, valueStyle, !selectedLabel && styles.placeholder]}
         >
           {selectedLabel || placeholder}
         </Text>
@@ -126,21 +132,25 @@ export function SelectField({
                   <Pressable
                     key={option.value}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
+                    accessibilityState={{ selected: isSelected, disabled: option.disabled }}
                     onPress={() => {
+                      if (option.disabled) return;
                       onChange(option.value);
                       setVisible(false);
                     }}
                     style={[
                       styles.option,
                       isSelected && styles.optionSelected,
+                        option.disabled && styles.optionDisabled,
                       isLast && styles.optionLast,
                     ]}
+                    disabled={option.disabled}
                   >
                     <Text
                       style={[
                         styles.optionText,
                         isSelected && styles.optionTextSelected,
+                        option.disabled && styles.optionTextDisabled,
                       ]}
                     >
                       {option.label}
@@ -230,5 +240,7 @@ const styles = StyleSheet.create({
   },
   optionText: { color: color.text, fontSize: 14, lineHeight: 20 },
   optionTextSelected: { color: color.primary, fontWeight: '600' },
+    optionDisabled: { backgroundColor: '#F3F4F6' },
+    optionTextDisabled: { color: '#9CA3AF' },
   checkmark: { color: color.primary, fontSize: 14, fontWeight: '700' },
 });

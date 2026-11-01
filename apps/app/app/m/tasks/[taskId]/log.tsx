@@ -93,25 +93,19 @@ export default function DailyLogScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="Quay lại chi tiết Công việc" onPress={() => router.back()} style={styles.back}>
           <Text style={styles.backText}>‹</Text>
         </Pressable>
-        <Text style={styles.headerTitle}>{correctsLogId === null ? 'Ghi nhật ký' : 'Ghi đính chính'}</Text>
+          <View style={styles.headerCopy}>
+            <Text numberOfLines={1} style={styles.headerTitle}>{correctsLogId === null ? 'Nhật ký' : 'Đính chính nhật ký'} · {task.code}</Text>
+            <Text numberOfLines={1} style={styles.headerSubtitle}>{me?.projects.find((item) => item.id === task.projectId)?.name ?? 'Dự án'}</Text>
+          </View>
       </View>
 
-      <View style={[styles.network, connected ? styles.networkConnected : styles.networkOffline]}>
+        {!connected || pendingCount > 0 ? <View style={[styles.network, connected ? styles.networkConnected : styles.networkOffline]}>
         <Text style={[styles.networkText, !connected && styles.networkOfflineText]}>
           {connected ? 'Đã kết nối' : 'Mất kết nối'} · {pendingCount} mục chờ gửi
         </Text>
-      </View>
+        </View> : null}
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.summary}>
-          <View style={styles.summaryTop}>
-            <Text style={styles.code}>{task.code}</Text>
-            <TaskStatusChip status={task.status} />
-          </View>
-          <Text style={styles.taskName}>{task.name}</Text>
-          <Text style={styles.meta}>{task.areaCode} · {task.areaName}</Text>
-        </View>
-
         {originalLog ? <View style={styles.originalCard}>
           <Text style={styles.sectionTitle}>Dòng nhật ký cần đính chính</Text>
           <Text style={styles.logMeta}>{fmtDate(originalLog.logDate)} · {originalLog.recordedByName} · {fmtDateTime(originalLog.recordedAt)}</Text>
@@ -121,7 +115,7 @@ export default function DailyLogScreen() {
         </View> : null}
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{correctsLogId === null ? 'Nội dung nhật ký' : 'Nội dung đính chính'} <Text style={styles.required}>*</Text></Text>
+            <Text style={styles.sectionTitle}>{correctsLogId === null ? 'Ghi nhật ký' : 'Ghi đính chính'}</Text>
           <Text style={styles.label}>Ngày ghi</Text>
           <View style={styles.readOnlyDate}>
             <Text style={styles.readOnlyText}>{todayVietnamLabel()} (tự ghi)</Text>
@@ -191,9 +185,11 @@ function todayVietnamLabel(): string {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.bgMuted },
   header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: color.border, backgroundColor: color.bg },
+    headerCopy: { flex: 1, minWidth: 0, gap: 1 },
   back: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
   backText: { color: color.primary, fontSize: 34, lineHeight: 40 },
-  headerTitle: { color: color.text, fontFamily: font.family, fontSize: 18, lineHeight: 26, fontWeight: '700' },
+    headerTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 23, fontWeight: '700' },
+    headerSubtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
   network: { minHeight: 34, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   networkConnected: { backgroundColor: '#DCFCE7' },
   networkOffline: { backgroundColor: '#FEF3C7' },
@@ -201,10 +197,6 @@ const styles = StyleSheet.create({
   networkOfflineText: { color: '#854D0E' },
   scroll: { flex: 1 },
   content: { gap: 12, padding: 16, paddingBottom: 28 },
-  summary: { gap: 7, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
-  summaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  code: { color: color.textMuted, fontFamily: font.family, fontSize: 14, fontWeight: '600' },
-  taskName: { color: color.text, fontFamily: font.family, fontSize: 18, lineHeight: 25, fontWeight: '700' },
   meta: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 19 },
   section: { gap: 10, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
   originalCard: { gap: 8, padding: 16, borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 12, backgroundColor: '#EFF6FF' },

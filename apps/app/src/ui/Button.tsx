@@ -5,13 +5,14 @@ interface ButtonProps extends Omit<PressableProps, 'style'> {
   kind?: 'primary' | 'secondary' | 'disabled';
   label: string;
   size?: 'default' | 'compact';
+  allowDisabledPress?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export function Button({ kind = 'primary', label, disabled, size = 'default', style, ...props }: ButtonProps) {
+export function Button({ kind = 'primary', label, disabled, allowDisabledPress = false, size = 'default', style, ...props }: ButtonProps) {
   const isDisabled = disabled || kind === 'disabled';
   return (
-    <Pressable {...props} accessibilityRole="button" disabled={isDisabled} style={[styles.base, size === 'compact' && styles.compact, kind === 'primary' ? styles.primary : styles.secondary, kind === 'disabled' && styles.disabled, isDisabled && kind !== 'disabled' && styles.inactive, style]}>
+    <Pressable {...props} accessibilityRole="button" disabled={isDisabled && !allowDisabledPress} style={[styles.base, size === 'compact' && styles.compact, kind === 'primary' ? styles.primary : styles.secondary, kind === 'disabled' && styles.disabled, isDisabled && kind !== 'disabled' && styles.inactive, style]}>
       <Text style={[styles.label, size === 'compact' && styles.compactLabel, kind === 'primary' ? styles.primaryLabel : kind === 'disabled' ? styles.disabledLabel : styles.secondaryLabel]}>{label}</Text>
     </Pressable>
   );

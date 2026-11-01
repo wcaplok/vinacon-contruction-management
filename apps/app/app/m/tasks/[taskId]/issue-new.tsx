@@ -31,12 +31,14 @@ export default function NewIssueScreen() {
     taskId: string;
     checklistItemId?: string | string[];
     inspectionId?: string | string[];
+    inspectionPointId?: string | string[];
     defaultLevel?: string | string[];
   }>();
   const taskId = Number(params.taskId);
   const validTaskId = Number.isSafeInteger(taskId) && taskId > 0;
   const checklistItemId = parseOptionalId(params.checklistItemId);
   const inspectionId = parseOptionalId(params.inspectionId);
+  const inspectionPointId = parseOptionalId(params.inspectionPointId);
   const requestedLevel = firstParam(params.defaultLevel);
   const netInfo = useNetInfo();
   const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
@@ -68,8 +70,10 @@ export default function NewIssueScreen() {
   const checklistItem = task?.checklist.find((item) => item.itemId === checklistItemId) ?? null;
   const linkedInspectionPoint = task?.points.find((point) => point.inspections.some((inspection) => inspection.id === inspectionId)) ?? null;
   const linkedInspection = linkedInspectionPoint?.inspections.find((inspection) => inspection.id === inspectionId) ?? null;
+  const linkedRequestPoint = task?.points.find((point) => point.id === inspectionPointId) ?? null;
   const invalidReference = (checklistItemId !== null && !checklistItem)
-    || (inspectionId !== null && (!linkedInspection || linkedInspection.conclusion !== 'FAIL'));
+    || (inspectionId !== null && (!linkedInspection || linkedInspection.conclusion !== 'FAIL'))
+    || (inspectionPointId !== null && !linkedRequestPoint);
   const canCreate = Boolean(createIssueAction?.enabled) && me?.channel === 'MOBILE';
 
   useEffect(() => {
@@ -155,6 +159,10 @@ export default function NewIssueScreen() {
             <Text style={styles.relatedLabel}>Lần kiểm Không đạt liên quan</Text>
             <Text style={styles.relatedText}>{linkedInspectionPoint?.name ?? 'Mốc kiểm'} · {task.code}</Text>
           </View> : null}
+          {linkedRequestPoint ? <View style={styles.related}>
+            <Text style={styles.relatedLabel}>Mốc kiểm liên quan</Text>
+            <Text style={styles.relatedText}>{linkedRequestPoint.name}</Text>
+          </View> : null}
           <SelectField label="Loại" required value={category} options={categoryOptions} onChange={(value) => setCategory(value as IssueCategory)} placeholder="Chọn loại vướng mắc" />
           <SelectField label="Cấp xử lý" required value={level} options={levelOptions} onChange={(value) => setLevel(value as IssueLevel)} />
           <View style={styles.blockingGroup}>
@@ -175,7 +183,7 @@ export default function NewIssueScreen() {
           <Field label="Nội dung" required value={content} onChangeText={setContent} multiline maxLength={4000} placeholder="Mô tả trở ngại đang gặp" style={styles.contentInput} textAlignVertical="top" />
         </View>
         <Text style={styles.helper}>Người xử lý được xác định theo cấp và quyền phụ trách Công việc.</Text>
-        {inspectionId !== null ? <Text style={styles.helper}>Không ghi kết quả kiểm tại đây. Mốc kiểm vẫn nằm trong hàng chờ; kiểm sau khi vướng mắc được xử lý.</Text> : null}
+        {inspectionId !== null || inspectionPointId !== null ? <Text style={styles.helper}>Không ghi kết quả kiểm tại đây. Yêu cầu kiểm vẫn giữ trong hàng chờ; kiểm sau khi vướng mắc được xử lý.</Text> : null}
         {invalidReference ? <Text accessibilityRole="alert" style={styles.error}>Ngữ cảnh checklist hoặc lần kiểm không còn thuộc Công việc này.</Text> : null}
         {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
       </ScrollView>

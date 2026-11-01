@@ -1,0 +1,291 @@
+// MH-W05 Lịch sử thay đổi (Web)
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SCREENS } from '@vinacon/shared';
+import { z } from 'zod';
+import { useQ } from '../../src/api/hooks';
+import { fmtDateTime } from '../../src/format';
+import { useSession } from '../../src/session';
+import { DataTable, type DataColumn } from '../../src/ui/DataTable';
+import { SelectField, type SelectOption } from '../../src/ui/SelectField';
+import { color, font } from '../../src/ui/theme';
+
+export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W05')!;
+
+const changeSchema = z.object({
+  field: z.string(),
+  fieldLabel: z.string(),
+  old: z.string().nullable(),
+  new: z.string().nullable(),
+});
+const auditRowSchema = z.object({
+  id: z.number(),
+  occurredAt: z.string(),
+  deviceTime: z.string().nullable(),
+  actorId: z.number().nullable(),
+  actorName: z.string(),
+  actorRole: z.string().nullable(),
+  actorRoleLabel: z.string(),
+  action: z.string(),
+  actionLabel: z.string(),
+  objectType: z.string(),
+  objectTypeLabel: z.string(),
+  objectId: z.string(),
+  objectName: z.string().nullable(),
+  projectId: z.number().nullable(),
+  changes: z.array(changeSchema),
+  reason: z.string().nullable(),
+});
+const auditPageSchema = z.object({
+  items: z.array(auditRowSchema),
+  total: z.number(),
+  page: z.number(),
+  pageSize: z.number(),
+  filterOptions: z.object({
+    actors: z.array(z.object({ id: z.number(), label: z.string() })),
+    actions: z.array(z.object({ value: z.string(), label: z.string() })),
+    objectTypes: z.array(z.object({ value: z.string(), label: z.string() })),
+  }),
+});
+type AuditRow = z.infer<typeof auditRowSchema>;
+
+const PAGE_SIZE = 10;
+const ALL_OPTION: SelectOption = { value: '', label: 'Tất cả' };
+
+export default function AuditLogScreen() {
+  const { me, selectedProjectId } = useSession();
+  const [objectType, setObjectType] = useState('');
+  const [actorId, setActorId] = useState('');
+  const [action, setAction] = useState('');
+  const [fromText, setFromText] = useState('');
+  const [toText, setToText] = useState('');
+  const [page, setPage] = useState(1);
+
+  const isCompanyMode = Boolean(me?.isAdmin);
+  const selectedProject = me?.projects.find((project) => project.id === selectedProjectId);
+  const canViewProjectHistory = Boolean(selectedProject?.roles.some((role) => role === 'PROJECT_MANAGER' || role === 'COORDINATOR'));
+  const canView = isCompanyMode || canViewProjectHistory;
+  const projectId = isCompanyMode ? undefined : selectedProjectId ?? undefined;
+  const from = parseVietnameseDate(fromText);
+  const to = parseVietnameseDate(toText);
+  const dateRangeError = getDateRangeError(fromText, toText, from, to);
+
+  const queryParams = useMemo(() => ({
+    ...(projectId === undefined ? {} : { projectId }),
+    ...(objectType ? { objectType } : {}),
+    ...(actorId ? { actorId: Number(actorId) } : {}),
+    ...(action ? { action } : {}),
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+    page,
+    pageSize: PAGE_SIZE,
+  }), [projectId, objectType, actorId, action, from, to, page]);
+
+  const auditQuery = useQ('AUDIT_LOG', queryParams, {
+    enabled: canView && (isCompanyMode || Number.isSafeInteger(projectId)) && !dateRangeError,
+  });
+  const parsed = auditPageSchema.safeParse(auditQuery.data);
+  const data = parsed.success ? parsed.data : null;
+  const rows = data?.items ?? [];
+
+  const objectTypeOptions = useMemo(() => [ALL_OPTION, ...(data?.filterOptions.objectTypes ?? [])], [data?.filterOptions.objectTypes]);
+  const actorOptions = useMemo(() => [ALL_OPTION, ...(data?.filterOptions.actors ?? []).map((actor) => ({ value: String(actor.id), label: actor.label }))], [data?.filterOptions.actors]);
+  const actionOptions = useMemo(() => [ALL_OPTION, ...(data?.filterOptions.actions ?? [])], [data?.filterOptions.actions]);
+
+  const columns: DataColumn<AuditRow>[] = [
+    {
+      key: 'occurredAt', label: 'Thời điểm', width: 100,
+      render: (row) => <Text numberOfLines={1} accessibilityLabel={fullTimeLabel(row)} style={styles.cellText}>{fmtDateTime(row.occurredAt).split(' ')[0]}</Text>,
+    },
+    {
+      key: 'actor', label: 'Người', width: 225,
+      render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.actorRoleLabel === 'Hệ thống' ? row.actorName : `${row.actorName} · ${row.actorRoleLabel}`}</Text>,
+    },
+    { key: 'action', label: 'Thao tác', width: 140, render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.actionLabel}</Text> },
+    {
+      key: 'object', label: 'Đối tượng', width: 175,
+      render: (row) => <Text numberOfLines={1} style={styles.cellText}>{`${row.objectTypeLabel} ${row.objectName ?? row.objectId}`}</Text>,
+    },
+    {
+      key: 'field', label: 'Trường', width: 100,
+      render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.changes.map((change) => change.fieldLabel).join(' · ') || '—'}</Text>,
+    },
+    {
+      key: 'values', label: 'Giá trị cũ → mới', width: 210,
+      render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.changes.map((change) => `${change.old ?? '—'} → ${change.new ?? '—'}`).join(' · ') || '—'}</Text>,
+    },
+    { key: 'reason', label: 'Lý do', width: 202, render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.reason || '—'}</Text> },
+  ];
+
+  function setFilter(setter: (value: string) => void, value: string) {
+    setter(value);
+    setPage(1);
+  }
+
+  if (!me) return null;
+
+  return (
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <Text accessibilityRole="header" style={styles.title}>{SCREEN.name}</Text>
+
+      {canView ? (
+        <>
+          <View style={styles.filterRow}>
+            <View style={styles.filterField}>
+              <SelectField
+                label="Đối tượng"
+                value={objectType}
+                options={objectTypeOptions}
+                onChange={(value) => setFilter(setObjectType, value)}
+                labelStyle={styles.filterLabel}
+                valueStyle={styles.filterValue}
+                style={styles.selectInput}
+              />
+            </View>
+            <View style={styles.filterField}>
+              <SelectField
+                label="Người thao tác"
+                value={actorId}
+                options={actorOptions}
+                onChange={(value) => setFilter(setActorId, value)}
+                labelStyle={styles.filterLabel}
+                valueStyle={styles.filterValue}
+                style={styles.selectInput}
+              />
+            </View>
+            <View style={styles.filterField}>
+              <SelectField
+                label="Loại thao tác"
+                value={action}
+                options={actionOptions}
+                onChange={(value) => setFilter(setAction, value)}
+                labelStyle={styles.filterLabel}
+                valueStyle={styles.filterValue}
+                style={styles.selectInput}
+              />
+            </View>
+            <View style={styles.filterField}>
+              <Text style={styles.filterLabel}>Từ ngày</Text>
+              <TextInput
+                accessibilityLabel="Từ ngày"
+                value={fromText}
+                onChangeText={(value) => setFilter(setFromText, value)}
+                placeholder="dd/mm/yyyy"
+                style={styles.dateInput}
+              />
+            </View>
+            <View style={styles.filterField}>
+              <Text style={styles.filterLabel}>Đến ngày</Text>
+              <TextInput
+                accessibilityLabel="Đến ngày"
+                value={toText}
+                onChangeText={(value) => setFilter(setToText, value)}
+                placeholder="dd/mm/yyyy"
+                style={styles.dateInput}
+              />
+            </View>
+          </View>
+
+          {dateRangeError ? <Text accessibilityRole="alert" style={styles.error}>{dateRangeError}</Text> : null}
+          {auditQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{auditQuery.error instanceof Error ? auditQuery.error.message : 'Không tải được Lịch sử thay đổi.'}</Text> : null}
+          {auditQuery.isLoading ? <View style={styles.loading}><ActivityIndicator color={color.primary} /><Text style={styles.loadingText}>Đang tải Lịch sử thay đổi…</Text></View> : null}
+          {!auditQuery.isLoading && auditQuery.data && !data ? <Text accessibilityRole="alert" style={styles.error}>Dữ liệu Lịch sử thay đổi không đúng định dạng.</Text> : null}
+
+          <DataTable
+            columns={columns}
+            rows={rows}
+            tableWidth={1152}
+            getRowKey={(row) => row.id}
+            emptyLabel="Chưa có lịch sử thay đổi trong phạm vi đã chọn."
+          />
+
+          {data ? (
+            <View style={styles.pagination}>
+              <Text style={styles.paginationText}>{pageRange(data.total, page, PAGE_SIZE)}</Text>
+              <Pressable accessibilityRole="button" disabled={page <= 1} onPress={() => setPage((current) => Math.max(1, current - 1))}>
+                <Text style={[styles.paginationText, page <= 1 && styles.paginationDisabled]}>‹ Trước</Text>
+              </Pressable>
+              <Text style={styles.paginationText}>Trang {page}</Text>
+              <Pressable accessibilityRole="button" disabled={page >= Math.ceil(data.total / PAGE_SIZE)} onPress={() => setPage((current) => current + 1)}>
+                <Text style={[styles.paginationText, page >= Math.ceil(data.total / PAGE_SIZE) && styles.paginationDisabled]}>Sau ›</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          <Text style={styles.note}>Lịch sử chỉ xem; không có Sửa, Xóa, kể cả với Quản trị viên. Mật khẩu không bao giờ hiện.</Text>
+        </>
+      ) : (
+        <Text style={styles.emptyMessage}>
+          {selectedProjectId ? 'Bạn không có quyền xem Lịch sử thay đổi của dự án này.' : 'Chọn dự án để xem Lịch sử thay đổi.'}
+        </Text>
+      )}
+    </ScrollView>
+  );
+}
+
+function parseVietnameseDate(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed);
+  if (!match) return undefined;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function getDateRangeError(fromText: string, toText: string, from?: string, to?: string): string | null {
+  if ((fromText.trim() && !from) || (toText.trim() && !to)) return 'Nhập ngày hợp lệ theo định dạng dd/mm/yyyy.';
+  if (from && to && from > to) return 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.';
+  return null;
+}
+
+function pageRange(total: number, page: number, pageSize: number): string {
+  const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  return `${start}–${Math.min(page * pageSize, total)} trên ${total}`;
+}
+
+function fullTimeLabel(row: AuditRow): string {
+  const occurredAt = fmtDateTime(row.occurredAt);
+  if (row.deviceTime && fmtDateTime(row.deviceTime) !== occurredAt) {
+    return `Thời điểm máy chủ: ${occurredAt}. Ghi trên máy: ${fmtDateTime(row.deviceTime)}`;
+  }
+  return occurredAt;
+}
+
+const styles = StyleSheet.create({
+  scroll: { flex: 1, backgroundColor: color.bg },
+  content: { padding: 24, minHeight: '100%' },
+  title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600', marginBottom: 16 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12, marginBottom: 16 },
+  filterField: { width: 200, gap: 6 },
+  filterLabel: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  filterValue: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  selectInput: { width: '100%', height: 36, minHeight: 36, paddingVertical: 8, borderRadius: 8 },
+  dateInput: {
+    width: '100%',
+    height: 36,
+    minHeight: 36,
+    borderWidth: 1,
+    borderColor: color.border,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    color: color.text,
+    fontFamily: font.family,
+    fontSize: 14,
+    lineHeight: 20,
+    outlineWidth: 0,
+  },
+  cellText: { color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  pagination: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 36, paddingVertical: 8 },
+  paginationText: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  paginationDisabled: { color: '#A3A3A3' },
+  note: { marginTop: 16, color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  error: { marginBottom: 12, color: '#991B1B', fontFamily: font.family, fontSize: 13, lineHeight: 18 },
+  loading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  loadingText: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  emptyMessage: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+});

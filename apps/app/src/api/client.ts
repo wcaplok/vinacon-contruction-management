@@ -11,6 +11,7 @@ import {
   type QueryParams,
 } from '@vinacon/shared';
 import { getStoredToken } from '../session-storage';
+import { File as ExpoFile } from 'expo-file-system';
 
 const apiRoot = (process.env.EXPO_PUBLIC_API_URL ?? defaultApiRoot()).replace(/\/$/, '');
 
@@ -73,6 +74,54 @@ export async function runQuery<Q extends QueryCode>(code: Q, params: QueryParams
   return request(`${path}${suffix}`, { method: 'GET' });
 }
 
+export async function uploadInspectionPhoto(input: {
+  localUri: string;
+  clientUuid: string;
+  requestId: number;
+  deviceTime: string;
+}): Promise<unknown> {
+  const token = await getStoredToken();
+  const headers: Record<string, string> = {
+    'X-Channel': 'MOBILE',
+    'X-App-Version': '1.0.0',
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const form = new FormData();
+  form.append('clientUuid', input.clientUuid);
+  form.append('requestId', String(input.requestId));
+  form.append('deviceTime', input.deviceTime);
+  form.append('file', new ExpoFile(input.localUri), `${input.clientUuid}.jpg`);
+  const response = await fetch(`${apiRoot}/photos`, { method: 'POST', headers, body: form });
+  const data: unknown = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const parsed = errorBodySchema.safeParse(data);
+    if (parsed.success) throw new ApiClientError(response.status, parsed.data);
+    throw new Error('Không tải được ảnh kiểm');
+  }
+  return data;
+}
+
+export async function downloadExcelExport(params: QueryParams<'EXPORT_EXCEL'>): Promise<void> {
+  if (Platform.OS !== 'web') throw new Error('Chỉ hỗ trợ tải tệp trên Web');
+  const def = QUERIES.EXPORT_EXCEL;
+  const parsed = def.params.parse(params) as Record<string, unknown>;
+  const path = fillPath(def.path, parsed);
+  const pathNames = [...def.path.matchAll(/:([^/]+)/g)].map((match) => match[1]);
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(parsed)) {
+    if (pathNames.includes(key) || value === undefined || value === null) continue;
+    query.set(key, String(value));
+  }
+  await requestDownload(`${path}${query.size > 0 ? `?${query.toString()}` : ''}`, 'bao-cao.xlsx');
+}
+
+export async function downloadInspectionPdf(params: QueryParams<'EXPORT_INSPECTION_PDF'>): Promise<void> {
+  if (Platform.OS !== 'web') throw new Error('Chỉ hỗ trợ tải tệp trên Web');
+  const def = QUERIES.EXPORT_INSPECTION_PDF;
+  const parsed = def.params.parse(params) as Record<string, unknown>;
+  await requestDownload(fillPath(def.path, parsed), 'phieu-kiem.pdf');
+}
+
 function fillPath(path: string, values: Record<string, unknown>): string {
   return path.replace(/:([^/]+)/g, (_match, key: string) => {
     const value = values[key];
@@ -98,4 +147,41 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
     throw new Error('Lỗi máy chủ');
   }
   return data;
+}
+
+async function requestDownload(path: string, fallbackName: string): Promise<void> {
+  const token = await getStoredToken();
+  const headers: Record<string, string> = { 'X-Channel': 'WEB', 'X-App-Version': '1.0.0' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(`${apiRoot}${path}`, { method: 'GET', headers });
+  if (!response.ok) {
+    const data: unknown = await response.json().catch(() => ({}));
+    const parsed = errorBodySchema.safeParse(data);
+    if (parsed.success) throw new ApiClientError(response.status, parsed.data);
+    throw new Error('Không tải được tệp');
+  }
+  const blob = await response.blob();
+  const fileName = downloadFileName(response.headers.get('Content-Disposition')) ?? fallbackName;
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = fileName;
+  link.style.display = 'none';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  globalThis.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+}
+
+function downloadFileName(disposition: string | null): string | null {
+  if (!disposition) return null;
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded);
+    } catch {
+      return null;
+    }
+  }
+  return /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? null;
 }

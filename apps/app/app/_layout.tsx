@@ -35,7 +35,7 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <SessionProvider>
             <OfflineSyncService />
-            <PushNotificationService />
+              <PushNotificationService />
             <Stack screenOptions={{ headerShown: false }} />
           </SessionProvider>
         </QueryClientProvider>

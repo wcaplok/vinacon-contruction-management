@@ -11,6 +11,7 @@ interface ConfirmDialogProps {
   noteLabel?: string;
   notePlaceholder?: string;
   noteMaxLength?: number;
+  confirmLabel?: string;
   onCancel(): void;
   onConfirm(reason: string): void;
 }
@@ -23,6 +24,7 @@ export function ConfirmDialog({
   noteLabel,
   notePlaceholder,
   noteMaxLength,
+  confirmLabel = 'Xác nhận',
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -58,7 +60,7 @@ export function ConfirmDialog({
           ) : null}
             <View style={styles.actions}>
               <Button style={styles.actionButton} kind="secondary" label="Quay lại" onPress={onCancel} />
-              <Button style={styles.actionButton} kind={valid ? 'primary' : 'disabled'} label="Xác nhận" disabled={!valid} onPress={() => onConfirm(reason.trim())} />
+                <Button style={styles.actionButton} kind={valid ? 'primary' : 'disabled'} label={confirmLabel} disabled={!valid} onPress={() => onConfirm(reason.trim())} />
           </View>
         </View>
       </View>
@@ -81,8 +83,8 @@ const styles = StyleSheet.create({
     padding: 12,
     color: color.text,
       fontFamily: font.family,
-      fontSize: 16,
-      lineHeight: 24,
+        fontSize: 16,
+        lineHeight: 24,
       textAlignVertical: 'top',
     outlineWidth: 0,
   },

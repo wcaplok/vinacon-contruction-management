@@ -1,5 +1,6 @@
 import cron from 'node-cron';
-import { remindAcceptance, remindReview } from './reminders';
+import { markDue, remindAcceptance, remindInspection, remindReview } from './reminders';
+import { escalateIssues, remindIssueConfirm } from './escalate-issues';
 import { sendPendingPushes } from './push-sender';
 
 let schedulerStarted = false;
@@ -18,6 +19,18 @@ export function startScheduler(): void {
     });
     void remindReview().catch((error: unknown) => {
       console.error('Tác vụ REMIND_REVIEW thất bại', error);
+    });
+    void remindInspection().catch((error: unknown) => {
+      console.error('Tác vụ REMIND_INSPECTION thất bại', error);
+    });
+    void markDue().catch((error: unknown) => {
+      console.error('Tác vụ MARK_DUE thất bại', error);
+    });
+    void escalateIssues().catch((error: unknown) => {
+      console.error('Tác vụ ESCALATE_ISSUES thất bại', error);
+    });
+    void remindIssueConfirm().catch((error: unknown) => {
+      console.error('Tác vụ REMIND_ISSUE_CONFIRM thất bại', error);
     });
   });
 }

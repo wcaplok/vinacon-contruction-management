@@ -1,6 +1,8 @@
 import type { IssueDto } from '@vinacon/shared';
 import { db } from '../db/kysely';
+import { allowedIssueActions } from '../services/issue-actions';
 import { reporterRightsHolders } from '../services/issue-handler';
+import { parseIdList } from './parse-id-list';
 import type { QueryHandler } from './types';
 
 type IssueRow = {
@@ -21,14 +23,20 @@ type IssueRow = {
   inspectionId: string | number | null;
   checklistItemId: string | number | null;
   escalationCount: number;
+    handlerSince: Date | string;
   recordedAt: Date | string;
   receivedAt: Date | string;
+  resolvedAt: Date | string | null;
+  closedAt: Date | string | null;
   crewId: string | number | null;
   projectId: string | number;
   areaId: string | number;
 };
 
 export const ISSUES: QueryHandler<'ISSUES'> = async (ctx, params) => {
+  const issueIds = parseIdList(params.ids);
+  if (issueIds?.length === 0) return { items: [], total: 0 };
+
   let query = db.selectFrom('issue as issue')
     .innerJoin('task as task', 'task.id', 'issue.task_id')
     .innerJoin('account as reporter', 'reporter.id', 'issue.reporter_id')
@@ -51,13 +59,17 @@ export const ISSUES: QueryHandler<'ISSUES'> = async (ctx, params) => {
       'issue.inspection_id as inspectionId',
       'issue.checklist_item_id as checklistItemId',
       'issue.escalation_count as escalationCount',
+        'issue.handler_since as handlerSince',
       'issue.recorded_at as recordedAt',
       'issue.received_at as receivedAt',
+      'issue.resolved_at as resolvedAt',
+      'issue.closed_at as closedAt',
       'issue.crew_id as crewId',
       'task.project_id as projectId',
       'task.area_id as areaId',
     ])
     .where('task.project_id', '=', String(params.projectId));
+    if (issueIds !== null) query = query.where('issue.id', 'in', issueIds);
   if (params.status) query = query.where('issue.status', '=', params.status);
   if (params.level) query = query.where('issue.level', '=', params.level);
   if (params.category) query = query.where('issue.category', '=', params.category);
@@ -83,19 +95,24 @@ export const ISSUES: QueryHandler<'ISSUES'> = async (ctx, params) => {
     : null;
 
   const visibleRows: IssueRow[] = [];
+  const reporterRightsByIssue = new Map<number, boolean>();
   for (const row of rows) {
     const reporterId = Number(row.reporterId);
     const handlerId = Number(row.handlerId);
-    const reporterRight = params.mine === 'REPORTED' || role === 'CREW_LEADER'
-      ? (await reporterRightsHolders({
+    const needsReporterRights = params.mine === 'REPORTED' || role === 'CREW_LEADER' || row.status === 'RESOLVED';
+    const reporterRights = needsReporterRights
+      ? await reporterRightsHolders({
         id: Number(row.id),
         reporterId,
         taskId: Number(row.taskId),
         projectId: Number(row.projectId),
         areaId: Number(row.areaId),
         crewId: row.crewId === null ? null : Number(row.crewId),
-      })).some((right) => right.accountId === ctx.accountId && right.role === role)
-      : reporterId === ctx.accountId;
+      })
+      : [];
+    const isReporter = reporterRights.some((right) => right.accountId === ctx.accountId && right.role === role);
+    reporterRightsByIssue.set(Number(row.id), isReporter);
+    const reporterRight = needsReporterRights ? isReporter : reporterId === ctx.accountId;
     if (params.mine === 'REPORTED' && !reporterRight) continue;
     if (role === 'CREW_LEADER'
       && !currentCrewTaskIds?.has(Number(row.taskId))
@@ -107,35 +124,38 @@ export const ISSUES: QueryHandler<'ISSUES'> = async (ctx, params) => {
 
   const total = visibleRows.length;
   const pageRows = visibleRows.slice((params.page - 1) * params.pageSize, params.page * params.pageSize);
-  const items: IssueDto[] = pageRows.map((row) => {
-    const projectContext = ctx.projects.get(Number(row.projectId));
-    const canMarkExternal = row.inspectionId !== null && (
-      role === 'PROJECT_MANAGER'
-      || (role === 'COORDINATOR' && Boolean(projectContext?.areaIds.has(Number(row.areaId))))
-    );
-    return {
-      id: Number(row.id),
-      taskId: Number(row.taskId),
-      taskCode: row.taskCode,
-      category: row.category,
-      level: row.level,
+  const items: IssueDto[] = pageRows.map((row) => ({
+    id: Number(row.id),
+    taskId: Number(row.taskId),
+    taskCode: row.taskCode,
+    category: row.category,
+    level: row.level,
+    status: row.status,
+    content: row.content,
+    isBlocking: row.isBlocking,
+    reporterId: Number(row.reporterId),
+    reporterName: row.reporterName,
+    handlerId: Number(row.handlerId),
+    handlerName: row.handlerName,
+    resolution: row.resolution,
+    externalCause: row.externalCause,
+    inspectionId: row.inspectionId === null ? null : Number(row.inspectionId),
+    checklistItemId: row.checklistItemId === null ? null : Number(row.checklistItemId),
+    escalationCount: Number(row.escalationCount),
+      handlerSince: formatDateTime(row.handlerSince),
+    recordedAt: formatDateTime(row.recordedAt),
+    receivedAt: formatDateTime(row.receivedAt),
+      resolvedAt: row.resolvedAt === null ? null : formatDateTime(row.resolvedAt),
+      closedAt: row.closedAt === null ? null : formatDateTime(row.closedAt),
+    allowedActions: allowedIssueActions(ctx, {
       status: row.status,
-      content: row.content,
-      isBlocking: row.isBlocking,
-      reporterId: Number(row.reporterId),
-      reporterName: row.reporterName,
       handlerId: Number(row.handlerId),
-      handlerName: row.handlerName,
-      resolution: row.resolution,
-      externalCause: row.externalCause,
       inspectionId: row.inspectionId === null ? null : Number(row.inspectionId),
-      checklistItemId: row.checklistItemId === null ? null : Number(row.checklistItemId),
-      escalationCount: Number(row.escalationCount),
-      recordedAt: formatDateTime(row.recordedAt),
-      receivedAt: formatDateTime(row.receivedAt),
-      allowedActions: canMarkExternal ? ['MARK_EXTERNAL'] : [],
-    };
-  });
+      projectId: Number(row.projectId),
+      areaId: Number(row.areaId),
+        isReporter: reporterRightsByIssue.get(Number(row.id)) ?? false,
+    }),
+  }));
   return { items, total };
 };
 

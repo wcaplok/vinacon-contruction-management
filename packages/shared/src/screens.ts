@@ -52,7 +52,7 @@ export const SCREENS = [
     roles: ['COORDINATOR', 'PROJECT_MANAGER', 'QC'],
     fr: ['FR-21', 'FR-24', 'FR-27', 'FR-33', 'FR-34', 'FR-35', 'FR-36', 'FR-41', 'FR-42', 'FR-43', 'FR-50'],
     route: '/web/p/[projectId]/tasks/[taskId]',
-    queries: ['TASK', 'TASK_TIMELINE', 'TASK_COMPLETE_BLOCKERS', 'TASK_DEPENDENTS', 'ISSUES', 'INSPECTION', 'CREW_REPORT_PREFILL', 'EXPORT_INSPECTION_PDF'],
+      queries: ['TASK', 'TASK_TRACKING', 'TASK_TIMELINE', 'TASK_COMPLETE_BLOCKERS', 'TASK_DEPENDENTS', 'ISSUES', 'INSPECTION', 'CREW_REPORT_PREFILL', 'EXPORT_INSPECTION_PDF'],
     commands: [
       'TASK_REVOKE',
       'TASK_CHANGE_PLAN',
@@ -73,7 +73,7 @@ export const SCREENS = [
   s({ code: 'MH-W18', name: 'Ngoại lệ chờ duyệt', channels: ['WEB'], roles: ['PROJECT_MANAGER'], fr: ['FR-24'], route: '/web/p/[projectId]/exceptions', queries: ['EXCEPTIONS'], commands: ['EXCEPTION_DECIDE'] }),
   s({ code: 'MH-W19', name: 'Vướng mắc', channels: ['WEB'], roles: ['COORDINATOR', 'PROJECT_MANAGER'], fr: ['FR-29', 'FR-30', 'FR-31'], route: '/web/p/[projectId]/issues', queries: ['ISSUES', 'ISSUE'], commands: ['ISSUE_CREATE', 'ISSUE_ACCEPT', 'ISSUE_ESCALATE', 'ISSUE_RESOLVE', 'ISSUE_CONFIRM_CLOSE', 'ISSUE_REJECT_RESOLUTION', 'ISSUE_MARK_EXTERNAL'] }),
   s({ code: 'MH-W20', name: 'Hàng chờ kiểm', channels: ['WEB'], roles: ['QC'], fr: ['FR-37'], route: '/web/p/[projectId]/inspection-queue', queries: ['INSPECTION_QUEUE'], commands: [] }),
-  s({ code: 'MH-W21', name: 'Bảng tổng quan dự án', channels: ['WEB'], roles: STAFF, fr: ['FR-44', 'FR-50'], route: '/web/p/[projectId]/overview', queries: ['OVERVIEW', 'PROJECT_STRUCTURE', 'EXPORT_EXCEL'], commands: [] }),
+  s({ code: 'MH-W21', name: 'Bảng tổng quan dự án', channels: ['WEB'], roles: STAFF, fr: ['FR-44', 'FR-50'], route: '/web/p/[projectId]/overview', queries: ['PROJECT', 'OVERVIEW', 'PROJECT_STRUCTURE', 'EXPORT_EXCEL'], commands: [] }),
   s({ code: 'MH-W22', name: 'Báo cáo tiến độ', channels: ['WEB'], roles: ['PROJECT_MANAGER', 'COORDINATOR'], fr: ['FR-45', 'FR-50'], route: '/web/p/[projectId]/reports/progress', queries: ['REPORT_PROGRESS', 'DAILY_LOGS', 'PROJECT_STRUCTURE', 'PROJECT_CREWS', 'WORK_TYPES', 'EXPORT_EXCEL'], commands: [] }),
   s({ code: 'MH-W23', name: 'Báo cáo chất lượng', channels: ['WEB'], roles: STAFF, fr: ['FR-46', 'FR-50'], route: '/web/p/[projectId]/reports/quality', queries: ['REPORT_QUALITY', 'PROJECT_STRUCTURE', 'PROJECT_CREWS', 'WORK_TYPES', 'EXPORT_EXCEL', 'EXPORT_INSPECTION_PDF'], commands: [] }),
   s({ code: 'MH-W24', name: 'Báo cáo vướng mắc', channels: ['WEB'], roles: ['PROJECT_MANAGER', 'COORDINATOR'], fr: ['FR-47', 'FR-50'], route: '/web/p/[projectId]/reports/issues', queries: ['REPORT_ISSUES', 'PROJECT_STRUCTURE', 'PROJECT_CREWS', 'EXPORT_EXCEL'], commands: [] }),

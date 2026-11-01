@@ -143,7 +143,7 @@ export const EVENTS = {
     recipients: ['AREA_COORDINATORS', 'PROJECT_MANAGERS'],
     push: ['AREA_COORDINATORS', 'PROJECT_MANAGERS'],
     object: 'task',
-    template: 'Mốc {pointName} của Công việc {taskCode} Không đạt {count} lần liên tiếp; xem lại phương án.',
+      template: 'Cảnh báo Không đạt lặp lại: {taskCode} {taskName} Không đạt {count} lần liên tiếp ở mốc {pointName}. Xem lại phương án: thu hồi đổi Tổ hoặc đổi nội dung.',
   },
   TASK_PASSED: {
     fr: 'FR-41',

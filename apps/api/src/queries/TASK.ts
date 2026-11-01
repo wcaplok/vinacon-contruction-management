@@ -3,7 +3,8 @@ import { sql } from 'kysely';
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
 import { TASK_START_BLOCKERS } from './TASK_START_BLOCKERS';
-import { loadWithdrawDoneAllowed } from '../services/task-actions';
+import { loadCrewReportAvailability, loadWithdrawDoneAllowed } from '../services/task-actions';
+import { loadTaskCompleteBlockers } from '../services/task-complete-blockers';
 import type { QueryHandler } from './types';
 
 export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
@@ -71,8 +72,22 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
     .where('task.id', '=', String(params.taskId))
     .executeTakeFirst();
   if (!task) throw new ApiError('NOT_FOUND', 'Không tìm thấy Công việc');
-  const coordinatorCanManageArea = ctx.actingRole !== 'COORDINATOR'
-    || Boolean(ctx.projects.get(Number(task.projectId))?.areaIds.has(Number(task.areaId)));
+  const coordinatorCanManageArea = Boolean(ctx.projects.get(Number(task.projectId))?.roles.has('COORDINATOR'))
+    && Boolean(ctx.projects.get(Number(task.projectId))?.areaIds.has(Number(task.areaId)));
+  const projectStatus = ctx.projects.get(Number(task.projectId))?.status;
+  const areaHasCoordinator = task.status !== 'COMPLETED' || ctx.actingRole !== 'PROJECT_MANAGER'
+    ? true
+    : Boolean(await db.selectFrom('area_assignment as assignment')
+      .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+      .innerJoin('account as account', 'account.id', 'member.account_id')
+      .select('assignment.id')
+      .where('assignment.project_id', '=', String(task.projectId))
+      .where('assignment.area_id', '=', String(task.areaId))
+      .where('assignment.valid_to', 'is', null)
+      .where('member.role', '=', 'COORDINATOR')
+      .where('member.valid_to', 'is', null)
+      .where('account.status', '=', 'ACTIVE')
+      .executeTakeFirst());
 
   const taskId = String(task.id);
   const versionId = String(task.versionId);
@@ -125,6 +140,10 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
         'inspection.inspection_point_id as pointId',
         'inspection.conclusion as conclusion',
         'inspection.apply_status as applyStatus',
+        sql<boolean>`EXISTS (
+          SELECT 1 FROM task_status_history history
+          WHERE history.inspection_id = inspection.id
+        )`.as('wasApplied'),
         'inspector.full_name as inspectorName',
         'inspection.recorded_at as recordedAt',
         'inspection.received_at as receivedAt',
@@ -368,7 +387,7 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
         id: Number(inspection.id),
         pointId: Number(inspection.pointId),
         conclusion: inspection.conclusion as TaskDetailDto['points'][number]['inspections'][number]['conclusion'],
-        applyStatus: inspection.applyStatus as TaskDetailDto['points'][number]['inspections'][number]['applyStatus'],
+        applyStatus: (inspection.applyStatus === 'HELD' && inspection.wasApplied ? 'APPLIED' : inspection.applyStatus) as TaskDetailDto['points'][number]['inspections'][number]['applyStatus'],
         inspectorName: inspection.inspectorName,
         recordedAt: formatDateTime(inspection.recordedAt),
         receivedAt: formatDateTime(inspection.receivedAt),
@@ -378,9 +397,15 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
   });
 
   const status = task.status as TaskStatus;
+    const taskCompleteBlockers = status === 'CREW_REPORTED' && coordinatorCanManageArea
+      ? await loadTaskCompleteBlockers(db, Number(task.id), ctx.accountId, ctx.channel)
+      : [];
+    const crewReportAvailability = status === 'PASSED'
+      ? await loadCrewReportAvailability(db, [taskId])
+      : { crewStillPresent: new Set<string>(), reopenedAndCrewGone: new Set<string>() };
     const withdrawDoneAllowed = status === 'CONSTRUCTION_DONE'
       && (await loadWithdrawDoneAllowed(db, [taskId])).has(taskId);
-  const projectStatus = ctx.projects.get(Number(task.projectId))?.status;
+    const taskProjectStatus = projectStatus;
   const everAssignedValue = Boolean(everAssigned);
     const hasPendingException = exceptions.some((item) => item.status === EXCEPTION_STATUSES[0]);
     const hasRequestableBeforePoint = detailPoints.some((point) =>
@@ -398,38 +423,66 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
   if (task.acceptanceOverdue) attention.push('ACCEPTANCE_OVERDUE');
   if (task.inspectionWaitOverdue) attention.push('INSPECTION_WAIT_OVERDUE');
   if (task.consecutiveFailReached) attention.push('CONSECUTIVE_FAIL');
-  const allowedActions = ctx.actingRole
-    ? TASK_ACTION_RULES
-      .filter((rule) => ctx.actingRole === 'COORDINATOR'
-          ? coordinatorCanManageArea
-            ? ['ASSIGN', 'EDIT_DRAFT', 'DELETE', 'CLONE', 'SET_PREDECESSORS', 'REVOKE', 'REVIEW_DECIDE', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action)
-            : ['WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action)
-          : ctx.actingRole === 'CREW_LEADER'
-                ? ['ACCEPT', 'START', 'UPDATE_PROGRESS', 'REPORT_DONE', 'WITHDRAW_DONE', 'REVIEW_REQUEST', 'REVIEW_WITHDRAW', 'CHECKLIST', 'REQUEST_INSPECTION', 'WITHDRAW_INSPECTION_REQUEST', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action)
-            : ctx.actingRole === 'QC' ? ['CREATE_ISSUE'].includes(rule.action)
-              : ctx.actingRole === 'PROJECT_MANAGER' ? ['EXCEPTION_DECIDE'].includes(rule.action) : false)
-      .filter((rule) => rule.roles.includes(ctx.actingRole!) && rule.channels.includes(ctx.channel) && rule.statuses.includes(status))
+    const allowedActions = ctx.actingRole
+      ? TASK_ACTION_RULES
+        .filter((rule) => {
+          const actionRole = rule.roles.find((role) => role === ctx.actingRole)
+            ?? (coordinatorCanManageArea && rule.roles.includes('COORDINATOR') ? 'COORDINATOR' : undefined);
+          if (!actionRole || !rule.channels.includes(ctx.channel) || !rule.statuses.includes(status)) return false;
+          if (actionRole === 'COORDINATOR') {
+            return coordinatorCanManageArea
+              && ['ASSIGN', 'EDIT_DRAFT', 'DELETE', 'CLONE', 'SET_PREDECESSORS', 'CHANGE_PLAN', 'SUSPEND', 'RESUME', 'REVOKE', 'REVIEW_DECIDE', 'SUBMIT_REPORT_PROXY', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE', 'CONFIRM_COMPLETE', 'REQUEST_REVISION', 'REQUEST_SUPPLEMENTARY'].includes(rule.action);
+          }
+          if (actionRole === 'CREW_LEADER') {
+            return ['ACCEPT', 'START', 'UPDATE_PROGRESS', 'REPORT_DONE', 'REPORT_FIXED', 'VIEW_DEFECTS', 'WITHDRAW_DONE', 'SUBMIT_REPORT', 'REVIEW_REQUEST', 'REVIEW_WITHDRAW', 'CHECKLIST', 'REQUEST_INSPECTION', 'WITHDRAW_INSPECTION_REQUEST', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action);
+          }
+          if (actionRole === 'QC') return ['CREATE_ISSUE'].includes(rule.action);
+          if (actionRole === 'PROJECT_MANAGER') return ['EXCEPTION_DECIDE', 'CANCEL', 'REOPEN'].includes(rule.action);
+          return false;
+        })
       .filter((rule) => !rule.visibleIf?.includes('NEVER_ASSIGNED') || !everAssignedValue)
+        .filter((rule) => !rule.visibleIf?.includes('EVER_ASSIGNED') || everAssignedValue)
         .filter((rule) => !rule.visibleIf?.includes('NO_PENDING_REVIEW') || !pendingReview)
         .filter((rule) => !rule.visibleIf?.includes('HAS_PENDING_REVIEW') || Boolean(pendingReview))
         .filter((rule) => !rule.visibleIf?.includes('HAS_PENDING_EXCEPTION') || hasPendingException)
         .filter((rule) => !rule.visibleIf?.includes('HAS_REQUESTABLE_BEFORE_POINT') || hasRequestableBeforePoint)
         .filter((rule) => !rule.visibleIf?.includes('HAS_WAITING_BEFORE_REQUEST') || hasWaitingBeforeRequest)
+          .filter((rule) => !rule.visibleIf?.includes('CREW_STILL_PRESENT') || crewReportAvailability.crewStillPresent.has(taskId))
+          .filter((rule) => !rule.visibleIf?.includes('REOPENED_AND_CREW_GONE') || crewReportAvailability.reopenedAndCrewGone.has(taskId))
           .filter((rule) => !rule.visibleIf?.includes('WITHDRAW_DONE_ALLOWED') || withdrawDoneAllowed)
-        .map((rule) => {
-          const blockers = rule.action === 'START' ? taskStartBlockers : [];
-          const projectActive = projectStatus === 'ACTIVE';
-          const ready = rule.action !== 'START' || blockers.length === 0;
+          .map((rule) => {
+            const blockers: Blocker[] = rule.action === 'START'
+              ? taskStartBlockers
+              : rule.action === 'CONFIRM_COMPLETE' ? taskCompleteBlockers : [];
+            const projectActive = taskProjectStatus === 'ACTIVE';
+            const reopenDisabledReason = taskProjectStatus === 'CLOSED'
+              ? 'Dự án Đã kết thúc; mở lại dự án trước'
+              : !projectActive
+                ? 'Chỉ thao tác khi dự án Đang thực hiện.'
+                : !areaHasCoordinator
+                  ? 'Khu vực không còn Điều phối viên phụ trách; phân người trước (FR-43 (4))'
+                  : null;
+            const ready = (rule.action !== 'START' && rule.action !== 'CONFIRM_COMPLETE') || blockers.length === 0;
+            const selfConfirm = rule.action === 'CONFIRM_COMPLETE'
+              && blockers.some((blocker) => blocker.kind === 'SELF_CONFIRM');
           return {
             action: rule.action,
             label: rule.label,
             command: rule.command,
             screen: rule.screen ?? null,
             primary: Boolean(rule.primary),
-            enabled: projectActive && ready,
-            disabledReason: !projectActive
+            enabled: rule.action === 'REOPEN'
+              ? projectActive && areaHasCoordinator
+              : projectActive && ready,
+            disabledReason: rule.action === 'REOPEN'
+              ? reopenDisabledReason
+              : !projectActive
               ? 'Chỉ thao tác khi dự án Đang thực hiện.'
-              : !ready ? `Còn ${blockers.length} điều kiện chưa đủ` : null,
+                : !ready && rule.action === 'CONFIRM_COMPLETE'
+                  ? selfConfirm
+                    ? 'Bạn đang là Tổ trưởng của Tổ thực hiện; không tự xác nhận Hoàn tất (RL-05).'
+                    : `Còn ${blockers.length} mục phải xử lý trước`
+                  : !ready ? `Còn ${blockers.length} điều kiện chưa đủ` : null,
             blockers,
           };
         })

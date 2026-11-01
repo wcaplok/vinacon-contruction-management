@@ -1,5 +1,7 @@
-import { ApiClientError, runCommand } from '../api/client';
+import { ApiClientError, runCommand, uploadInspectionPhoto } from '../api/client';
 import type { CommandInput } from '@vinacon/shared';
+import { File as ExpoFile } from 'expo-file-system';
+import { removeInspectionDraft } from './inspection-draft';
 import {
   readOutbox,
   removeOutboxItem,
@@ -28,8 +30,27 @@ async function flushQueue(accountId: number): Promise<void> {
 
     await updateOutboxItem(accountId, item.id, (current) => ({ ...current, status: 'SENDING' }));
     try {
-      const result = await runCommand(item.command, item.input as CommandInput<typeof item.command>);
+      const commandInput = { ...item.input };
+      if (item.command === 'INSPECTION_RECORD' && item.photos?.length) {
+        const requestId = Number(commandInput.requestId);
+        const uploaded = [] as { fileKey: string; clientUuid: string; takenAt: string; criterionId?: number }[];
+        for (const photo of item.photos) {
+          const response = await uploadInspectionPhoto({
+            localUri: photo.localUri,
+            clientUuid: photo.clientUuid,
+            requestId,
+            deviceTime: photo.takenAt,
+          }) as { data?: { fileKey?: string } };
+          const fileKey = response.data?.fileKey;
+          if (!fileKey) throw new Error('Máy chủ không trả về khóa ảnh');
+          uploaded.push({ fileKey, clientUuid: photo.clientUuid, takenAt: photo.takenAt,
+            ...(photo.criterionId === undefined ? {} : { criterionId: photo.criterionId }) });
+        }
+        commandInput.photos = uploaded;
+      }
+      const result = await runCommand(item.command, commandInput as CommandInput<typeof item.command>);
       if (isNotApplied(result)) {
+        await cleanupInspectionLocalData(item);
         await updateOutboxItem(accountId, item.id, (current) => ({
           ...current,
           status: 'NOT_APPLIED',
@@ -37,6 +58,7 @@ async function flushQueue(accountId: number): Promise<void> {
           nextAttemptAt: undefined,
         }));
       } else {
+        await cleanupInspectionLocalData(item);
         await removeOutboxItem(accountId, item.id);
       }
     } catch (error) {
@@ -70,6 +92,20 @@ async function flushQueue(accountId: number): Promise<void> {
       return;
     }
   }
+}
+
+async function cleanupInspectionLocalData(item: import('./queue').OutboxItem): Promise<void> {
+  if (item.command !== 'INSPECTION_RECORD') return;
+  for (const photo of item.photos ?? []) {
+    try {
+      const file = new ExpoFile(photo.localUri);
+      if (file.exists) file.delete();
+    } catch {
+      // Tệp đã được máy chủ ghi nhận; dọn cục bộ không được chặn mục đã đồng bộ.
+    }
+  }
+  const requestId = Number(item.input.requestId);
+  if (Number.isSafeInteger(requestId) && requestId > 0) await removeInspectionDraft(requestId);
 }
 
 function isNotApplied(value: unknown): value is { applied?: string; notAppliedReason?: string } {

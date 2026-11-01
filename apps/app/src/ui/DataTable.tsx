@@ -11,6 +11,7 @@ export function DataTable<T>({
   tableWidth,
   getRowKey,
   getRowBackgroundColor,
+  rowHeight = 48,
 }: {
   columns: DataColumn<T>[];
   rows: T[];
@@ -19,6 +20,7 @@ export function DataTable<T>({
   tableWidth?: number;
   getRowKey?(row: T, index: number): string | number;
   getRowBackgroundColor?(row: T): string | undefined;
+    rowHeight?: number;
 }) {
   const renderedRows = rows.map((row, index) => {
     const key = getRowKey?.(row, index) ?? index;
@@ -30,6 +32,7 @@ export function DataTable<T>({
             styles.dataCell,
             rowBackgroundColor ? { backgroundColor: rowBackgroundColor } : null,
             { width: column.width ?? 120 },
+              { minHeight: rowHeight },
           ]}
         >
         {column.render(row)}
@@ -37,8 +40,8 @@ export function DataTable<T>({
     ));
 
     return onRowPress
-      ? <Pressable key={key} accessibilityRole="button" onPress={() => onRowPress(row)} style={styles.row}>{cells}</Pressable>
-      : <View key={key} style={styles.row}>{cells}</View>;
+        ? <Pressable key={key} accessibilityRole="button" onPress={() => onRowPress(row)} style={[styles.row, { minHeight: rowHeight }]}>{cells}</Pressable>
+        : <View key={key} style={[styles.row, { minHeight: rowHeight }]}>{cells}</View>;
   });
 
   return (
@@ -65,7 +68,7 @@ const styles = StyleSheet.create({
   scrollView: { flexGrow: 0, flexShrink: 0 },
   scrollContent: { alignItems: 'flex-start' },
   headerRow: { minHeight: 40, flexDirection: 'row' },
-  headerCell: { minHeight: 40, justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#F3F4F6' },
+  headerCell: { height: 40, justifyContent: 'center', paddingHorizontal: 12, backgroundColor: '#F3F4F6' },
   headerText: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   row: { minHeight: 48, flexDirection: 'row', alignItems: 'stretch' },
   dataCell: { minHeight: 48, justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: '#D4D4D4', backgroundColor: '#FFFFFF' },

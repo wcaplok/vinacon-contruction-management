@@ -2,6 +2,7 @@ import { CREW_CARD_NOTE, type TaskCardDto, type TaskStatus } from '@vinacon/shar
 import { sql } from 'kysely';
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
+import { parseIdList } from './parse-id-list';
 import type { QueryHandler, QueryParsed } from './types';
 
 export const TASK_TRACKING: QueryHandler<'TASK_TRACKING'> = async (ctx, params) => {
@@ -16,14 +17,16 @@ export const TASK_TRACKING: QueryHandler<'TASK_TRACKING'> = async (ctx, params) 
     ? [...(ctx.projects.get(params.projectId)?.areaIds ?? [])]
     : null;
   if (coordinatorAreaIds?.length === 0) return { items: [], total: 0 };
+    const requestedTaskIds = parseIdList(params.ids);
+    if (requestedTaskIds?.length === 0) return { items: [], total: 0 };
 
-  const filtered = makeFilteredQuery(params, coordinatorAreaIds);
+    const filtered = makeFilteredQuery(params, coordinatorAreaIds, requestedTaskIds);
   const count = await filtered
     .select((eb) => eb.fn.countAll().as('total'))
     .executeTakeFirstOrThrow();
   const total = Number(count.total);
 
-  let rowsQuery = makeFilteredQuery(params, coordinatorAreaIds)
+    let rowsQuery = makeFilteredQuery(params, coordinatorAreaIds, requestedTaskIds)
     .select([
       'task.id as id',
       'task.code as code',
@@ -158,7 +161,7 @@ export const TASK_TRACKING: QueryHandler<'TASK_TRACKING'> = async (ctx, params) 
   return { items, total };
 };
 
-function makeFilteredQuery(params: QueryParsed<'TASK_TRACKING'>, coordinatorAreaIds: number[] | null) {
+function makeFilteredQuery(params: QueryParsed<'TASK_TRACKING'>, coordinatorAreaIds: number[] | null, taskIds: string[] | null) {
   let query = db
     .selectFrom('v_task_tracking as tracking')
     .innerJoin('task as task', 'task.id', 'tracking.task_id')
@@ -166,6 +169,7 @@ function makeFilteredQuery(params: QueryParsed<'TASK_TRACKING'>, coordinatorArea
     .leftJoin('crew as crew', 'crew.id', 'tracking.crew_id')
     .where('tracking.project_id', '=', String(params.projectId));
 
+  if (taskIds !== null) query = query.where('task.id', 'in', taskIds);
   if (coordinatorAreaIds !== null) query = query.where('task.area_id', 'in', coordinatorAreaIds.map(String));
   if (params.sectionId !== undefined) query = query.where('tracking.section_id', '=', String(params.sectionId));
   if (params.areaId !== undefined) query = query.where('task.area_id', '=', String(params.areaId));
@@ -192,5 +196,7 @@ function makeFilteredQuery(params: QueryParsed<'TASK_TRACKING'>, coordinatorArea
 }
 
 function formatDate(value: Date | string): string {
-  return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
+  return value instanceof Date
+    ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(value)
+    : value.slice(0, 10);
 }

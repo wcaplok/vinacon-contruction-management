@@ -119,6 +119,8 @@ export const QUERIES = {
     actors: [PM, CO, { ...QC, channels: W }],
     params: pageParams.extend({
       projectId: id,
+        /** Danh sách mã Công việc được mở từ số liệu tổng quan (FR-44, GD-10) */
+        ids: z.string().optional(),
       sectionId: z.coerce.number().int().optional(),
       areaId: z.coerce.number().int().optional(),
       crewId: z.coerce.number().int().optional(),
@@ -137,8 +139,8 @@ export const QUERIES = {
     source: 'v_task_tracking JOIN task, area',
   }),
   MY_CREW_TASKS: def({ title: 'Công việc của Tổ', fr: ['FR-19', 'FR-25', 'FR-28'], path: '/projects/:projectId/my-crew-tasks', actors: [{ role: 'CREW_LEADER', channels: M, scope: 'PROJECT' }], params: z.object({ projectId: id, status: z.enum(TASK_STATUSES).optional() }), returns: 'taskCardSchema[] (có actions: nút chính và menu, GD-01)' }),
-    TASK: def({ title: 'Chi tiết Công việc', fr: ['FR-17', 'FR-19', 'FR-33', 'FR-42'], path: '/tasks/:taskId', actors: [PM, CO, QC, TT_TASK], params: z.object({ taskId: id }), returns: 'taskDetailSchema' }),
-  TASK_TIMELINE: def({ title: 'Truy vết Công việc (dòng thời gian)', fr: ['FR-48'], path: '/tasks/:taskId/timeline', actors: [{ ...PM, channels: W }, CO_W, QC_W, TT_TASK], params: z.object({ taskId: id }), returns: 'timelineItemSchema[]', source: 'task_status_history, crew_assignment, checklist_result, start_exception, review_request, progress_update, daily_log, inspection, issue, crew_report, audit_log' }),
+    TASK: def({ title: 'Chi tiết Công việc', fr: ['FR-17', 'FR-19', 'FR-33', 'FR-42', 'FR-43'], path: '/tasks/:taskId', actors: [PM, CO, QC, TT_TASK], params: z.object({ taskId: id }), returns: 'taskDetailSchema' }),
+  TASK_TIMELINE: def({ title: 'Truy vết Công việc (dòng thời gian)', fr: ['FR-43', 'FR-48'], path: '/tasks/:taskId/timeline', actors: [{ ...PM, channels: W }, CO_W, QC_W, TT_TASK], params: z.object({ taskId: id }), returns: 'timelineItemSchema[]', source: 'task_status_history, crew_assignment, checklist_result, start_exception, review_request, progress_update, daily_log, inspection, issue, crew_report, audit_log' }),
   TASK_START_BLOCKERS: def({ title: 'Điều kiện bắt đầu còn thiếu', fr: ['FR-22', 'FR-25'], path: '/tasks/:taskId/start-blockers', actors: [TT_TASK, CO, PM], params: z.object({ taskId: id }), returns: 'blockerSchema[]', source: 'start_blockers()' }),
   TASK_COMPLETE_BLOCKERS: def({ title: 'Điều kiện xác nhận Hoàn tất còn thiếu', fr: ['FR-42'], path: '/tasks/:taskId/complete-blockers', actors: [CO], params: z.object({ taskId: id }), returns: 'blockerSchema[]', source: 'complete_blockers()' }),
   TASK_DEPENDENTS: def({ title: 'Công việc phụ thuộc', fr: ['FR-36', 'FR-43'], path: '/tasks/:taskId/dependents', actors: [PM, CO], params: z.object({ taskId: id }), returns: '{ id, code, name, status, areaCode }[]', source: 'task_predecessor.predecessor_id = taskId' }),
@@ -153,7 +155,7 @@ export const QUERIES = {
   EXCEPTIONS: def({ title: 'Ngoại lệ chờ duyệt', fr: ['FR-24'], path: '/projects/:projectId/exceptions', actors: [PM], params: z.object({ projectId: id, status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'EXPIRED']).default('PENDING') }), returns: '{ id, taskId, taskCode, taskName, crewName, requestedByName, reason, risk, mitigation, items[{ kind, description }], stillBlocking[] }[]' }),
 
   // ---------------------------------------------------------------- QT12, QT13
-  INSPECTION_QUEUE: def({ title: 'Hàng chờ kiểm', fr: ['FR-37'], path: '/projects/:projectId/inspection-queue', actors: [QC, { ...CO, channels: W }], params: z.object({ projectId: id, areaId: z.coerce.number().int().optional(), timing: z.enum(POINT_TIMINGS).optional(), type: z.enum(INSPECTION_REQUEST_TYPES).optional() }), returns: 'inspectionQueueRowSchema[] (thời gian chờ giảm dần)', source: 'v_inspection_queue' }),
+    INSPECTION_QUEUE: def({ title: 'Hàng chờ kiểm', fr: ['FR-37', 'FR-44'], path: '/projects/:projectId/inspection-queue', actors: [QC, { ...CO, channels: W }], params: z.object({ projectId: id, areaId: z.coerce.number().int().optional(), requestIds: z.string().optional(), timing: z.enum(POINT_TIMINGS).optional(), type: z.enum(INSPECTION_REQUEST_TYPES).optional() }), returns: 'inspectionQueueRowSchema[] (mã, tên Khu vực và Tổ; thời gian chờ giảm dần; requestIds dùng cho drill-down FR-44)', source: 'v_inspection_queue' }),
   INSPECTION_REQUEST: def({ title: 'Mốc cần kiểm', fr: ['FR-38', 'FR-39'], path: '/inspection-requests/:requestId', actors: [{ ...QC, channels: M }], params: z.object({ requestId: id }), returns: '{ request, task, point, criteria[], previousInspection (kèm kết quả tiêu chí, ảnh) | null, fixNote | null }' }),
   INSPECTION: def({ title: 'Lần kiểm', fr: ['FR-38', 'FR-39', 'FR-48'], path: '/inspections/:inspectionId', actors: [PM, CO, QC, TT_TASK], params: z.object({ inspectionId: id }), returns: '{ inspection, criteria[{ content, result, defectDescription }], photos[{ url, criterionId, takenAt }], previousInspectionId, linkedIssues[] }' }),
   PHOTO: def({ title: 'Tệp ảnh kiểm', fr: ['FR-38'], path: '/photos/:fileKey', actors: [PM, CO, QC, TT_TASK], params: z.object({ fileKey: z.string() }), returns: 'Tệp ảnh (image/*); kiểm quyền theo Công việc của lần kiểm' }),
@@ -171,6 +173,8 @@ export const QUERIES = {
       level: z.enum(ISSUE_LEVELS).optional(),
       category: z.enum(ISSUE_CATEGORIES).optional(),
       taskId: z.coerce.number().int().optional(),
+        /** Danh sách mã vướng mắc được mở từ số liệu tổng quan (FR-44, GD-10) */
+        ids: z.string().optional(),
     }),
     returns: 'issueSchema[] + total (Tổ trưởng: chỉ vướng mắc của Công việc Tổ mình hoặc do mình ghi, mình xử lý)',
   }),
@@ -183,7 +187,7 @@ export const QUERIES = {
     path: '/projects/:projectId/overview',
     actors: STAFF,
     params: z.object({ projectId: id, sectionId: z.coerce.number().int().optional(), areaId: z.coerce.number().int().optional(), myAreasOnly: z.coerce.boolean().optional() }),
-    returns: '{ tasksByStatus, completionByArea[], overdueCount, openIssuesByLevel, overdueIssues, queueCount, longestWaitHours, firstPassRateThisWeek } – mỗi số kèm bộ lọc để mở danh sách (GD-10)',
+      returns: '{ tasksByStatus, completionByArea[], overdueCount, openIssuesByLevel, overdueIssues, queueCount, longestWaitHours, firstPassRateThisWeek } – số liệu trực tiếp và kèm IDs/bộ lọc drill-down (GD-10)',
   }),
   REPORT_PROGRESS: def({ title: 'Báo cáo tiến độ', fr: ['FR-45'], path: '/projects/:projectId/reports/progress', actors: [{ ...PM, channels: W }, CO_W], params: z.object({ ...reportFilters, period: z.enum(['DAY', 'WEEK', 'MONTH']) }), returns: 'DAY: hoạt động trong ngày; WEEK/MONTH: số theo trạng thái, đúng hạn, trễ hạn, PPC từng tuần (ppc())' }),
   REPORT_QUALITY: def({ title: 'Báo cáo chất lượng', fr: ['FR-46'], path: '/projects/:projectId/reports/quality', actors: [{ ...PM, channels: W }, CO_W, QC_W], params: z.object({ ...reportFilters, timing: z.enum(POINT_TIMINGS).optional() }), returns: '{ byCrew[], byWorkType[], waitHours: { avg, max }, failures[{ inspectionId, taskCode, pointName, criterion, defect, crewCode, externalCause }], weekly[] }' }),

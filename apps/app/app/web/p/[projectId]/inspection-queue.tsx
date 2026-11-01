@@ -1,0 +1,223 @@
+// MH-W20 Hàng chờ kiểm trên Web
+import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import {
+  INSPECTION_REQUEST_TYPE_LABEL,
+  INSPECTION_REQUEST_TYPES,
+  SCREENS,
+  WARNING_LABEL,
+  inspectionQueueRowSchema,
+} from '@vinacon/shared';
+import { z } from 'zod';
+import { useQ } from '../../../../src/api/hooks';
+import { fmtDate, fmtNumber } from '../../../../src/format';
+import { useSession } from '../../../../src/session';
+import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
+import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
+import { StatusChip } from '../../../../src/ui/StatusChip';
+import { color, font } from '../../../../src/ui/theme';
+
+export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W20')!;
+
+const queueSchema = z.array(inspectionQueueRowSchema);
+const structureSchema = z.object({
+  sections: z.array(z.object({
+    areas: z.array(z.object({ id: z.number(), code: z.string(), name: z.string() })),
+  })),
+});
+const projectSchema = z.object({ thresholds: z.object({ inspectionWaitHours: z.number() }) });
+type QueueRow = z.infer<typeof inspectionQueueRowSchema>;
+type RequestType = QueueRow['requestType'];
+
+const PAGE_SIZE = 10;
+
+export default function WebInspectionQueueScreen() {
+  const { projectId: rawProjectId, requestIds: rawRequestIds } = useLocalSearchParams<{ projectId: string; requestIds?: string | string[] }>();
+  const projectId = Number(rawProjectId);
+  const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
+  const { width } = useWindowDimensions();
+  const compact = width < 1100;
+  const { me } = useSession();
+  const project = me?.projects.find((item) => item.id === projectId);
+  const canView = Boolean(project?.roles.includes('QC')) && me?.channel === 'WEB';
+  const [areaId, setAreaId] = useState('');
+  const [requestType, setRequestType] = useState<RequestType | ''>('');
+  const [page, setPage] = useState(1);
+  const requestIds = Array.isArray(rawRequestIds) ? rawRequestIds[0] : rawRequestIds;
+
+  const queueQuery = useQ('INSPECTION_QUEUE', {
+    projectId,
+    ...(requestIds ? { requestIds } : {}),
+    ...(areaId ? { areaId: Number(areaId) } : {}),
+    ...(requestType ? { type: requestType } : {}),
+  }, { enabled: validProjectId && canView });
+  const structureQuery = useQ('PROJECT_STRUCTURE', { projectId }, { enabled: validProjectId && canView });
+  const projectQuery = useQ('PROJECT', { projectId }, { enabled: validProjectId && canView });
+
+  const parsedRows = queueSchema.safeParse(queueQuery.data);
+  const rows = parsedRows.success ? parsedRows.data : [];
+  const structure = structureSchema.safeParse(structureQuery.data);
+  const areas = structure.success ? structure.data.sections.flatMap((section) => section.areas) : [];
+  const projectInfo = projectSchema.safeParse(projectQuery.data);
+  const inspectionWaitHours = projectInfo.success ? projectInfo.data.thresholds.inspectionWaitHours : null;
+  const areaOptions: SelectOption[] = [
+    { value: '', label: 'Tất cả' },
+    ...areas.map((area) => ({ value: String(area.id), label: `${area.code} · ${area.name}` })),
+  ];
+  const requestTypeOptions: SelectOption[] = [
+    { value: '', label: 'Tất cả' },
+    ...INSPECTION_REQUEST_TYPES.map((value) => ({ value, label: INSPECTION_REQUEST_TYPE_LABEL[value] })),
+  ];
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const pageRows = rows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const firstRow = rows.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
+  const lastRow = Math.min(safePage * PAGE_SIZE, rows.length);
+  const error = queueQuery.error ?? structureQuery.error ?? projectQuery.error;
+
+  const columns: DataColumn<QueueRow>[] = [
+    { key: 'task', label: 'Công việc', width: 200, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.taskCode} {row.taskName}</Text> },
+    { key: 'point', label: 'Mốc kiểm', width: 170, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.pointName}</Text> },
+    { key: 'type', label: 'Loại', width: 120, render: (row) => <StatusChip label={requestTypeLabel(row)} colorName="blue" numberOfLines={1} /> },
+    { key: 'crew', label: 'Tổ', width: 130, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.crewName ?? row.crewCode ?? '—'}</Text> },
+    { key: 'area', label: 'Khu vực', width: 70, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.areaCode}</Text> },
+    { key: 'queuedAt', label: 'Vào hàng', width: 150, render: (row) => <Text numberOfLines={1} style={styles.cell}>{formatQueueDateTime(row.queuedAt)}</Text> },
+    { key: 'waiting', label: 'Đã chờ', width: 100, render: (row) => <Text numberOfLines={1} style={styles.cell}>{formatWaiting(row.waitingHours)}</Text> },
+    {
+      key: 'warning',
+      label: 'Cảnh báo',
+      width: 212,
+      render: (row) => row.overdue
+        ? <OverdueChip hours={inspectionWaitHours} />
+        : <View />,
+    },
+  ];
+
+  function openTask(taskId: number) {
+    router.push(`/web/p/${projectId}/tasks/${taskId}` as never);
+  }
+
+  if (!validProjectId) return <Text style={styles.state}>Không tìm thấy dự án.</Text>;
+  if (!canView) return <Text style={styles.state}>Màn hình này dành cho QC trên Web.</Text>;
+
+  return (
+    <ScrollView contentContainerStyle={styles.page}>
+      <View style={[styles.heading, compact && styles.headingCompact]}>
+        <Text style={styles.title}>{SCREEN.name}</Text>
+        <View style={styles.readOnlyBadge}>
+          <Text style={styles.readOnlyText}>Chỉ xem · ghi kết quả trên ứng dụng điện thoại</Text>
+        </View>
+      </View>
+      {error ? <Text accessibilityRole="alert" style={styles.error}>{error instanceof Error ? error.message : 'Không tải được hàng chờ kiểm.'}</Text> : null}
+      <View style={[styles.filterRow, compact && styles.filterRowCompact]}>
+        <View style={styles.filterItem}>
+          <SelectField
+            label="Khu vực"
+            value={areaId}
+            options={areaOptions}
+            onChange={(value) => { setAreaId(value); setPage(1); }}
+            style={styles.webSelect}
+            labelStyle={styles.webFilterLabel}
+            valueStyle={styles.webFilterValue}
+          />
+        </View>
+        <View style={styles.filterItem}>
+          <SelectField
+            label="Loại mốc"
+            value={requestType}
+            options={requestTypeOptions}
+            onChange={(value) => { setRequestType(value as RequestType | ''); setPage(1); }}
+            style={styles.webSelect}
+            labelStyle={styles.webFilterLabel}
+            valueStyle={styles.webFilterValue}
+          />
+        </View>
+      </View>
+      <Text style={styles.caption}>
+        Số liệu lúc {formatQueueDateTime(new Date(queueQuery.dataUpdatedAt || Date.now()).toISOString())} · sắp theo thời gian đã chờ, lâu nhất lên đầu · mọi QC của dự án thấy cùng hàng chờ
+      </Text>
+      {queueQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
+      <DataTable
+        columns={columns}
+        rows={pageRows}
+        tableWidth={1152}
+        getRowKey={(row) => row.requestId}
+        onRowPress={(row) => openTask(row.taskId)}
+        emptyLabel="Không có yêu cầu kiểm đang chờ."
+      />
+      <View style={styles.pagination}>
+        <Text style={styles.paginationText}>{firstRow}–{lastRow} trên {rows.length}</Text>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: safePage <= 1 }} disabled={safePage <= 1} onPress={() => setPage((current) => Math.max(1, current - 1))}>
+          <Text style={[styles.paginationText, safePage <= 1 && styles.paginationDisabled]}>‹ Trước</Text>
+        </Pressable>
+        <Text style={styles.paginationText}>Trang {safePage}</Text>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: safePage >= pageCount }} disabled={safePage >= pageCount} onPress={() => setPage((current) => Math.min(pageCount, current + 1))}>
+          <Text style={[styles.paginationText, safePage >= pageCount && styles.paginationDisabled]}>Sau ›</Text>
+        </Pressable>
+      </View>
+      <Text style={styles.footerNote}>
+        {inspectionWaitHours === null
+          ? `Chờ ${WARNING_LABEL.INSPECTION_WAIT_OVERDUE} thì có nhãn ${WARNING_LABEL.ATTENTION}; QC được nhắc và Điều phối viên phụ trách được báo. Ghi kết quả kiểm trên ứng dụng điện thoại.`
+          : `Chờ quá ${fmtNumber(inspectionWaitHours)} giờ thì có nhãn ${WARNING_LABEL.ATTENTION}; QC được nhắc và Điều phối viên phụ trách được báo. Ghi kết quả kiểm trên ứng dụng điện thoại.`}
+      </Text>
+    </ScrollView>
+  );
+}
+
+function OverdueChip({ hours }: { hours: number | null }) {
+  const label = hours === null
+    ? WARNING_LABEL.ATTENTION
+    : `${WARNING_LABEL.ATTENTION} · Chờ kiểm quá ${fmtNumber(hours)} giờ`;
+  return <StatusChip label={label} colorName="orange" style={styles.warningChip} numberOfLines={1} />;
+}
+
+function requestTypeLabel(row: QueueRow): string {
+  return row.isSupplementary
+    ? INSPECTION_REQUEST_TYPE_LABEL.SUPPLEMENTARY
+    : INSPECTION_REQUEST_TYPE_LABEL[row.requestType];
+}
+
+function formatQueueDateTime(value: string): string {
+  const date = new Date(value);
+  const time = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(date);
+  return `${time} ${fmtDate(value.slice(0, 10))}`;
+}
+
+function formatWaiting(value: number): string {
+  const totalMinutes = Math.max(0, Math.round(value * 60));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours > 0 && minutes > 0) return `${fmtNumber(hours)} giờ ${fmtNumber(minutes)} phút`;
+  if (hours > 0) return `${fmtNumber(hours)} giờ`;
+  return `${fmtNumber(minutes)} phút`;
+}
+
+const styles = StyleSheet.create({
+  page: { flexGrow: 1, gap: 16, backgroundColor: color.bg },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  headingCompact: { alignItems: 'flex-start', flexDirection: 'column' },
+  title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
+  readOnlyBadge: { alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 14, backgroundColor: '#E5E7EB' },
+  readOnlyText: { color: '#374151', fontFamily: font.family, fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  filterRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  filterRowCompact: { flexWrap: 'wrap' },
+  filterItem: { width: 200, maxWidth: '100%' },
+  webSelect: { minHeight: 36, height: 36, borderRadius: 8 },
+  webFilterLabel: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  webFilterValue: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  caption: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  cell: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  warningChip: { borderWidth: 1, borderColor: color.status.orange[1], borderRadius: 4 },
+  pagination: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
+  paginationText: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  paginationDisabled: { opacity: 0.55 },
+  footerNote: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  error: { color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  state: { padding: 16, color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+});

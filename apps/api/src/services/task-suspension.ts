@@ -35,7 +35,10 @@ export async function applyHeldInspections(trx: Trx, taskId: number, suspendedAt
     ])
     .where('inspection.task_id', '=', String(taskId))
     .where('inspection.apply_status', '=', 'HELD')
-    .where('inspection.recorded_at', '>=', suspendedAt)
+      .where((eb) => eb.or([
+        eb('inspection.recorded_at', '>=', suspendedAt),
+        eb('inspection.received_at', '>=', suspendedAt),
+      ]))
     .where(sql<boolean>`NOT EXISTS (
       SELECT 1 FROM task_status_history history
       WHERE history.inspection_id = inspection.id

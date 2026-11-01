@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useQ } from '../api/hooks';
 import { notificationFeedSchema } from '../notifications';
-import { color } from './theme';
+import { color, font } from './theme';
 
 export function NotificationBell({ style, compact = false }: { style?: StyleProp<ViewStyle>; compact?: boolean }) {
   const query = useQ('NOTIFICATIONS', { page: 1, pageSize: 1 });
@@ -28,6 +28,6 @@ const styles = StyleSheet.create({
   button: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   compact: { height: 48 },
   icon: { width: 24, height: 24 },
-  badge: { position: 'absolute', top: 1, right: 0, minWidth: 17, height: 17, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: '#DC2626' },
-  badgeText: { color: color.bg, fontSize: 10, lineHeight: 13, fontWeight: '700' },
+  badge: { position: 'absolute', top: 2, left: 22, minWidth: 18, height: 18, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: color.status.red[1] },
+  badgeText: { color: color.bg, fontFamily: font.family, fontSize: font.web.small, lineHeight: 16, fontWeight: '500' },
 });

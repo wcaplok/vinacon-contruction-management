@@ -1,13 +1,16 @@
+// MH-M20 Mục chờ gửi
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { PROGRESS_STEPS, PROGRESS_STEP_LABEL } from '@vinacon/shared';
+import { PROGRESS_STEPS, PROGRESS_STEP_LABEL, SCREENS } from '@vinacon/shared';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useSession } from '../../src/session';
 import { readOutbox, subscribeOutbox, type OutboxItem } from '../../src/offline/queue';
 import type { OutboxStatus } from '../../src/offline/queue-state';
 import { fmtDateTime } from '../../src/format';
 import { color, font } from '../../src/ui/theme';
+
+export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M20')!;
 
 export default function OutboxScreen() {
   const { me, selectedProjectId } = useSession();
@@ -47,7 +50,7 @@ export default function OutboxScreen() {
           <Text style={styles.backText}>‹</Text>
         </Pressable>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Mục chờ gửi</Text>
+            <Text style={styles.headerTitle}>{SCREEN.name}</Text>
           <Text numberOfLines={1} style={styles.projectName}>{project ? `${project.code} ${project.name}` : 'VINACON'}</Text>
         </View>
       </View>

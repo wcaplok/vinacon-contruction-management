@@ -32,15 +32,17 @@ export async function authorize(
     if (code === 'REVIEW_REQUEST_DECIDE' && ctx.channel === 'MOBILE' && inputDecision(input) !== 'KEEP') continue;
       const hasCurrentScope = await scopeAllows(ctx, actor.role, actor.scope, input);
       const inputRecord = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
-        const allowsHistoricalCrewScope = code === 'PROGRESS_UPDATE'
-          || (code === 'ISSUE_CREATE' && typeof inputRecord.clientUuid === 'string')
-          || (code === 'TASK_REPORT_FIXED' && typeof inputRecord.deviceTime === 'string');
+      const allowsHistoricalCrewScope = code === 'PROGRESS_UPDATE'
+        || (code === 'ISSUE_CREATE' && typeof inputRecord.clientUuid === 'string')
+        || ((code === 'TASK_REPORT_DONE' || code === 'TASK_REPORT_FIXED') && typeof inputRecord.deviceTime === 'string');
       const hasHistoricalOfflineScope = !hasCurrentScope
         && allowsHistoricalCrewScope
         && def.offline === true
         && ctx.channel === 'MOBILE'
         && await hasHistoricalCrewOfTaskScope(ctx, actor.role, inputRecord);
-      const allowsHistoricalQcScope = code === 'INSPECTION_RECORD' || code === 'PHOTO_UPLOAD';
+      const allowsHistoricalQcScope = code === 'INSPECTION_RECORD'
+        || code === 'PHOTO_UPLOAD'
+        || (code === 'ISSUE_CREATE' && typeof inputRecord.clientUuid === 'string');
       const hasHistoricalQcAccess = !hasCurrentScope
         && allowsHistoricalQcScope
         && def.offline === true

@@ -149,9 +149,11 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 const SENSITIVE_KEYS = new Set(['password_hash', 'token_hash', 'access_token', 'refresh_token', 'session_token']);
-const OMITTED_FIELDS = new Set(['id', 'created_at', 'updated_at', 'client_uuid']);
+const OMITTED_FIELDS = new Set(['id', 'created_at', 'updated_at', 'client_uuid', 'must_change_password']);
 
 type AuditValues = Record<string, unknown>;
+
+type AuditForeignKey = 'work_type_id' | 'version_id' | 'point_id' | 'exception_id' | 'inspection_id';
 
 export const AUDIT_LOG: QueryHandler<'AUDIT_LOG'> = async (ctx, params) => {
   const page = params.page;
@@ -218,7 +220,7 @@ export const AUDIT_LOG: QueryHandler<'AUDIT_LOG'> = async (ctx, params) => {
       'log.action as action',
       'log.object_type as objectType',
       'log.object_id as objectId',
-      'log.project_id as projectId',
+        resolvedProjectIdSql().as('projectId'),
       'log.old_values as oldValues',
       'log.new_values as newValues',
       'log.reason as reason',
@@ -270,14 +272,13 @@ function createScopedQuery(
     .leftJoin('account as actor', 'actor.id', 'log.actor_id');
 
   if (isCompanyMode) {
-    query = query.where((expression) => expression.or([
-      expression('log.project_id', 'is', null),
-      expression('log.object_type', 'in', [...COMPANY_OBJECT_TYPES]),
-    ]));
+    query = query.where('log.object_type', 'in', [...COMPANY_OBJECT_TYPES]);
   } else if (projectIds.length === 0) {
     query = query.where(sql<boolean>`false`);
   } else {
-    query = query.where('log.project_id', 'in', projectIds.map(String));
+    query = query.where(sql<boolean>`
+      ${resolvedProjectIdSql()} IN (${sql.join(projectIds.map((projectId) => sql`${String(projectId)}`))})
+    `);
     if (coordinatorScopes.length > 0) {
       const scopeClauses = coordinatorScopes
         .filter((scope) => scope.areaIds.length > 0)
@@ -290,11 +291,87 @@ function createScopedQuery(
   return query;
 }
 
+function resolvedProjectIdSql() {
+  return sql<string | null>`COALESCE(
+    log.project_id::text,
+    CASE log.object_type
+      WHEN 'catalog_version' THEN (
+        SELECT scopedType.project_id::text
+        FROM work_type scopedType
+        WHERE scopedType.id = COALESCE(
+          (SELECT scopedVersion.work_type_id FROM catalog_version scopedVersion WHERE scopedVersion.id::text = log.object_id),
+          ${auditForeignKey('work_type_id')}
+        )
+      )
+      WHEN 'checklist_item' THEN (
+        SELECT scopedType.project_id::text
+        FROM catalog_version scopedVersion
+        JOIN work_type scopedType ON scopedType.id = scopedVersion.work_type_id
+        WHERE scopedVersion.id = COALESCE(
+          (SELECT scopedItem.version_id FROM checklist_item scopedItem WHERE scopedItem.id::text = log.object_id),
+          ${auditForeignKey('version_id')}
+        )
+      )
+      WHEN 'inspection_point' THEN (
+        SELECT scopedType.project_id::text
+        FROM catalog_version scopedVersion
+        JOIN work_type scopedType ON scopedType.id = scopedVersion.work_type_id
+        WHERE scopedVersion.id = COALESCE(
+          (SELECT scopedPoint.version_id FROM inspection_point scopedPoint WHERE scopedPoint.id::text = log.object_id),
+          ${auditForeignKey('version_id')}
+        )
+      )
+      WHEN 'inspection_criterion' THEN (
+        SELECT scopedType.project_id::text
+        FROM inspection_point scopedPoint
+        JOIN catalog_version scopedVersion ON scopedVersion.id = scopedPoint.version_id
+        JOIN work_type scopedType ON scopedType.id = scopedVersion.work_type_id
+        WHERE scopedPoint.id = COALESCE(
+          (SELECT scopedCriterion.point_id FROM inspection_criterion scopedCriterion WHERE scopedCriterion.id::text = log.object_id),
+          ${auditForeignKey('point_id')}
+        )
+      )
+      WHEN 'start_exception_item' THEN (
+        SELECT scopedTask.project_id::text
+        FROM start_exception scopedException
+        JOIN task scopedTask ON scopedTask.id = scopedException.task_id
+        WHERE scopedException.id = COALESCE(
+          (SELECT scopedItem.exception_id FROM start_exception_item scopedItem WHERE scopedItem.id::text = log.object_id),
+          ${auditForeignKey('exception_id')}
+        )
+      )
+      WHEN 'criterion_result' THEN (
+        SELECT scopedTask.project_id::text
+        FROM inspection scopedInspection
+        JOIN task scopedTask ON scopedTask.id = scopedInspection.task_id
+        WHERE scopedInspection.id = COALESCE(
+          (SELECT scopedResult.inspection_id FROM criterion_result scopedResult WHERE scopedResult.id::text = log.object_id),
+          ${auditForeignKey('inspection_id')}
+        )
+      )
+      WHEN 'inspection_photo' THEN (
+        SELECT scopedTask.project_id::text
+        FROM inspection scopedInspection
+        JOIN task scopedTask ON scopedTask.id = scopedInspection.task_id
+        WHERE scopedInspection.id = COALESCE(
+          (SELECT scopedPhoto.inspection_id FROM inspection_photo scopedPhoto WHERE scopedPhoto.id::text = log.object_id),
+          ${auditForeignKey('inspection_id')}
+        )
+      )
+      ELSE NULL
+    END
+  )`;
+}
+
+function auditForeignKey(field: AuditForeignKey) {
+  return sql<bigint | null>`NULLIF(COALESCE(log.new_values ->> ${field}, log.old_values ->> ${field}), '')::bigint`;
+}
+
 // Cần xác thực khi khảo sát thực tế: Điều phối viên có được xem nhật ký các đối tượng cấp dự án ngoài khu vực phụ trách không?
 function coordinatorAreaCondition(projectId: number, areaIds: number[]) {
   const areaList = sql.join(areaIds.map((areaId) => sql`${areaId}`));
   return sql<boolean>`(
-    log.project_id = ${projectId}
+      ${resolvedProjectIdSql()} = ${String(projectId)}
     AND CASE
       WHEN log.object_type = 'task' THEN EXISTS (
         SELECT 1 FROM task scopedTask
@@ -425,6 +502,7 @@ function coordinatorAreaCondition(projectId: number, areaIds: number[]) {
           AND scopedTask.area_id IN (${areaList})
       )
       WHEN log.object_type IN ('project', 'project_threshold', 'project_crew', 'work_type', 'catalog_version') THEN true
+      WHEN log.object_type IN ('checklist_item', 'inspection_point', 'inspection_criterion') THEN true
       ELSE false
     END
   )`;

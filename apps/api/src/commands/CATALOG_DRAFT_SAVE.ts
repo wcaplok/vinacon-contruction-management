@@ -61,6 +61,6 @@ export const CATALOG_DRAFT_SAVE: CommandHandler<'CATALOG_DRAFT_SAVE'> = async (r
         sort_order: criterionOrder,
       }))).execute();
     }
-  });
+  }, { reason: input.changeNote?.trim() || null });
   return { ok: true, id: null } satisfies CommandResult;
 };

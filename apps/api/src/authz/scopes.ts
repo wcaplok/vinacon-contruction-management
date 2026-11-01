@@ -191,20 +191,28 @@ export async function hasHistoricalQcScope(ctx: RequestCtx, role: Role, data: Re
   const deviceTime = new Date(data.deviceTime);
   if (!Number.isFinite(deviceTime.getTime())) return false;
   const requestId = readId(data.requestId);
-  if (requestId === null) return false;
-  const row = await db.selectFrom('inspection_request as request')
-    .innerJoin('task as task', 'task.id', 'request.task_id')
-    .innerJoin('project_member as member', (join) => join
-      .onRef('member.project_id', '=', 'task.project_id')
-      .on('member.account_id', '=', String(ctx.accountId))
-      .on('member.role', '=', 'QC')
-      .on(sql<boolean>`member.valid_from <= (${deviceTime}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`)
-      .on((eb) => eb.or([
-        eb('member.valid_to', 'is', null),
-        sql<boolean>`member.valid_to >= (${deviceTime}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`,
-      ])))
-    .select('request.id')
-    .where('request.id', '=', String(requestId))
+  const taskId = readId(data.taskId);
+  if (requestId === null && taskId === null) return false;
+
+  const task = taskId !== null
+    ? await db.selectFrom('task').select('project_id as projectId').where('id', '=', String(taskId)).executeTakeFirst()
+    : await db.selectFrom('inspection_request as request')
+      .innerJoin('task as task', 'task.id', 'request.task_id')
+      .select('task.project_id as projectId')
+      .where('request.id', '=', String(requestId))
+      .executeTakeFirst();
+  if (!task) return false;
+
+  const row = await db.selectFrom('project_member as member')
+    .select('member.id')
+    .where('member.project_id', '=', String(task.projectId))
+    .where('member.account_id', '=', String(ctx.accountId))
+    .where('member.role', '=', 'QC')
+    .where('member.valid_from', '<=', deviceTime)
+    .where((eb) => eb.or([
+      eb('member.valid_to', 'is', null),
+      eb('member.valid_to', '>=', deviceTime),
+    ]))
     .executeTakeFirst();
   return Boolean(row);
 }

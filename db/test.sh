@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Chạy kiểm chứng CSDL trong MỘT phiên psql (test.sql và test_002.sql dùng chung bảng tạm). Cần chạy sau reset.sh.
+# Chạy kiểm chứng CSDL trong MỘT phiên psql (test.sql và test_002.sql dùng chung bảng tạm). Cần chạy sau reset.sh trên cùng CSDL kiểm thử.
 set -euo pipefail
 cd "$(dirname "$0")"
-OWNER_URL="${OWNER_URL:-postgres://vinacon_owner:dev@localhost:5432/vinacon}"
+OWNER_URL="${OWNER_URL:-postgres://vinacon_owner:dev@localhost:5432/vinacon_test}"
 OWNER_USER="${OWNER_URL#postgres://}"
 OWNER_USER="${OWNER_USER%%:*}"
 DB="${OWNER_URL##*/}"

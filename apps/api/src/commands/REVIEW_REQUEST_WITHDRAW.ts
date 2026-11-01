@@ -24,7 +24,7 @@ export const REVIEW_REQUEST_WITHDRAW: CommandHandler<'REVIEW_REQUEST_WITHDRAW'> 
       withdrawn_at: sql`now()`,
       withdraw_reason: MESSAGES.LEADER_WITHDRAW_REASON,
     }).where('id', '=', request.id).execute();
-  });
+  }, { reason: MESSAGES.LEADER_WITHDRAW_REASON });
 
   return { ok: true, id: input.reviewRequestId } satisfies CommandResult;
 };

@@ -25,7 +25,7 @@ export const EXCEPTION_DECIDE: CommandHandler<'EXCEPTION_DECIDE'> = async (rawCt
       throw new ApiError('RULE', 'Chỉ quyết định ngoại lệ đang Chờ duyệt', { rule: 'FR-24' });
     }
 
-    await setAction(trx, 'APPROVE_EXCEPTION');
+    await setAction(trx, 'APPROVE_EXCEPTION', note);
     await trx.updateTable('start_exception').set({
         status: input.approve ? EXCEPTION_STATUSES[1] : EXCEPTION_STATUSES[2],
       decided_by: String(ctx.accountId),
@@ -54,7 +54,7 @@ export const EXCEPTION_DECIDE: CommandHandler<'EXCEPTION_DECIDE'> = async (rawCt
     }
 
     await notify(trx, 'EXCEPTION_DECIDED', { exceptionId: Number(exception.id) });
-  });
+  }, { reason: note });
 
   return { ok: true, id: input.exceptionId };
 };

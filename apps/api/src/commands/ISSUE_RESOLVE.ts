@@ -44,7 +44,7 @@ export const ISSUE_RESOLVE: CommandHandler<'ISSUE_RESOLVE'> = async (rawCtx, inp
       .execute();
 
     if (isReporter) {
-      await setAction(trx, 'ISSUE_CLOSE');
+      await setAction(trx, 'ISSUE_CLOSE', resolution);
       await trx.updateTable('issue')
         .set({ status: 'CLOSED' })
         .where('id', '=', issue.id)
@@ -56,7 +56,7 @@ export const ISSUE_RESOLVE: CommandHandler<'ISSUE_RESOLVE'> = async (rawCtx, inp
         recipientAccountIds: reporterRights.map((right) => right.accountId),
       });
     }
-  });
+  }, { reason: resolution });
 
   return { ok: true, id: input.issueId } satisfies CommandResult;
 };

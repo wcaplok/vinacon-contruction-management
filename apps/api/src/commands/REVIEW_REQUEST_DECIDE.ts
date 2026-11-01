@@ -50,7 +50,7 @@ export const REVIEW_REQUEST_DECIDE: CommandHandler<'REVIEW_REQUEST_DECIDE'> = as
     }
 
     await notify(trx, 'REVIEW_DECIDED', { reviewRequestId: Number(request.id) });
-  });
+  }, { reason: input.response.trim() });
 
   return { ok: true, id: input.reviewRequestId } satisfies CommandResult;
 };

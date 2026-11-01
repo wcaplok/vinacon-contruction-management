@@ -1,4 +1,4 @@
-import type { IssueLevel } from '@vinacon/shared';
+import { TASK_STATUS_LABEL, type IssueLevel } from '@vinacon/shared';
 import { requireContext, actionContext } from '../authz/authorize';
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
@@ -23,8 +23,16 @@ export const ISSUE_CREATE: CommandHandler<'ISSUE_CREATE'> = async (rawCtx, input
       isDuplicate: (trx) => findIssue(trx, clientUuid),
       findDuplicate: () => findIssue(db, clientUuid),
       canApply: async (trx) => {
-        const task = await trx.selectFrom('task').select('id').where('id', '=', String(input.taskId)).forUpdate().executeTakeFirst();
+          const task = await trx.selectFrom('task')
+            .select(['id', 'status'])
+            .where('id', '=', String(input.taskId))
+            .forUpdate()
+            .executeTakeFirst();
         if (!task) throw new ApiError('NOT_FOUND', 'Không tìm thấy Công việc');
+          if (task.status === 'CANCELLED') return { ok: false, reason: 'Công việc đã bị hủy' };
+          if (task.status === 'COMPLETED') {
+            return { ok: false, reason: `Công việc đã chuyển sang ${TASK_STATUS_LABEL.COMPLETED}` };
+          }
         return { ok: true };
       },
       store: (trx, applied) => createIssue(trx, input, ctx, applied),
@@ -41,7 +49,12 @@ export const ISSUE_CREATE: CommandHandler<'ISSUE_CREATE'> = async (rawCtx, input
     });
   }
 
-  const id = await withAction(actionContext(ctx), 'ISSUE_CREATE', (trx) => createIssue(trx, input, ctx, true));
+  const id = await withAction(
+    actionContext(ctx),
+    'ISSUE_CREATE',
+    (trx) => createIssue(trx, input, ctx, true),
+    { deviceTime: input.deviceTime ?? null },
+  );
   return { ok: true, id };
 };
 
@@ -144,7 +157,18 @@ async function reporterStillHasTaskRights(
       .executeTakeFirst();
     return Boolean(leader);
   }
-  if (role === 'QC') return true;
+    if (role === 'QC') {
+      const member = await trx.selectFrom('project_member as member')
+        .innerJoin('task as task', 'task.project_id', 'member.project_id')
+        .select('member.id')
+        .where('task.id', '=', String(taskId))
+        .where('member.account_id', '=', String(accountId))
+        .where('member.role', '=', 'QC')
+        .where('member.valid_from', '<=', new Date())
+        .where('member.valid_to', 'is', null)
+        .executeTakeFirst();
+      return Boolean(member);
+    }
   return false;
 }
 

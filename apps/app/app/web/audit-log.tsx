@@ -112,7 +112,7 @@ export default function AuditLogScreen() {
     },
     {
       key: 'values', label: 'Giá trị cũ → mới', width: 210,
-      render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.changes.map((change) => `${change.old ?? '—'} → ${change.new ?? '—'}`).join(' · ') || '—'}</Text>,
+        render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.changes.map((change) => change.field === 'password_changed' ? 'Không hiển thị' : `${change.old ?? '—'} → ${change.new ?? '—'}`).join(' · ') || '—'}</Text>,
     },
     { key: 'reason', label: 'Lý do', width: 202, render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.reason || '—'}</Text> },
   ];

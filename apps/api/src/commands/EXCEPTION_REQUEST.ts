@@ -47,7 +47,7 @@ export const EXCEPTION_REQUEST: CommandHandler<'EXCEPTION_REQUEST'> = async (raw
 
     await notify(trx, 'EXCEPTION_REQUESTED', { exceptionId: Number(exception.id) });
     return Number(exception.id);
-  });
+  }, { reason: input.reason.trim() });
 
   return { ok: true, id } satisfies CommandResult;
 };

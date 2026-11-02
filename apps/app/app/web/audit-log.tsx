@@ -1,12 +1,13 @@
 // MH-W05 Lịch sử thay đổi (Web)
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SCREENS } from '@vinacon/shared';
 import { z } from 'zod';
 import { useQ } from '../../src/api/hooks';
 import { fmtDateTime } from '../../src/format';
 import { useSession } from '../../src/session';
 import { DataTable, type DataColumn } from '../../src/ui/DataTable';
+import { DateField } from '../../src/ui/DateField';
 import { SelectField, type SelectOption } from '../../src/ui/SelectField';
 import { color, font } from '../../src/ui/theme';
 
@@ -136,6 +137,7 @@ export default function AuditLogScreen() {
                 label="Đối tượng"
                 value={objectType}
                 options={objectTypeOptions}
+                searchable
                 onChange={(value) => setFilter(setObjectType, value)}
                 labelStyle={styles.filterLabel}
                 valueStyle={styles.filterValue}
@@ -147,6 +149,7 @@ export default function AuditLogScreen() {
                 label="Người thao tác"
                 value={actorId}
                 options={actorOptions}
+                searchable
                 onChange={(value) => setFilter(setActorId, value)}
                 labelStyle={styles.filterLabel}
                 valueStyle={styles.filterValue}
@@ -158,6 +161,7 @@ export default function AuditLogScreen() {
                 label="Loại thao tác"
                 value={action}
                 options={actionOptions}
+                searchable
                 onChange={(value) => setFilter(setAction, value)}
                 labelStyle={styles.filterLabel}
                 valueStyle={styles.filterValue}
@@ -165,23 +169,25 @@ export default function AuditLogScreen() {
               />
             </View>
             <View style={styles.filterField}>
-              <Text style={styles.filterLabel}>Từ ngày</Text>
-              <TextInput
-                accessibilityLabel="Từ ngày"
+              <DateField
+                label="Từ ngày"
                 value={fromText}
                 onChangeText={(value) => setFilter(setFromText, value)}
                 placeholder="dd/mm/yyyy"
-                style={styles.dateInput}
+                size="compact"
+                editable
+                style={styles.dateField}
               />
             </View>
             <View style={styles.filterField}>
-              <Text style={styles.filterLabel}>Đến ngày</Text>
-              <TextInput
-                accessibilityLabel="Đến ngày"
+              <DateField
+                label="Đến ngày"
                 value={toText}
                 onChangeText={(value) => setFilter(setToText, value)}
                 placeholder="dd/mm/yyyy"
-                style={styles.dateInput}
+                size="compact"
+                editable
+                style={styles.dateField}
               />
             </View>
           </View>
@@ -264,20 +270,8 @@ const styles = StyleSheet.create({
   filterLabel: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   filterValue: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   selectInput: { width: '100%', height: 36, minHeight: 36, paddingVertical: 8, borderRadius: 8 },
-  dateInput: {
+  dateField: {
     width: '100%',
-    height: 36,
-    minHeight: 36,
-    borderWidth: 1,
-    borderColor: color.border,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    color: color.text,
-    fontFamily: font.family,
-    fontSize: 14,
-    lineHeight: 20,
-    outlineWidth: 0,
   },
   cellText: { color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   pagination: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 36, paddingVertical: 8 },

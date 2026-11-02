@@ -35,7 +35,7 @@ export function NetworkStrip() {
     : !connected ? `Mất kết nối · ${pending} mục chờ gửi` : `Đang gửi · ${pending} mục chờ gửi`;
   return (
     <Pressable onPress={() => router.push('/m/outbox')} style={[styles.strip, tone]}>
-      <Text style={[styles.text, attention > 0 && styles.attentionText, connected && attention === 0 && styles.sendingText]}>{message}</Text>
+      <Text style={[styles.text, styles.message, attention > 0 && styles.attentionText, connected && attention === 0 && styles.sendingText]}>{message}</Text>
       <Text style={[styles.text, attention > 0 && styles.attentionText, connected && attention === 0 && styles.sendingText]}>Xem ›</Text>
     </Pressable>
   );
@@ -47,6 +47,7 @@ const styles = StyleSheet.create({
   sending: { backgroundColor: '#DBEAFE' },
   attention: { backgroundColor: '#FEE2E2' },
   text: { color: '#854D0E', fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  message: { flex: 1, minWidth: 0 },
   sendingText: { color: '#1E40AF' },
   attentionText: { color: '#991B1B' },
 });

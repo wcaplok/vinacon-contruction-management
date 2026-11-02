@@ -194,7 +194,7 @@ export default function WebIssuesReportScreen() {
     { key: 'crew', label: 'Tổ', width: 110, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.crewCode ? `${row.crewCode} · ${row.crewName ?? ''}` : 'Chưa phân Tổ'}</Text> },
     { key: 'late', label: 'Tình trạng trễ', width: 150, render: (row) => <Text style={row.isOverdue ? styles.overdueText : styles.tableText}>{row.isOverdue ? 'Đang quá hạn' : 'Thi công xong trễ hạn'}</Text> },
     { key: 'due', label: 'Hạn hiệu lực', width: 112, render: (row) => <Text style={styles.tableText}>{row.effectiveDueDate ? fmtDate(row.effectiveDueDate) : 'Chưa có'}</Text> },
-    { key: 'issues', label: 'Số vướng mắc', width: 106, render: (row) => <LinkedCount count={row.issueCount} ids={row.issueIds} onPress={openIssues} /> },
+    { key: 'issues', label: 'Số vướng mắc', width: 106, interactiveContent: true, render: (row) => <LinkedCount count={row.issueCount} ids={row.issueIds} onPress={openIssues} /> },
     { key: 'openBlocking', label: 'Đang mở / Chặn', width: 112, render: (row) => <Text style={styles.tableText}>{fmtNumber(row.openIssueCount)} / {fmtNumber(row.blockingIssueCount)}</Text> },
     { key: 'categories', label: 'Loại vướng mắc', width: 196, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.categories.map((item) => ISSUE_CATEGORY_LABEL[item as (typeof ISSUE_CATEGORIES)[number]]).join(', ') || 'Chưa có'}</Text> },
   ];

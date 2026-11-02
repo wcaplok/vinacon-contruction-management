@@ -1,9 +1,9 @@
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, StatusBar } from 'react-native';
+import { ActivityIndicator, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { SessionProvider } from '../src/session';
+import { SessionProvider, useSession } from '../src/session';
 import { OfflineSyncService } from '../src/offline/OfflineSyncService';
 import { PushNotificationService } from '../src/notifications/PushNotificationService';
 
@@ -36,9 +36,38 @@ export default function RootLayout() {
           <SessionProvider>
             <OfflineSyncService />
               <PushNotificationService />
-            <Stack screenOptions={{ headerShown: false }} />
+            <AppNavigator />
           </SessionProvider>
         </QueryClientProvider>
       </SafeAreaProvider>
   );
 }
+
+function AppNavigator() {
+  const { isReady, token, me } = useSession();
+  const authenticated = Boolean(token && me);
+
+  return (
+    <View style={styles.root}>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={!isReady || !authenticated}>
+          <Stack.Screen name="login" />
+        </Stack.Protected>
+        <Stack.Protected guard={isReady && authenticated}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="account" />
+          <Stack.Screen name="notifications" />
+          <Stack.Screen name="web" />
+          <Stack.Screen name="m" />
+          <Stack.Screen name="dev/components" />
+        </Stack.Protected>
+      </Stack>
+      {!isReady ? <View style={styles.loadingOverlay}><ActivityIndicator size="large" color="#1D4ED8" /></View> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  loadingOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+});

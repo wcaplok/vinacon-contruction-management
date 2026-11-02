@@ -13,11 +13,10 @@ import {
 } from '@vinacon/shared';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
-import { useCmd, useQ } from '../../../../../src/api/hooks';
+import { useQ } from '../../../../../src/api/hooks';
 import { useSession } from '../../../../../src/session';
-import { fmtDate, fmtDue, fmtQty } from '../../../../../src/format';
+import { fmtDue, fmtQty } from '../../../../../src/format';
 import { Button } from '../../../../../src/ui/Button';
-import { ConfirmDialog } from '../../../../../src/ui/ConfirmDialog';
 import { DataTable, type DataColumn } from '../../../../../src/ui/DataTable';
 import { DateField } from '../../../../../src/ui/DateField';
 import { SelectField, type SelectOption } from '../../../../../src/ui/SelectField';
@@ -36,16 +35,6 @@ const structureSchema = z.object({
 });
 const workTypesSchema = z.array(z.object({ id: z.number(), code: z.string(), name: z.string(), isActive: z.boolean() }));
 const crewsSchema = z.array(z.object({ crewId: z.number(), code: z.string(), name: z.string(), leftOn: z.string().nullable() }));
-const detailSchema = z.object({
-  id: z.number(), code: z.string(), name: z.string(), areaCode: z.string(), areaName: z.string(),
-  workTypeCode: z.string(), workTypeName: z.string(), catalogVersionNo: z.number(),
-    plannedStartDate: z.string(), effectiveDueDate: z.string(), dueDate: z.string(), suspendedDays: z.number(),
-    plannedQuantity: z.number().nullable(), unit: z.string().nullable(),
-  status: z.string(), everAssigned: z.boolean(),
-  predecessors: z.array(z.object({ id: z.number(), code: z.string(), name: z.string(), status: z.string() })),
-  allowedActions: z.array(z.object({ action: z.string(), label: z.string(), enabled: z.boolean(), disabledReason: z.string().nullable() })),
-});
-
 const warningFilters = ['DUE_SOON', 'OVERDUE', 'BLOCKING_ISSUE', 'ATTENTION'] as const;
 type WarningFilter = (typeof warningFilters)[number];
 type SearchParam = string | string[] | undefined;
@@ -102,8 +91,6 @@ export default function TaskTrackingScreen() {
   const isActiveProject = project?.status === 'ACTIVE';
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [page, setPage] = useState(1);
-  const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const trackingParams = useMemo(() => ({
@@ -119,21 +106,18 @@ export default function TaskTrackingScreen() {
     ...(filters.from ? { from: filters.from } : {}),
     ...(filters.to ? { to: filters.to } : {}),
     ...(filters.q.trim() ? { q: filters.q.trim() } : {}),
-      ...(firstParam(idsParam) ? { ids: firstParam(idsParam) } : {}),
-      ...(canCoordinate ? { myAreasOnly: filters.myAreasOnly } : {}),
-      }), [projectId, page, filters, canCoordinate, idsParam]);
+    ...(firstParam(idsParam) ? { ids: firstParam(idsParam) } : {}),
+    ...(canCoordinate ? { myAreasOnly: filters.myAreasOnly } : {}),
+  }), [projectId, page, filters, canCoordinate, idsParam]);
   const trackingQuery = useQ('TASK_TRACKING', trackingParams, { enabled: projectId > 0 });
   const structureQuery = useQ('PROJECT_STRUCTURE', { projectId }, { enabled: projectId > 0 });
   const workTypesQuery = useQ('WORK_TYPES', { projectId }, { enabled: projectId > 0 });
   const crewsQuery = useQ('PROJECT_CREWS', { projectId }, { enabled: projectId > 0 });
-  const detailQuery = useQ('TASK', { taskId: selectedTaskId ?? 0 }, { enabled: selectedTaskId !== null });
-  const deleteTask = useCmd('TASK_DELETE', { invalidate: ['TASK_TRACKING', 'TASK'] });
 
   const tracking = trackingSchema.safeParse(trackingQuery.data);
   const structure = structureSchema.safeParse(structureQuery.data);
   const workTypes = workTypesSchema.safeParse(workTypesQuery.data);
   const crews = crewsSchema.safeParse(crewsQuery.data);
-  const detail = detailSchema.safeParse(detailQuery.data);
   const rows = tracking.success ? tracking.data.items : [];
   const total = tracking.success ? tracking.data.total : 0;
   const sections = structure.success ? structure.data.sections : [];
@@ -141,7 +125,6 @@ export default function TaskTrackingScreen() {
   const areas = (selectedSection?.areas ?? sections.flatMap((section) => section.areas)).filter((area) => area.isActive);
   const workTypeRows = workTypes.success ? workTypes.data.filter((item) => item.isActive) : [];
   const crewRows = crews.success ? crews.data.filter((item) => item.leftOn === null) : [];
-  const selectedDetail = detail.success ? detail.data : null;
 
   const sectionOptions: SelectOption[] = sections.filter((section) => section.isActive).map((section) => ({ value: String(section.id), label: `${section.code} ${section.name}` }));
   const areaOptions: SelectOption[] = areas.map((area) => ({ value: String(area.id), label: `${area.code} ${area.name}` }));
@@ -172,20 +155,17 @@ export default function TaskTrackingScreen() {
       q: firstParam(queryParam) ?? '',
     }));
     setPage(1);
-    setSelectedTaskId(null);
   }, [sectionIdParam, areaIdParam, workTypeIdParam, crewIdParam, statusParam, warningParam, fromParam, toParam, queryParam]);
 
   function updateFilter(key: keyof Filters, value: string | boolean) {
     setFilters((current) => ({ ...current, [key]: value }));
     setPage(1);
-    setSelectedTaskId(null);
     setMessage(null);
   }
 
   function clearFilters() {
     setFilters({ ...initialFilters, myAreasOnly: canCoordinate });
     setPage(1);
-    setSelectedTaskId(null);
   }
 
   const columns: DataColumn<TaskCardDto>[] = [
@@ -199,32 +179,7 @@ export default function TaskTrackingScreen() {
       { key: 'warning', label: 'Cảnh báo', width: 182, render: (row) => <WarningChips warnings={row.warnings} webLayout /> },
   ];
 
-  async function removeTask() {
-    if (selectedTaskId === null) return;
-    try {
-      await deleteTask.mutateAsync({ taskId: selectedTaskId });
-      setConfirmDelete(false);
-      setSelectedTaskId(null);
-      setMessage('Đã xóa Công việc.');
-    } catch (error) {
-      setConfirmDelete(false);
-      setMessage(error instanceof Error ? error.message : 'Không thể xóa Công việc.');
-    }
-  }
-
-  function openAction(action: string) {
-    if (!selectedDetail) return;
-    if (action === 'ASSIGN') router.push(`/web/p/${projectId}/assign?taskId=${selectedDetail.id}` as never);
-    if (action === 'EDIT_DRAFT') router.push(`/web/p/${projectId}/tasks/edit?taskId=${selectedDetail.id}` as never);
-    if (action === 'SET_PREDECESSORS') router.push(`/web/p/${projectId}/tasks/edit?taskId=${selectedDetail.id}&mode=predecessors` as never);
-    if (action === 'CLONE') router.push(`/web/p/${projectId}/tasks/edit?taskId=${selectedDetail.id}&mode=clone` as never);
-    if (action === 'DELETE') setConfirmDelete(true);
-    if (action === 'REVOKE') router.push(`/web/p/${projectId}/tasks/${selectedDetail.id}` as never);
-      if (action === 'WRITE_LOG') router.push(`/web/p/${projectId}/tasks/${selectedDetail.id}` as never);
-    if (action === 'REVIEW_DECIDE') router.push(`/web/p/${projectId}/review-requests?taskId=${selectedDetail.id}` as never);
-  }
-
-    const hasFilters = Boolean(filters.sectionId || filters.areaId || filters.workTypeId || filters.crewId || filters.status || filters.warning || filters.from || filters.to || filters.q.trim() || firstParam(idsParam));
+  const hasFilters = Boolean(filters.sectionId || filters.areaId || filters.workTypeId || filters.crewId || filters.status || filters.warning || filters.from || filters.to || filters.q.trim() || firstParam(idsParam));
   const error = trackingQuery.error ?? structureQuery.error ?? workTypesQuery.error ?? crewsQuery.error;
 
   return (
@@ -242,52 +197,43 @@ export default function TaskTrackingScreen() {
       {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error instanceof Error ? error.message : 'Không tải được dữ liệu theo dõi Công việc.'}</Text> : null}
 
-        {firstParam(idsParam) ? <View style={styles.drilldownNotice}>
+      {firstParam(idsParam) ? <View style={styles.drilldownNotice}>
           <Text style={styles.drilldownText}>Danh sách mở từ số liệu tổng quan.</Text>
           <Pressable accessibilityRole="button" onPress={() => router.replace(`/web/p/${projectId}/tasks` as never)}><Text style={styles.drilldownLink}>Bỏ lọc số liệu</Text></Pressable>
         </View> : null}
-        <View style={styles.filterPanel}>
+      <View style={styles.filterPanel}>
         <View style={[styles.filterRow, narrow && styles.filterRowNarrow]}>
           <SelectField label="Hạng mục" value={filters.sectionId} options={sectionOptions} placeholder="Tất cả hạng mục" onChange={(value) => {
-            setFilters((current) => ({ ...current, sectionId: value, areaId: '' })); setPage(1); setSelectedTaskId(null);
-          }} style={styles.filterControl} />
-            <SelectField label="Khu vực" value={filters.areaId} options={areaOptions} placeholder={canCoordinate ? 'Khu vực phụ trách' : 'Tất cả khu vực'} onChange={(value) => updateFilter('areaId', value)} style={styles.filterControl} />
-          <SelectField label="Loại công việc" value={filters.workTypeId} options={workTypeOptions} placeholder="Tất cả loại" onChange={(value) => updateFilter('workTypeId', value)} style={styles.filterControl} />
-          <SelectField label="Trạng thái" value={filters.status} options={statusOptions} placeholder="Tất cả trạng thái" onChange={(value) => updateFilter('status', value as TaskStatus | '')} style={styles.filterControl} />
-          <SelectField label="Tổ" value={filters.crewId} options={crewOptions} placeholder="Tất cả Tổ" onChange={(value) => updateFilter('crewId', value)} style={styles.filterControl} />
+            setFilters((current) => ({ ...current, sectionId: value, areaId: '' })); setPage(1);
+          }} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
+          <SelectField label="Khu vực" value={filters.areaId} options={areaOptions} placeholder={canCoordinate ? 'Khu vực phụ trách' : 'Tất cả khu vực'} onChange={(value) => updateFilter('areaId', value)} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
+          <SelectField label="Loại công việc" value={filters.workTypeId} options={workTypeOptions} placeholder="Tất cả loại" onChange={(value) => updateFilter('workTypeId', value)} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
+          <SelectField label="Trạng thái" value={filters.status} options={statusOptions} placeholder="Tất cả trạng thái" onChange={(value) => updateFilter('status', value as TaskStatus | '')} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
+          <SelectField label="Tổ" value={filters.crewId} options={crewOptions} placeholder="Tất cả Tổ" onChange={(value) => updateFilter('crewId', value)} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
         </View>
         <View style={[styles.filterRow, narrow && styles.filterRowNarrow]}>
-          <SelectField label="Cảnh báo" value={filters.warning} options={warningOptions} placeholder="Tất cả cảnh báo" onChange={(value) => updateFilter('warning', value as WarningFilter | '')} style={styles.filterControl} />
-          <DateField label="Từ ngày" value={filters.from} onChangeText={(value) => updateFilter('from', value)} style={styles.dateControl} />
-          <DateField label="Đến ngày" value={filters.to} onChangeText={(value) => updateFilter('to', value)} style={styles.dateControl} />
-          <View style={styles.searchGroup}>
+          <SelectField label="Cảnh báo" value={filters.warning} options={warningOptions} placeholder="Tất cả cảnh báo" onChange={(value) => updateFilter('warning', value as WarningFilter | '')} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
+          <DateField label="Từ ngày" value={filters.from} onChangeText={(value) => updateFilter('from', value)} size="compact" style={[styles.dateControl, narrow && styles.dateControlNarrow]} />
+          <DateField label="Đến ngày" value={filters.to} onChangeText={(value) => updateFilter('to', value)} size="compact" style={[styles.dateControl, narrow && styles.dateControlNarrow]} />
+          <View style={[styles.searchGroup, narrow && styles.searchGroupNarrow]}>
             <Text style={styles.filterLabel}>Tìm</Text>
             <TextInput accessibilityLabel="Tìm theo mã hoặc tên Công việc" value={filters.q} onChangeText={(value) => updateFilter('q', value)} placeholder="Mã hoặc tên" style={styles.searchInput} />
           </View>
-          <Button kind="secondary" size="compact" label="Xóa lọc" onPress={clearFilters} />
-        </View>
+          <Button kind="secondary" size="compact" label="Xóa lọc" style={styles.clearFiltersButton} onPress={clearFilters} />
       </View>
+    </View>
 
       {trackingQuery.isLoading ? <Text style={styles.muted}>Đang tải danh sách Công việc…</Text> : null}
-      {!trackingQuery.isLoading && rows.length === 0 && canCoordinate && isActiveProject ? (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyTitle}>{hasFilters ? 'Chưa có Công việc phù hợp với bộ lọc.' : 'Dự án chưa có Công việc nào.'}</Text>
-        </View>
-      ) : null}
-
-      <View style={[styles.resultsLayout, narrow && styles.resultsLayoutNarrow]}>
-        <View style={styles.tablePanel}>
-          {rows.length > 0 ? (
-            <DataTable
-              columns={columns}
-              rows={rows}
-              tableWidth={1152}
-              getRowKey={(row) => row.id}
-              onRowPress={(row) => setSelectedTaskId((current) => current === row.id ? null : row.id)}
-              getRowBackgroundColor={(row) => row.id === selectedTaskId ? '#EFF6FF' : undefined}
-            />
-          ) : null}
-          <View style={styles.pagination}>
+      <View style={styles.tablePanel}>
+        <DataTable
+            columns={columns}
+            rows={rows}
+            tableWidth={1152}
+            getRowKey={(row) => row.id}
+            onRowPress={(row) => router.push(`/web/p/${projectId}/tasks/${row.id}` as never)}
+            emptyLabel={hasFilters ? 'Chưa có Công việc phù hợp với bộ lọc.' : 'Dự án chưa có Công việc nào.'}
+        />
+        <View style={styles.pagination}>
             <Text style={styles.pageSummary}>{total === 0 ? '0 trên 0' : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} trên ${total}`}</Text>
             <View style={styles.pageControls}>
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: page <= 1 }} disabled={page <= 1} onPress={() => setPage((current) => Math.max(1, current - 1))}>
@@ -298,56 +244,9 @@ export default function TaskTrackingScreen() {
                 <Text style={[styles.pageControlText, page >= Math.ceil(total / pageSize) && styles.pageControlDisabled]}>Sau ›</Text>
               </Pressable>
             </View>
-          </View>
         </View>
-
-        {selectedTaskId !== null ? (
-          <View style={[styles.detailPanel, narrow && styles.detailPanelNarrow]}>
-            {detailQuery.isLoading ? <Text style={styles.muted}>Đang tải thông tin Công việc…</Text> : null}
-            {detailQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{detailQuery.error instanceof Error ? detailQuery.error.message : 'Không tải được thông tin Công việc.'}</Text> : null}
-            {selectedDetail ? (
-              <>
-                <View style={styles.detailHeading}>
-                  <Text style={styles.detailTitle}>Thông tin Công việc</Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Đóng chi tiết" onPress={() => setSelectedTaskId(null)}><Text style={styles.closeText}>×</Text></Pressable>
-                </View>
-                  <Button kind="secondary" size="compact" label="Xem chi tiết đầy đủ" onPress={() => router.push(`/web/p/${projectId}/tasks/${selectedDetail.id}` as never)} />
-                <Text style={styles.detailCode}>{selectedDetail.code} · {selectedDetail.name}</Text>
-                <Text style={styles.detailLine}>Khu vực: {selectedDetail.areaCode} · {selectedDetail.areaName}</Text>
-                <Text style={styles.detailLine}>Loại công việc: {selectedDetail.workTypeCode} · {selectedDetail.workTypeName} · Danh mục v{selectedDetail.catalogVersionNo}</Text>
-                  <Text style={styles.detailLine}>Ngày bắt đầu: {fmtDate(selectedDetail.plannedStartDate)} · {fmtDue(selectedDetail)}</Text>
-                <Text style={styles.detailLine}>Khối lượng: {selectedDetail.plannedQuantity === null ? 'Chưa khai báo' : `${selectedDetail.plannedQuantity.toString().replace('.', ',')} ${selectedDetail.unit ?? ''}`}</Text>
-                  <View style={styles.predecessorDetail}>
-                    <Text style={styles.detailLine}>Việc tiền nhiệm</Text>
-                    {selectedDetail.predecessors.length === 0 ? <Text style={styles.detailLine}>Chưa khai báo</Text> : null}
-                    {selectedDetail.predecessors.map((item) => (
-                      <View key={item.id} style={[styles.predecessorDetailItem, item.status === 'CANCELLED' && styles.predecessorCancelled]}>
-                        <Text style={styles.predecessorDetailName}>{item.code} · {item.name}</Text>
-                        <TaskStatusChip status={item.status as TaskStatus} />
-                        {item.status === 'CANCELLED' ? <Text style={styles.cancelledNotice}>Đã hủy – cần khai báo lại</Text> : null}
-                      </View>
-                    ))}
-                  </View>
-                {selectedDetail.allowedActions.length > 0 ? (
-                  <View style={styles.detailActions}>
-                    {selectedDetail.allowedActions.map((action) => (
-                      <Button key={action.action} kind={action.action === 'DELETE' ? 'secondary' : 'primary'} size="compact" label={action.label} disabled={!action.enabled} onPress={() => openAction(action.action)} />
-                    ))}
-                  </View>
-                ) : null}
-              </>
-            ) : null}
-          </View>
-        ) : null}
       </View>
 
-      <ConfirmDialog
-        visible={confirmDelete}
-        title={`Xóa Công việc ${selectedDetail?.code ?? ''}?`}
-        message="Chỉ xóa được Công việc Chưa phân tổ chưa từng giao. Công việc đã từng giao sẽ được giữ nguyên."
-        onCancel={() => setConfirmDelete(false)}
-        onConfirm={() => void removeTask()}
-      />
     </ScrollView>
   );
 }
@@ -365,13 +264,15 @@ const styles = StyleSheet.create({
     drilldownLink: { color: '#1D4ED8', fontFamily: font.family, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   filterRow: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 },
   filterRowNarrow: { flexDirection: 'column', alignItems: 'stretch' },
-  filterControl: { width: 200, minWidth: 160, minHeight: 36, height: 36 },
-  dateControl: { width: 200, minWidth: 150 },
+  clearFiltersButton: { alignSelf: 'flex-end' },
+  filterControl: { width: 200, minHeight: 36, height: 36 },
+  filterControlNarrow: { width: '100%', maxWidth: '100%' },
+  dateControl: { width: 200, minWidth: 0 },
+  dateControlNarrow: { width: '100%', maxWidth: '100%' },
   searchGroup: { width: 200, gap: 6 },
+  searchGroupNarrow: { width: '100%', maxWidth: '100%' },
   filterLabel: { color: color.text, fontFamily: font.family, fontSize: 12, lineHeight: 16, fontWeight: '600' },
   searchInput: { height: 36, borderWidth: 1, borderColor: color.border, borderRadius: 8, paddingHorizontal: 10, color: color.text, fontFamily: font.family, fontSize: 14, outlineWidth: 0 },
-  resultsLayout: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
-  resultsLayoutNarrow: { flexDirection: 'column' },
   tablePanel: { flex: 1, minWidth: 0, gap: 12 },
   cell: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   cellStrong: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
@@ -381,21 +282,6 @@ const styles = StyleSheet.create({
   pageControlText: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   pageControlDisabled: { color: '#A3A3A3' },
   pageNumber: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
-  detailPanel: { width: 320, gap: 10, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: '#FFFFFF' },
-  detailPanelNarrow: { width: '100%' },
-  detailHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  detailTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
-  closeText: { color: color.textMuted, fontSize: 24, lineHeight: 24 },
-  detailCode: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  detailLine: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 19 },
-    predecessorDetail: { gap: 6 },
-    predecessorDetailItem: { alignItems: 'flex-start', gap: 4, padding: 8, borderWidth: 1, borderColor: color.border, borderRadius: 8 },
-    predecessorCancelled: { borderColor: '#DC2626', backgroundColor: '#FEF2F2' },
-    predecessorDetailName: { color: color.text, fontFamily: font.family, fontSize: 13, lineHeight: 18, fontWeight: '600' },
-    cancelledNotice: { color: '#991B1B', fontFamily: font.family, fontSize: 12, lineHeight: 16, fontWeight: '600' },
-  detailActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8 },
-  emptyState: { minHeight: 112, alignItems: 'center', justifyContent: 'center', gap: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: color.border, borderRadius: 8, backgroundColor: '#FFFFFF' },
-  emptyTitle: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   muted: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   message: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   error: { color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 20 },

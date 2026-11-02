@@ -19,7 +19,7 @@ export default function WebExceptionsScreen() {
   const projectId = Number(rawProjectId);
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
   const { width } = useWindowDimensions();
-  const narrow = width < 1000;
+  const narrow = width < 1200;
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const canDecide = Boolean(project?.roles.includes('PROJECT_MANAGER')) && me?.channel === 'WEB';

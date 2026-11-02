@@ -173,9 +173,9 @@ export default function AssignTaskScreen() {
     {
       key: 'select', label: 'Chọn', width: 70,
       render: (crew) => (
-        <Pressable accessibilityRole="radio" accessibilityState={{ checked: crew.crewId === selectedCrewId }} onPress={() => setSelectedCrewId(crew.crewId)} style={styles.radioButton}>
+        <View style={styles.radioButton}>
           <Text style={[styles.radioText, crew.crewId === selectedCrewId && styles.radioSelected]}>{crew.crewId === selectedCrewId ? '●' : '○'}</Text>
-        </Pressable>
+        </View>
       ),
     },
     { key: 'crew', label: 'Tổ', width: 250, render: (crew) => <Text style={styles.cell}>{crew.code} {crew.name}</Text> },

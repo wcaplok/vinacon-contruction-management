@@ -21,6 +21,7 @@ export function WarningChips({ warnings, trackingLayout = false, webLayout = fal
       key={`${item.label}-${index}`}
       label={item.label}
       colorName={item.colorName}
+      numberOfLines={webLayout ? 1 : undefined}
       style={trackingLayout || webLayout ? [styles.trackingChip, { borderColor: color.status[item.colorName][1] }] : undefined}
     />
   ));
@@ -42,6 +43,6 @@ export function WarningChips({ warnings, trackingLayout = false, webLayout = fal
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   trackingChip: { borderWidth: 1, borderColor: '#9A3412', borderRadius: 4 },
-  webStack: { alignItems: 'flex-start', gap: 4, marginVertical: 5 },
+  webStack: { maxWidth: '100%', alignItems: 'flex-start', gap: 4, marginVertical: 5 },
   webDetail: { width: '100%', color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 16 },
 });

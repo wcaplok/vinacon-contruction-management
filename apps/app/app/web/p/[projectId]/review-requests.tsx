@@ -43,7 +43,7 @@ export default function ReviewRequestsScreen() {
   const taskIdParam = Array.isArray(rawTaskId) ? rawTaskId[0] : rawTaskId;
   const linkedTaskId = taskIdParam ? Number(taskIdParam) : null;
   const { width } = useWindowDimensions();
-  const narrow = width < 900;
+  const narrow = width < 1200;
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const canCoordinate = Boolean(project?.roles.includes('COORDINATOR')) && me?.channel === 'WEB';
@@ -227,8 +227,8 @@ export default function ReviewRequestsScreen() {
                   ? `Yêu cầu chuyển Đã xét; lịch của Công việc cập nhật ngay như Đổi lịch, hạn và nội dung. Tổ trưởng ${task?.assignment?.leaderName ?? 'phụ trách'} nhận thông báo.`
                   : `Công việc về Chưa phân tổ nếu không chọn Tổ mới; yêu cầu xem xét và kiểm đang chờ chuyển Đã rút, ngoại lệ đã duyệt hết hiệu lực. Điều kiện bắt đầu được rà lại; mốc trước thi công đã Đạt giữ nguyên. Vướng mắc cấp Trong Tổ được chuyển lên Điều phối. Lịch sử Tổ cũ và các lần kiểm giữ nguyên.`}</Text>
               {decision === rescheduleDecision ? <View style={[styles.dateRow, narrow && styles.dateRowNarrow]}>
-                <DateField label="Ngày bắt đầu *" value={plannedStartDate} onChangeText={setPlannedStartDate} style={styles.dateField} />
-                <DateField label="Hạn *" value={dueDate} onChangeText={setDueDate} style={styles.dateField} />
+                <DateField label="Ngày bắt đầu *" value={plannedStartDate} onChangeText={setPlannedStartDate} size="compact" style={styles.dateField} />
+                <DateField label="Hạn *" value={dueDate} onChangeText={setDueDate} size="compact" style={styles.dateField} />
               </View> : null}
               {decision === revokeDecision ? <SelectField label="Tổ mới (không bắt buộc)" value={newCrewId} options={crewOptions} onChange={setNewCrewId} placeholder="Không chọn Tổ mới" /> : null}
               {decision === revokeDecision && crewLoadQuery.error ? <Text style={styles.error}>{crewLoadQuery.error instanceof Error ? crewLoadQuery.error.message : 'Không tải được danh sách Tổ.'}</Text> : null}
@@ -262,12 +262,12 @@ const styles = StyleSheet.create({
   listPanel: { flex: 1, minWidth: 0, gap: 0, backgroundColor: '#FFFFFF' },
   detailPanel: { width: 540, flexShrink: 0, gap: 14, paddingLeft: 24, borderLeftWidth: 1, borderColor: color.border, backgroundColor: '#FFFFFF' },
   panelNarrow: { width: '100%', minWidth: 0, paddingLeft: 0, paddingTop: 16, marginTop: 12, borderLeftWidth: 0, borderTopWidth: 1 },
-  statusTabs: { minHeight: 38, flexDirection: 'row', gap: 16, borderBottomWidth: 1, borderColor: color.border },
+  statusTabs: { minHeight: 38, flexDirection: 'row', flexWrap: 'wrap', gap: 16, borderBottomWidth: 1, borderColor: color.border },
   statusTab: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 2, borderBottomWidth: 2, borderColor: 'transparent' },
   statusTabSelected: { borderColor: color.primary },
   statusTabText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
   statusTabTextSelected: { color: color.primary, fontWeight: '700' },
-  detailHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  detailHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   statusPill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden', color: '#1E40AF', backgroundColor: '#DBEAFE', fontFamily: font.family, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   cell: { color: color.text, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
   status: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 18 },
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
   decisionOption: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
     decisionOptionDisabled: { opacity: 0.5 },
   decisionText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
-  dateRow: { flexDirection: 'row', gap: 12 },
+  dateRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   dateRowNarrow: { flexDirection: 'column' },
   dateField: { flex: 1, minWidth: 150 },
   fieldGroup: { gap: 6 },

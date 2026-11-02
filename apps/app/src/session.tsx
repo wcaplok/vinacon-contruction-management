@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
-import { meSchema, type MeDto } from '@vinacon/shared';
-import { runCommand, runQuery } from './api/client';
+import { useQueryClient } from '@tanstack/react-query';
+import { MESSAGES, meSchema, type MeDto } from '@vinacon/shared';
+import { registerSessionInvalidHandler, runCommand, runQuery } from './api/client';
 import { clearStoredToken, getStoredToken, storeToken } from './session-storage';
 
 interface SessionValue {
@@ -8,19 +9,23 @@ interface SessionValue {
   me: MeDto | null;
   selectedProjectId: number | null;
   isReady: boolean;
+  sessionNotice: string | null;
   acceptSession(token: string, me: MeDto): Promise<void>;
   selectProject(projectId: number): void;
   refreshMe(): Promise<MeDto>;
+  clearSessionNotice(): void;
   signOut(): Promise<void>;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: PropsWithChildren) {
+  const queryClient = useQueryClient();
   const [token, setToken] = useState<string | null>(null);
   const [me, setMe] = useState<MeDto | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
   const [isReady, setIsReady] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   const refreshMe = useCallback(async () => {
     const result = meSchema.parse(await runQuery('ME', {}));
@@ -31,19 +36,37 @@ export function SessionProvider({ children }: PropsWithChildren) {
 
   const acceptSession = useCallback(async (newToken: string, newMe: MeDto) => {
     await storeToken(newToken);
+    queryClient.clear();
     setToken(newToken);
     setMe(newMe);
     setSelectedProjectId(newMe.projects[0]?.id ?? null);
-  }, []);
+    setSessionNotice(null);
+  }, [queryClient]);
 
   const selectProject = useCallback((projectId: number) => setSelectedProjectId(projectId), []);
+
+  const clearSession = useCallback((code: 'SESSION_EXPIRED' | 'UNAUTHENTICATED') => {
+    void clearStoredToken().catch(() => undefined);
+    queryClient.clear();
+    setToken(null);
+    setMe(null);
+    setSelectedProjectId(null);
+    setSessionNotice(code === 'SESSION_EXPIRED' ? MESSAGES.SESSION_EXPIRED : MESSAGES.SESSION_ENDED);
+  }, [queryClient]);
+
+  const clearSessionNotice = useCallback(() => setSessionNotice(null), []);
 
   const signOut = useCallback(async () => {
     await runCommand('AUTH_LOGOUT', {});
     await clearStoredToken();
+    queryClient.clear();
     setToken(null);
     setMe(null);
-  }, []);
+    setSelectedProjectId(null);
+    setSessionNotice(null);
+  }, [queryClient]);
+
+  useEffect(() => registerSessionInvalidHandler(clearSession), [clearSession]);
 
   useEffect(() => {
     let active = true;
@@ -69,7 +92,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
-  const value = useMemo(() => ({ token, me, selectedProjectId, isReady, acceptSession, selectProject, refreshMe, signOut }), [token, me, selectedProjectId, isReady, acceptSession, selectProject, refreshMe, signOut]);
+  const value = useMemo(() => ({ token, me, selectedProjectId, isReady, sessionNotice, acceptSession, selectProject, refreshMe, clearSessionNotice, signOut }), [token, me, selectedProjectId, isReady, sessionNotice, acceptSession, selectProject, refreshMe, clearSessionNotice, signOut]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

@@ -1,25 +1,13 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import type { NotificationResponse } from 'expo-notifications';
+import type * as NotificationsModule from 'expo-notifications';
 import { useRouter } from 'expo-router';
 import { runCommand } from '../api/client';
 import { useSession } from '../session';
 
-// Expo Go trên Android không hỗ trợ thông báo đẩy; tránh nạp mô-đun gây lỗi ngay khi mở ứng dụng.
-const Notifications = Platform.OS !== 'web'
-  && !(Platform.OS === 'android' && Constants.executionEnvironment === ExecutionEnvironment.StoreClient)
-  ? require('expo-notifications') as typeof import('expo-notifications')
-  : null;
-
-Notifications?.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
+type NotificationsApi = typeof import('expo-notifications');
 
 const easProjectId = Constants.expoConfig?.extra?.eas?.projectId
   ?? Constants.easConfig?.projectId
@@ -28,10 +16,30 @@ const easProjectId = Constants.expoConfig?.extra?.eas?.projectId
 export function PushNotificationService() {
   const { token, me } = useSession();
   const router = useRouter();
+  const [notifications, setNotifications] = useState<NotificationsApi | null>(null);
   const registeredKey = useRef<string | null>(null);
   const handledResponse = useRef<string | null>(null);
 
-  const openNotification = useCallback((response: NotificationResponse) => {
+  useEffect(() => {
+    if (Platform.OS === 'web' || Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return;
+    let active = true;
+    void import('expo-notifications').then((module) => {
+      module.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldPlaySound: true,
+          shouldSetBadge: false,
+          shouldShowBanner: true,
+          shouldShowList: true,
+        }),
+      });
+      if (active) setNotifications(module);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const openNotification = useCallback((response: NotificationsModule.NotificationResponse) => {
     const data: unknown = response.notification.request.content.data;
     const notificationId = getNotificationId(data);
     if (notificationId === null) return;
@@ -43,18 +51,18 @@ export function PushNotificationService() {
   }, [router]);
 
   useEffect(() => {
-    if (!Notifications) return;
-    const subscription = Notifications.addNotificationResponseReceivedListener(openNotification);
-    void Notifications.getLastNotificationResponseAsync()
+    if (!notifications) return;
+    const subscription = notifications.addNotificationResponseReceivedListener(openNotification);
+    void notifications.getLastNotificationResponseAsync()
       .then((response) => {
         if (response) openNotification(response);
       })
       .catch(() => undefined);
     return () => subscription.remove();
-  }, [openNotification]);
+  }, [notifications, openNotification]);
 
   useEffect(() => {
-    if (!Notifications || !token || me?.channel !== 'MOBILE' || !easProjectId) return;
+    if (!notifications || !token || me?.channel !== 'MOBILE' || !easProjectId) return;
     const devicePlatform = Platform.OS === 'ios' ? 'IOS' : 'ANDROID';
     const key = `${token}:${devicePlatform}:${easProjectId}`;
     if (registeredKey.current === key) return;
@@ -63,17 +71,17 @@ export function PushNotificationService() {
     void (async () => {
       try {
         if (Platform.OS === 'android') {
-          await Notifications.setNotificationChannelAsync('default', {
+          await notifications.setNotificationChannelAsync('default', {
             name: 'Thông báo',
-            importance: Notifications.AndroidImportance.HIGH,
+            importance: notifications.AndroidImportance.HIGH,
           });
         }
 
-        let permission = await Notifications.getPermissionsAsync();
-        if (permission.status !== 'granted') permission = await Notifications.requestPermissionsAsync();
+        let permission = await notifications.getPermissionsAsync();
+        if (permission.status !== 'granted') permission = await notifications.requestPermissionsAsync();
         if (!active || permission.status !== 'granted') return;
 
-        const pushToken = (await Notifications.getExpoPushTokenAsync({ projectId: easProjectId })).data;
+        const pushToken = (await notifications.getExpoPushTokenAsync({ projectId: easProjectId })).data;
         if (!active) return;
         await runCommand('AUTH_SET_PUSH_TOKEN', { devicePlatform, pushToken });
         registeredKey.current = key;
@@ -85,7 +93,7 @@ export function PushNotificationService() {
     return () => {
       active = false;
     };
-  }, [me?.channel, token]);
+  }, [me?.channel, notifications, token]);
 
   return null;
 }

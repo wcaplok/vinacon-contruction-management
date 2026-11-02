@@ -10,7 +10,7 @@ import { useSession } from '../src/session';
 const loginResponseSchema = z.object({ token: z.string(), me: meSchema });
 
 export default function LoginScreen() {
-  const { acceptSession } = useSession();
+  const { acceptSession, sessionNotice, clearSessionNotice } = useSession();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -27,6 +27,7 @@ export default function LoginScreen() {
 
     setBusy(true);
     setMessage(null);
+    clearSessionNotice();
     try {
       const channel = isWeb ? 'WEB' : 'MOBILE';
       const devicePlatform = Platform.OS === 'android' ? 'ANDROID' : Platform.OS === 'ios' ? 'IOS' : undefined;
@@ -55,7 +56,7 @@ export default function LoginScreen() {
           <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Tên đăng nhập</Text>
           <TextInput
             value={phone}
-            onChangeText={(value) => { setPhone(value); setMessage(null); }}
+            onChangeText={(value) => { setPhone(value); setMessage(null); clearSessionNotice(); }}
             onFocus={() => setFocusedField('phone')}
             onBlur={() => setFocusedField(null)}
             keyboardType="phone-pad"
@@ -71,7 +72,7 @@ export default function LoginScreen() {
           <View style={styles.passwordField}>
           <TextInput
             value={password}
-            onChangeText={(value) => { setPassword(value); setMessage(null); }}
+            onChangeText={(value) => { setPassword(value); setMessage(null); clearSessionNotice(); }}
             onFocus={() => setFocusedField('password')}
             onBlur={() => setFocusedField(null)}
             secureTextEntry={!showPassword}
@@ -97,6 +98,7 @@ export default function LoginScreen() {
           </Pressable>
           </View>
         </View>
+        {message || sessionNotice ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.error}>{message ?? sessionNotice}</Text></View> : null}
         <Pressable
           accessibilityRole="button"
           disabled={busy}

@@ -647,11 +647,12 @@ export default function CrewProfileScreen() {
                   />
                   {dialog === 'edit' ? (
                     <>
-                      <DateField label="Từ ngày" value={validFrom} onChangeText={setValidFrom} />
+                      <DateField label="Từ ngày" value={validFrom} onChangeText={setValidFrom} size="compact" />
                       <DateField
                         label="Đến ngày"
                         value={validTo}
                         onChangeText={setValidTo}
+                        size="compact"
                         error={formError ?? undefined}
                       />
                       <Text style={styles.note}>

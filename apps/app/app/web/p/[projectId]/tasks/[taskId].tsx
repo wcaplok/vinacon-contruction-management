@@ -100,7 +100,7 @@ export default function WebTaskDetailScreen() {
   const projectId = Number(rawProjectId);
   const taskId = Number(rawTaskId);
   const { width } = useWindowDimensions();
-  const narrow = width < 900;
+  const narrow = width < 1200;
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const canCoordinate = Boolean(project?.roles.includes('COORDINATOR')) && me?.channel === 'WEB';
@@ -513,7 +513,7 @@ export default function WebTaskDetailScreen() {
     ];
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
       {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
       {revokeAction?.disabledReason ? <Text style={styles.notice}>{revokeAction.disabledReason}</Text> : null}
 
@@ -536,26 +536,29 @@ export default function WebTaskDetailScreen() {
               <View style={styles.pagination}>
                 <Text style={styles.pageSummary}>{taskTotal === 0 ? '0 Công việc' : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, taskTotal)} trên ${taskTotal}`}</Text>
                 <View style={styles.pageControls}>
-                  <Button kind="secondary" size="compact" label="‹" disabled={page <= 1} onPress={() => setPage((current) => Math.max(1, current - 1))} />
-                  <Text style={styles.pageNumber}>{page} / {Math.max(1, Math.ceil(taskTotal / pageSize))}</Text>
-                  <Button kind="secondary" size="compact" label="›" disabled={page >= Math.ceil(taskTotal / pageSize)} onPress={() => setPage((current) => current + 1)} />
+                  <Pressable accessibilityRole="button" accessibilityState={{ disabled: page <= 1 }} disabled={page <= 1} onPress={() => setPage((current) => Math.max(1, current - 1))}>
+                    <Text style={[styles.pageControlText, page <= 1 && styles.pageControlDisabled]}>‹ Trước</Text>
+                  </Pressable>
+                  <Text style={styles.pageNumber}>Trang {page}</Text>
+                  <Pressable accessibilityRole="button" accessibilityState={{ disabled: page >= Math.ceil(taskTotal / pageSize) }} disabled={page >= Math.ceil(taskTotal / pageSize)} onPress={() => setPage((current) => current + 1)}>
+                    <Text style={[styles.pageControlText, page >= Math.ceil(taskTotal / pageSize) && styles.pageControlDisabled]}>Sau ›</Text>
+                  </Pressable>
                 </View>
               </View>
           </View>
 
-          <View style={styles.detailPanel}>
+          <View style={[styles.detailPanel, narrow && styles.detailPanelNarrow]}>
             <View style={styles.detailSummary}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.code}>{task.code}</Text>
+              <View style={styles.detailTitleRow}>
+                <Text numberOfLines={2} style={styles.detailTaskTitle}>{task.code} {task.name}</Text>
                 <TaskStatusChip status={task.status} />
               </View>
-              <Text style={styles.taskName}>{task.name}</Text>
-                    <Text style={styles.meta}>
+              <Text style={styles.meta}>
                       {task.areaName} · {task.assignment?.crewName ?? 'Chưa giao Tổ'} · {fmtDue(task)}
                       {cancellationEvent ? ` · Hủy ${fmtDateTime(cancellationEvent.at)}${cancellationEvent.reason ? ` · Lý do: ${cancellationEvent.reason}` : ''}` : ''}
                     </Text>
                   {reopenAction ? <View style={styles.reopenActionGroup}>
-                    <Button label={reopenAction.label} disabled={!reopenAction.enabled || reopenTask.isPending} onPress={openReopenDialog} />
+                    <Button size="compact" label={reopenAction.label} disabled={!reopenAction.enabled || reopenTask.isPending} onPress={openReopenDialog} />
                     {!reopenAction.enabled && reopenAction.disabledReason ? <Text style={styles.reopenWarning}>{reopenAction.disabledReason}</Text> : null}
                   </View> : null}
                   {task.status === 'SUSPENDED' && task.suspendReason ? <Text style={styles.notice}>Lý do tạm dừng: {task.suspendReason}</Text> : null}
@@ -563,7 +566,7 @@ export default function WebTaskDetailScreen() {
                 {task.status !== 'CANCELLED' ? <WarningChips warnings={task.warnings} /> : null}
                 <View style={[styles.headerActions, narrow && styles.headerActionsNarrow]}>
                     {completeAction ? <View style={styles.completeActionGroup}>
-                      <Button label={completeAction.label} disabled={!completeAction.enabled || confirmComplete.isPending} onPress={() => setCompleteConfirmOpen(true)} />
+                      <Button size="compact" label={completeAction.label} disabled={!completeAction.enabled || confirmComplete.isPending} onPress={() => setCompleteConfirmOpen(true)} />
                       {!completeAction.enabled ? <Pressable accessibilityRole="link" onPress={() => setCompleteRefusal({
                         message: completeBlockerMessage(completeAction.blockers, completeAction.disabledReason ?? 'Chưa đủ điều kiện xác nhận Hoàn tất.'),
                         blockers: completeAction.blockers,
@@ -571,10 +574,10 @@ export default function WebTaskDetailScreen() {
                         <Text style={styles.completeWarning}>{completeAction.disabledReason ?? 'Xem mục cần xử lý trước ›'}</Text>
                       </Pressable> : null}
                     </View> : null}
-                      {submitReportProxyAction ? <Button label={submitReportProxyAction.label} disabled={!submitReportProxyAction.enabled || submitCrewReport.isPending || crewReportPrefillQuery.isLoading} onPress={openCrewReportProxy} /> : null}
-                  {revisionAction ? <Button kind="secondary" label={revisionAction.label} disabled={!revisionAction.enabled} onPress={() => { setRevisionReason(''); setRevisionOpen(true); }} /> : null}
-                    {supplementaryAction ? <Button kind="secondary" label={supplementaryAction.label} disabled={!supplementaryAction.enabled || supplementaryPoints.length === 0} onPress={() => { setSupplementaryPointId(String(supplementaryPoints[0]?.id ?? '')); setSupplementaryNote(''); setSupplementaryOpen(true); }} /> : null}
-                    {hasOtherActions ? <Button kind="secondary" label="Thao tác khác" onPress={() => setOtherActionsOpen(true)} /> : null}
+                      {submitReportProxyAction ? <Button size="compact" label={submitReportProxyAction.label} disabled={!submitReportProxyAction.enabled || submitCrewReport.isPending || crewReportPrefillQuery.isLoading} onPress={openCrewReportProxy} /> : null}
+                  {revisionAction ? <Button size="compact" kind="secondary" label={revisionAction.label} disabled={!revisionAction.enabled} onPress={() => { setRevisionReason(''); setRevisionOpen(true); }} /> : null}
+                    {supplementaryAction ? <Button size="compact" kind="secondary" label={supplementaryAction.label} disabled={!supplementaryAction.enabled || supplementaryPoints.length === 0} onPress={() => { setSupplementaryPointId(String(supplementaryPoints[0]?.id ?? '')); setSupplementaryNote(''); setSupplementaryOpen(true); }} /> : null}
+                    {hasOtherActions ? <Button size="compact" kind="secondary" label="Thao tác khác" onPress={() => setOtherActionsOpen(true)} /> : null}
                 </View>
             </View>
             <View style={styles.tabs} accessibilityRole="tablist">
@@ -626,7 +629,7 @@ export default function WebTaskDetailScreen() {
                         <Text style={styles.body}>{task.latestCrewReport.summary}</Text>
                         {task.latestCrewReport.isProxy ? <Text style={styles.crewReportProxyPill}>Gửi thay</Text> : null}
                       </View>
-                      <Text style={styles.meta}>{`Lần gửi #${task.latestCrewReport.submissionNo} · ${latestCrewReportEvent?.actorName ?? task.assignment?.leaderName ?? 'Tổ trưởng'} · Tổ trưởng${latestCrewReportEvent ? ` · ${fmtDate(latestCrewReportEvent.at)}` : ''}`}</Text>
+                      <Text style={styles.meta}>{`Lần gửi #${task.latestCrewReport.submissionNo} · ${latestCrewReportEvent?.actorName ?? task.assignment?.leaderName ?? 'Tổ trưởng'} · Tổ trưởng${latestCrewReportEvent ? ` · ${fmtDate(latestCrewReportEvent.at.slice(0, 10))}` : ''}`}</Text>
                       <Text style={styles.meta}>{`Tồn đọng: ${task.latestCrewReport.hasBacklog ? 'Có' : 'Không'}`}</Text>
                       {task.latestCrewReport.hasBacklog && task.latestCrewReport.backlogNote ? <Text style={styles.meta}>Nội dung tồn đọng: {task.latestCrewReport.backlogNote}</Text> : null}
                       {task.latestCrewReport.isProxy && latestCrewReportEvent?.reason ? <Text style={styles.meta}>Lý do gửi thay: {latestCrewReportEvent.reason}</Text> : null}
@@ -892,8 +895,8 @@ export default function WebTaskDetailScreen() {
                     <Text style={styles.dialogTitle}>Đổi lịch, hạn, nội dung {task.code}</Text>
               <ScrollView style={styles.changePlanScroll} contentContainerStyle={styles.changePlanFields} keyboardShouldPersistTaps="handled">
                   <View style={[styles.changePlanDateRow, narrow && styles.changePlanDateRowNarrow]}>
-                    <DateField label="Ngày bắt đầu" required value={changePlanValues.plannedStartDate} onChangeText={(value) => updateChangePlanValue('plannedStartDate', value)} placeholder="dd/mm/yyyy" error={changePlanStartError || changePlanErrors.plannedStartDate} style={styles.planDateField} />
-                    <DateField label="Hạn" required value={changePlanValues.dueDate} onChangeText={(value) => updateChangePlanValue('dueDate', value)} placeholder="dd/mm/yyyy" error={changePlanDueError || changePlanErrors.dueDate} style={styles.planDateField} />
+                    <DateField label="Ngày bắt đầu" required value={changePlanValues.plannedStartDate} onChangeText={(value) => updateChangePlanValue('plannedStartDate', value)} placeholder="dd/mm/yyyy" size="compact" error={changePlanStartError || changePlanErrors.plannedStartDate} style={styles.planDateField} />
+                    <DateField label="Hạn" required value={changePlanValues.dueDate} onChangeText={(value) => updateChangePlanValue('dueDate', value)} placeholder="dd/mm/yyyy" size="compact" error={changePlanDueError || changePlanErrors.dueDate} style={styles.planDateField} />
                   </View>
                   <Field label="Nội dung" value={changePlanValues.description} onChangeText={(value) => updateChangePlanValue('description', value)} multiline maxLength={4000} style={styles.planDescription} />
                   <Field label="Lý do" required value={changePlanValues.reason} onChangeText={(value) => updateChangePlanValue('reason', value)} error={!changePlanValues.reason.trim() ? 'Nhập lý do điều chỉnh.' : changePlanErrors.reason} multiline maxLength={1000} style={styles.planDescription} />
@@ -1280,22 +1283,27 @@ function getChangePlanFields(task: TaskDetailDto, values: ChangePlanValues): Cha
 
 const styles = StyleSheet.create({
   page: { flexGrow: 1, gap: 16, paddingBottom: 24, backgroundColor: color.bg },
-    headerActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', gap: 8, paddingTop: 4 },
+    headerActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', gap: 8 },
     headerActionsNarrow: { flexDirection: 'column', alignItems: 'stretch' },
-    workspace: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+    workspace: { flexDirection: 'row', alignItems: 'stretch' },
     workspaceNarrow: { flexDirection: 'column' },
-    taskListPanel: { width: '42%', minWidth: 360, maxWidth: 520, gap: 10 },
+    taskListPanel: { width: '50%', minWidth: 0, gap: 10 },
     taskListPanelNarrow: { width: '100%', minWidth: 0, maxWidth: '100%' },
-    taskListHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingBottom: 6, borderBottomWidth: 1, borderColor: color.border },
+    taskListHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingBottom: 6 },
       pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 4 },
       pageSummary: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
-      pageControls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-      pageNumber: { minWidth: 44, textAlign: 'center', color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 18 },
+      pageControls: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+      pageControlText: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+      pageControlDisabled: { color: '#A3A3A3' },
+      pageNumber: { textAlign: 'center', color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
       panelTitle: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
-    detailPanel: { flex: 1, minWidth: 0, gap: 12 },
-    detailSummary: { gap: 7, padding: 14, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
-      tabs: { minHeight: 38, flexDirection: 'row', flexWrap: 'wrap', gap: 12, overflow: 'hidden', borderBottomWidth: 1, borderColor: color.border },
-    tab: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+    detailPanel: { width: '50%', minWidth: 0, gap: 16, paddingLeft: 24, borderLeftWidth: 1, borderColor: color.border },
+    detailPanelNarrow: { width: '100%', paddingLeft: 0, paddingTop: 16, marginTop: 16, borderLeftWidth: 0, borderTopWidth: 1 },
+    detailSummary: { gap: 16 },
+    detailTitleRow: { minHeight: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    detailTaskTitle: { flex: 1, minWidth: 0, color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+      tabs: { minHeight: 64, flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, columnGap: 12, borderBottomWidth: 1, borderColor: color.border },
+    tab: { minHeight: 28, justifyContent: 'flex-start', paddingHorizontal: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' },
     tabSelected: { borderBottomColor: color.primary },
       tabText: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
     tabTextSelected: { color: color.primary, fontWeight: '700' },

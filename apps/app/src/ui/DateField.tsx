@@ -22,6 +22,7 @@ export interface DateFieldProps {
   required?: boolean;
   size?: 'default' | 'compact';
   disabled?: boolean;
+  editable?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -76,6 +77,7 @@ export function DateField({
   required = false,
   size = 'default',
   disabled = false,
+  editable = false,
   style,
 }: DateFieldProps) {
   const [visible, setVisible] = useState(false);
@@ -217,33 +219,67 @@ export function DateField({
         </Text>
       ) : null}
 
-      <Pressable
-        ref={anchorRef}
-        accessibilityRole="combobox"
-        accessibilityLabel={label || 'Chọn ngày'}
-        accessibilityState={{ expanded: visible, disabled }}
-        disabled={disabled}
-        onPress={openPicker}
-        style={[
-          styles.input,
-          isCompact && styles.compactInput,
-          disabled && styles.inputDisabled,
-          visible && styles.inputFocused,
-          Boolean(error) && styles.inputError,
-        ]}
-      >
-        <Text
-          numberOfLines={1}
+      {editable ? (
+        <View
+          ref={anchorRef}
           style={[
-            styles.value,
-            !displayDate && styles.placeholder,
-            disabled && styles.valueDisabled,
+            styles.input,
+            isCompact && styles.compactInput,
+            disabled && styles.inputDisabled,
+            visible && styles.inputFocused,
+            Boolean(error) && styles.inputError,
           ]}
         >
-          {displayDate || placeholder || 'dd/mm/yyyy'}
-        </Text>
-        <Text style={[styles.arrow, visible && styles.arrowFocused]}>▾</Text>
-      </Pressable>
+          <TextInput
+            accessibilityLabel={label || 'Ngày'}
+            value={value}
+            onChangeText={onChangeText}
+            placeholder={placeholder || 'dd/mm/yyyy'}
+            placeholderTextColor="#5C5C5C"
+            editable={!disabled}
+            maxLength={10}
+            style={[styles.value, styles.editableValue, disabled && styles.valueDisabled]}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Mở lịch${label ? `: ${label}` : ''}`}
+            accessibilityState={{ expanded: visible, disabled }}
+            disabled={disabled}
+            onPress={openPicker}
+            style={styles.calendarButton}
+          >
+            <Text style={[styles.arrow, visible && styles.arrowFocused]}>▦</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable
+          ref={anchorRef}
+          accessibilityRole="combobox"
+          accessibilityLabel={label || 'Chọn ngày'}
+          accessibilityState={{ expanded: visible, disabled }}
+          disabled={disabled}
+          onPress={openPicker}
+          style={[
+            styles.input,
+            isCompact && styles.compactInput,
+            disabled && styles.inputDisabled,
+            visible && styles.inputFocused,
+            Boolean(error) && styles.inputError,
+          ]}
+        >
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.value,
+              !displayDate && styles.placeholder,
+              disabled && styles.valueDisabled,
+            ]}
+          >
+            {displayDate || placeholder || 'dd/mm/yyyy'}
+          </Text>
+          <Text style={[styles.arrow, visible && styles.arrowFocused]}>▾</Text>
+        </Pressable>
+      )}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -468,6 +504,17 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     fontWeight: '400',
+  },
+  editableValue: {
+    minWidth: 0,
+    padding: 0,
+    outlineWidth: 0,
+  },
+  calendarButton: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   placeholder: {
     color: '#5C5C5C',

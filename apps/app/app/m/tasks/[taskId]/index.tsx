@@ -378,7 +378,7 @@ export default function TaskDetailScreen() {
               <DetailSection title="Báo cáo cấp tổ">
                 {task.latestCrewReport ? <View style={styles.summaryContent}>
                   <Text style={styles.body}>{task.latestCrewReport.summary}</Text>
-                  <Text style={styles.meta}>{`Lần gửi #${task.latestCrewReport.submissionNo} · ${latestCrewReportEvent?.actorName ?? task.assignment?.leaderName ?? 'Tổ trưởng'} · Tổ trưởng${latestCrewReportEvent ? ` · ${fmtDate(latestCrewReportEvent.at)}` : ''}`}</Text>
+                  <Text style={styles.meta}>{`Lần gửi #${task.latestCrewReport.submissionNo} · ${latestCrewReportEvent?.actorName ?? task.assignment?.leaderName ?? 'Tổ trưởng'} · Tổ trưởng${latestCrewReportEvent ? ` · ${fmtDate(latestCrewReportEvent.at.slice(0, 10))}` : ''}`}</Text>
                   {task.latestCrewReport.isProxy ? <Text style={styles.warningNote}>Điều phối viên gửi thay</Text> : null}
                   <Text style={styles.meta}>{`Tồn đọng: ${task.latestCrewReport.hasBacklog ? 'Có' : 'Không'}`}</Text>
                   {task.latestCrewReport.hasBacklog && task.latestCrewReport.backlogNote ? <Text style={styles.meta}>{`Nội dung tồn đọng: ${task.latestCrewReport.backlogNote}`}</Text> : null}
@@ -633,10 +633,10 @@ export default function TaskDetailScreen() {
         />
         {suspendAction ? <ConfirmDialog
           visible={suspendVisible}
-            title={`${suspendAction.label} ${task.code}?`}
-            message={`Công việc dừng đến khi Tiếp tục; số ngày dừng được cộng vào hạn. Trong lúc dừng, Tổ không cập nhật tiến độ, không báo Thi công xong nhưng vẫn ghi được vướng mắc.${task.assignment?.leaderName ? ` Tổ trưởng ${task.assignment.leaderName} nhận thông báo.` : ''}`}
+          title={`${suspendAction.label} ${task.code}?`}
+          message={`Công việc dừng đến khi Tiếp tục; số ngày dừng được cộng vào hạn. Trong lúc dừng, Tổ không cập nhật tiến độ, không báo Thi công xong nhưng vẫn ghi được vướng mắc.${task.assignment?.leaderName ? ` Tổ trưởng ${task.assignment.leaderName} nhận thông báo.` : ''}`}
           requireReason
-            noteLabel="Lý do *"
+          noteLabel="Lý do *"
           notePlaceholder="Nhập lý do"
           noteMaxLength={1000}
           confirmLabel="Xác nhận"
@@ -645,7 +645,7 @@ export default function TaskDetailScreen() {
         /> : null}
         {resumeAction ? <ConfirmDialog
           visible={resumeVisible}
-            title={`${resumeAction.label} ${task.code}?`}
+          title={`${resumeAction.label} ${task.code}?`}
           message={task.points.some((point) => point.inspections.some((inspection) => inspection.applyStatus === 'HELD'))
             ? 'Công việc trở về trạng thái trước khi dừng, hạn hiệu lực được lùi theo số ngày dừng và kết quả kiểm đang chờ sẽ được áp dụng.'
             : 'Công việc trở về trạng thái trước khi dừng; số ngày dừng được cộng vào hạn hiệu lực.'}

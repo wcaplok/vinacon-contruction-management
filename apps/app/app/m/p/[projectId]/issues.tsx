@@ -203,7 +203,13 @@ export default function MobileIssuesScreen() {
             <Text numberOfLines={1} style={styles.subtitle}>{project?.name ?? 'Dự án'}</Text>
           </View>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsScroll} contentContainerStyle={styles.tabs} accessibilityRole="tablist">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.tabScroll}
+          contentContainerStyle={styles.tabs}
+          accessibilityRole="tablist"
+        >
           {([
             ['HANDLING', 'Tôi xử lý'],
             ['REPORTED', 'Tôi ghi'],
@@ -396,9 +402,9 @@ const styles = StyleSheet.create({
   headerCopy: { flex: 1, minWidth: 0, gap: 1 },
   title: { color: color.text, fontFamily: font.family, fontSize: 17, lineHeight: 24, fontWeight: '700' },
   subtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
-  tabsScroll: { flexGrow: 0, flexShrink: 0 },
-  tabs: { alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
-  tab: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: color.border, borderRadius: 24, backgroundColor: color.bg },
+  tabScroll: { width: '100%', flexGrow: 0, flexShrink: 0 },
+  tabs: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
+  tab: { minHeight: 36, flexGrow: 0, flexShrink: 0, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: color.border, borderRadius: 18, backgroundColor: color.bg },
   tabSelected: { borderColor: color.primary, backgroundColor: color.primaryLight },
   tabText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
   tabTextSelected: { color: color.primary, fontWeight: '700' },

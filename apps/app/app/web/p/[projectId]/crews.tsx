@@ -464,6 +464,7 @@ export default function ProjectCrewsScreen() {
                 value={joinedOn}
                 onChangeText={setJoinedOn}
                 placeholder="Chọn ngày"
+                size="compact"
               />
 
               <Text style={styles.dialogNote}>
@@ -510,6 +511,7 @@ export default function ProjectCrewsScreen() {
                 value={leftOn}
                 onChangeText={setLeftOn}
                 placeholder="Chọn ngày"
+                size="compact"
               />
 
               <Text style={styles.dialogNote}>

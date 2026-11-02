@@ -481,7 +481,7 @@ const styles = StyleSheet.create({
   headingCompact: { alignItems: 'flex-start', flexDirection: 'column' },
   headingActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { color: '#1A1A1A', fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
-  filterRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  filterRow: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 },
   filterRowCompact: { flexDirection: 'column', alignItems: 'stretch' },
   taskSelect: { width: 200 },
   fieldLabel: { color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },

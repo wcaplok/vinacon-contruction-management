@@ -1,4 +1,4 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { AllowedAction } from '@vinacon/shared';
 import { color, font } from './theme';
 
@@ -27,7 +27,8 @@ export function TaskActionSheet({
       <View style={styles.overlay}>
         <Pressable accessibilityRole="button" accessibilityLabel="Đóng thao tác Công việc" onPress={onClose} style={StyleSheet.absoluteFill} />
         <View style={styles.sheet}>
-            <Text style={styles.taskSummary}>{taskCode} {taskName}</Text>
+          <Text style={styles.taskSummary}>{taskCode} {taskName}</Text>
+          <ScrollView style={styles.actionList} contentContainerStyle={styles.actionListContent} showsVerticalScrollIndicator>
             {menuActions.map((action) => {
               const canSelect = action.enabled || (includePrimaryActions && action.primary);
               return (
@@ -49,6 +50,7 @@ export function TaskActionSheet({
               <Text style={styles.actionLabel}>Xem chi tiết</Text>
             </Pressable>
           ) : null}
+          </ScrollView>
           <Pressable accessibilityRole="button" onPress={onClose} style={styles.back}>
             <Text style={styles.backLabel}>Quay lại</Text>
           </Pressable>
@@ -60,8 +62,10 @@ export function TaskActionSheet({
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: color.overlay },
-    sheet: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: color.bg },
+    sheet: { maxHeight: '90%', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: color.bg },
     taskSummary: { paddingBottom: 4, color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+    actionList: { flexShrink: 1, minHeight: 0 },
+    actionListContent: { paddingBottom: 4 },
     action: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: color.border },
   actionDisabled: { opacity: 0.55 },
   actionLabel: { flex: 1, color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24 },

@@ -14,6 +14,15 @@ import { getStoredToken } from '../session-storage';
 import { File as ExpoFile } from 'expo-file-system';
 
 const apiRoot = (process.env.EXPO_PUBLIC_API_URL ?? defaultApiRoot()).replace(/\/$/, '');
+type SessionInvalidCode = 'SESSION_EXPIRED' | 'UNAUTHENTICATED';
+let sessionInvalidHandler: ((code: SessionInvalidCode) => void) | null = null;
+
+export function registerSessionInvalidHandler(handler: (code: SessionInvalidCode) => void): () => void {
+  sessionInvalidHandler = handler;
+  return () => {
+    if (sessionInvalidHandler === handler) sessionInvalidHandler = null;
+  };
+}
 
 export function getApiUrl(path: string): string {
   return `${apiRoot}${path.startsWith('/') ? path : `/${path}`}`;
@@ -143,7 +152,10 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
   const data: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
     const parsed = errorBodySchema.safeParse(data);
-    if (parsed.success) throw new ApiClientError(response.status, parsed.data);
+    if (parsed.success) {
+      notifySessionInvalid(parsed.data.error.code);
+      throw new ApiClientError(response.status, parsed.data);
+    }
     throw new Error('Lỗi máy chủ');
   }
   return data;
@@ -157,7 +169,10 @@ async function requestDownload(path: string, fallbackName: string): Promise<void
   if (!response.ok) {
     const data: unknown = await response.json().catch(() => ({}));
     const parsed = errorBodySchema.safeParse(data);
-    if (parsed.success) throw new ApiClientError(response.status, parsed.data);
+    if (parsed.success) {
+      notifySessionInvalid(parsed.data.error.code);
+      throw new ApiClientError(response.status, parsed.data);
+    }
     throw new Error('Không tải được tệp');
   }
   const blob = await response.blob();
@@ -184,4 +199,10 @@ function downloadFileName(disposition: string | null): string | null {
     }
   }
   return /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? null;
+}
+
+function notifySessionInvalid(code: string): void {
+  if (Platform.OS === 'web' && (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED')) {
+    sessionInvalidHandler?.(code);
+  }
 }

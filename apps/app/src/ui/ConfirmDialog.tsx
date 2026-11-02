@@ -91,6 +91,6 @@ const styles = StyleSheet.create({
   inputFocused: {
     borderColor: color.primary,
   },
-    actions: { flexDirection: 'row', gap: 12 },
-  actionButton: { flex: 1 },
+    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  actionButton: { flex: 1, minWidth: 112 },
 });

@@ -413,7 +413,7 @@ export default function WebIssuesScreen() {
                 {escalationLevel === 'CREW' && !issueTaskQuery.isLoading && issueTask?.assignment === null ? <Text style={styles.muted}>Công việc chưa được phân Tổ nên chưa thể chuyển cấp Tổ.</Text> : null}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.label}>Lý do *</Text>
-                  <TextInput value={escalationReason} onChangeText={setEscalationReason} multiline maxLength={1000} placeholder="Nêu lý do chuyển cấp" textAlignVertical="top" style={styles.textArea} />
+                  <TextInput value={escalationReason} onChangeText={setEscalationReason} multiline maxLength={1000} placeholder="Nêu lý do chuyển cấp" placeholderTextColor={color.textMuted} textAlignVertical="top" style={styles.textArea} />
                 </View>
                 <Text style={styles.muted}>Người xử lý sẽ đổi theo cấp mới. Trạng thái vướng mắc được giữ nguyên.</Text>
                 {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
@@ -440,6 +440,7 @@ export default function WebIssuesScreen() {
                     multiline
                     maxLength={4000}
                       placeholder="Nhập cách giải quyết"
+                      placeholderTextColor={color.textMuted}
                     textAlignVertical="top"
                     style={styles.textArea}
                   />

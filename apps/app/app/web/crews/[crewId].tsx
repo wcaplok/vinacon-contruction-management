@@ -384,7 +384,7 @@ export default function CrewProfileScreen() {
         label: 'Trạng thái dự án',
         width: scaleProjectCol(220),
         render: (project) => (
-          <StatusChip label={`Dự án: ${PROJECT_STATUS_LABEL[project.status]}`} colorName="blue" />
+          <StatusChip label={PROJECT_STATUS_LABEL[project.status].replace(/^Dự án:\s*/, '')} colorName="blue" />
         ),
       },
     ],

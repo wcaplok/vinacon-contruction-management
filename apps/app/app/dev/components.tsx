@@ -119,7 +119,7 @@ export default function ComponentShowcaseScreen() {
 
       <Section title="TP-02 · Trạng thái">
         <StatusChip label={ACCOUNT_STATUS_LABEL.ACTIVE} colorName="green" />
-        {Object.entries(PROJECT_STATUS_LABEL).map(([status, label]) => <StatusChip key={status} label={`Dự án: ${label}`} colorName="blue" />)}
+        {Object.entries(PROJECT_STATUS_LABEL).map(([status, label]) => <StatusChip key={status} label={label} colorName="blue" />)}
       </Section>
 
       <Section title="TP-03 · Thẻ Công việc và hành động">

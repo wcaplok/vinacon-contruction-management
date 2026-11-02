@@ -236,7 +236,7 @@ export default function WebProjectOverviewScreen() {
 
       <View style={styles.projectMeta}>
           <Text style={styles.metaText}>{project?.code ? `${project.code} ` : ''}{projectName} · {projectDate}</Text>
-          <View style={styles.projectStatus}><Text style={styles.projectStatusText}>Dự án: {statusLabel}</Text></View>
+          <View style={styles.projectStatus}><Text style={styles.projectStatusText}>{statusLabel.replace(/^Dự án:\s*/, '')}</Text></View>
       </View>
 
       <View style={[styles.filterRow, compact && styles.filterRowCompact]}>

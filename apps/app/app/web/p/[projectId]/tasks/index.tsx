@@ -272,7 +272,6 @@ export default function TaskTrackingScreen() {
       {!trackingQuery.isLoading && rows.length === 0 && canCoordinate && isActiveProject ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>{hasFilters ? 'Chưa có Công việc phù hợp với bộ lọc.' : 'Dự án chưa có Công việc nào.'}</Text>
-          <Button size="compact" label="Lập Công việc" onPress={() => router.push(`/web/p/${projectId}/tasks/edit` as never)} />
         </View>
       ) : null}
 

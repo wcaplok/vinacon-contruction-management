@@ -197,7 +197,7 @@ export default function ProjectInfoScreen() {
           <Text style={styles.title}>{SCREEN.name}</Text>
         </View>
           <StatusChip
-            label={`Dự án: ${PROJECT_STATUS_LABEL[project.status]}`}
+            label={PROJECT_STATUS_LABEL[project.status].replace(/^Dự án:\s*/, '')}
             colorName={statusColor(project.status)}
             textStyle={styles.statusText}
           />

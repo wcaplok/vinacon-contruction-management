@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { z } from 'zod';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { meSchema } from '@vinacon/shared';
 import { ApiClientError, runCommand } from '../src/api/client';
 import { useSession } from '../src/session';
@@ -13,6 +13,7 @@ export default function LoginScreen() {
   const { acceptSession } = useSession();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [focusedField, setFocusedField] = useState<'phone' | 'password' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -49,6 +50,7 @@ export default function LoginScreen() {
       <View style={[styles.card, isWeb ? styles.webCard : styles.mobileCard]}>
         <Text style={styles.brand}>VINACON</Text>
         <Text style={[styles.subtitle, isWeb ? styles.webSubtitle : styles.mobileSubtitle]}>Quản lý thi công và chất lượng</Text>
+        {message ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.error}>{message}</Text></View> : null}
         <View style={styles.fieldGroup}>
           <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Tên đăng nhập</Text>
           <TextInput
@@ -66,20 +68,35 @@ export default function LoginScreen() {
         </View>
         <View style={styles.fieldGroup}>
           <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Mật khẩu</Text>
+          <View style={styles.passwordField}>
           <TextInput
             value={password}
             onChangeText={(value) => { setPassword(value); setMessage(null); }}
             onFocus={() => setFocusedField('password')}
             onBlur={() => setFocusedField(null)}
-            secureTextEntry
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoCorrect={false}
             autoComplete="current-password"
             accessibilityLabel="Mật khẩu"
             onSubmitEditing={() => void submit()}
             returnKeyType="go"
-            style={[styles.input, isWeb ? styles.webInput : styles.mobileInput, focusedField === 'password' && styles.inputFocused]}
+            style={[styles.input, isWeb ? styles.webInput : styles.mobileInput, styles.passwordInput, focusedField === 'password' && styles.inputFocused]}
           />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            accessibilityState={{ expanded: showPassword }}
+            onPress={() => setShowPassword((current) => !current)}
+            style={styles.passwordToggle}
+          >
+            <View style={styles.eyeIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Image source={require('../assets/password-eye.png')} style={styles.eyeImage} resizeMode="contain" />
+              {showPassword ? <View style={styles.eyeSlash} /> : null}
+            </View>
+          </Pressable>
+          </View>
         </View>
-        {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
         <Pressable
           accessibilityRole="button"
           disabled={busy}
@@ -98,7 +115,7 @@ const styles = StyleSheet.create({
   webPage: { justifyContent: 'center', backgroundColor: '#F3F4F6' },
   mobilePage: { alignItems: 'stretch', justifyContent: 'flex-start', paddingHorizontal: 24, paddingTop: 120, backgroundColor: '#FFFFFF' },
   card: { width: '100%', gap: 16 },
-  webCard: { maxWidth: 400, padding: 32, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 12, backgroundColor: '#FFFFFF' },
+  webCard: { maxWidth: 360, padding: 28, gap: 12, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 12, backgroundColor: '#FFFFFF' },
   mobileCard: { alignSelf: 'stretch', padding: 0, borderWidth: 0, borderRadius: 0, backgroundColor: '#FFFFFF' },
   brand: { color: '#1D4ED8', fontFamily: 'Arial', fontSize: 20, fontWeight: '600', lineHeight: 28 },
   subtitle: { color: '#5C5C5C', fontFamily: 'Arial', fontWeight: '400' },
@@ -106,13 +123,20 @@ const styles = StyleSheet.create({
   mobileSubtitle: { fontSize: 16, lineHeight: 24 },
   fieldGroup: { gap: 6 },
   label: { color: '#1A1A1A', fontFamily: 'Arial', fontSize: 14, lineHeight: 20 },
-  webLabel: { fontWeight: '600' },
+  webLabel: { fontWeight: '400' },
   mobileLabel: { fontWeight: '500' },
   input: { width: '100%', borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, color: '#1A1A1A', fontFamily: 'Arial', backgroundColor: '#FFFFFF', outlineWidth: 0 },
   inputFocused: { borderColor: '#1D4ED8' },
   webInput: { minHeight: 36, paddingHorizontal: 12, fontSize: 14, lineHeight: 20 },
   mobileInput: { minHeight: 48, paddingHorizontal: 12, fontSize: 16, lineHeight: 24 },
-  error: { color: '#991B1B', fontFamily: 'Arial', fontSize: 14, lineHeight: 20 },
+  passwordField: { position: 'relative' },
+  passwordInput: { paddingRight: 64 },
+  passwordToggle: { position: 'absolute', top: 0, bottom: 0, right: 0, minWidth: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  eyeIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  eyeImage: { width: 24, height: 24, tintColor: '#5C5C5C' },
+  eyeSlash: { position: 'absolute', width: 27, height: 2, backgroundColor: '#5C5C5C', transform: [{ rotate: '45deg' }] },
+  errorBanner: { padding: 12, borderRadius: 8, backgroundColor: '#FEE2E2' },
+  error: { color: '#B91C1C', fontFamily: 'Arial', fontSize: 14, lineHeight: 20 },
   button: { alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: '#1D4ED8' },
   webButton: { minHeight: 36, paddingHorizontal: 12 },
   mobileButton: { minHeight: 48, paddingHorizontal: 16 },

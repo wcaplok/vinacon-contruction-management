@@ -5,11 +5,14 @@ const viDate = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', 
 const viDateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export function fmtDate(value: string): string {
-  return viDate.format(new Date(`${value}T00:00:00+07:00`));
+  // Ngày kế hoạch chỉ có ngày; lần kiểm và báo cáo trả thời điểm ISO đầy đủ.
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00+07:00` : value);
+  return Number.isNaN(date.getTime()) ? 'Chưa có' : viDate.format(date);
 }
 
 export function fmtDateTime(value: string): string {
-  return viDateTime.format(new Date(value)).replace(',', '');
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Chưa có' : viDateTime.format(date).replace(',', '');
 }
 
 export function fmtNumber(value: number): string {

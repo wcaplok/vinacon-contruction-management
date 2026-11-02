@@ -631,9 +631,9 @@ export default function TaskDetailScreen() {
           onCancel={() => setStartConfirmVisible(false)}
           onConfirm={() => void confirmStart()}
         />
-        <ConfirmDialog
+        {suspendAction ? <ConfirmDialog
           visible={suspendVisible}
-            title={`${suspendAction!.label} ${task.code}?`}
+            title={`${suspendAction.label} ${task.code}?`}
             message={`Công việc dừng đến khi Tiếp tục; số ngày dừng được cộng vào hạn. Trong lúc dừng, Tổ không cập nhật tiến độ, không báo Thi công xong nhưng vẫn ghi được vướng mắc.${task.assignment?.leaderName ? ` Tổ trưởng ${task.assignment.leaderName} nhận thông báo.` : ''}`}
           requireReason
             noteLabel="Lý do *"
@@ -642,17 +642,17 @@ export default function TaskDetailScreen() {
           confirmLabel="Xác nhận"
           onCancel={() => setSuspendVisible(false)}
           onConfirm={(reason) => void confirmSuspend(reason)}
-        />
-        <ConfirmDialog
+        /> : null}
+        {resumeAction ? <ConfirmDialog
           visible={resumeVisible}
-            title={`${resumeAction!.label} ${task.code}?`}
+            title={`${resumeAction.label} ${task.code}?`}
           message={task.points.some((point) => point.inspections.some((inspection) => inspection.applyStatus === 'HELD'))
             ? 'Công việc trở về trạng thái trước khi dừng, hạn hiệu lực được lùi theo số ngày dừng và kết quả kiểm đang chờ sẽ được áp dụng.'
             : 'Công việc trở về trạng thái trước khi dừng; số ngày dừng được cộng vào hạn hiệu lực.'}
-          confirmLabel={resumeAction!.label}
+          confirmLabel={resumeAction.label}
           onCancel={() => setResumeVisible(false)}
           onConfirm={() => void confirmResume()}
-        />
+        /> : null}
         <RefusalDialog
           visible={startRefusal !== null}
           title={`Chưa bắt đầu được ${task.code}`}
@@ -767,7 +767,7 @@ const styles = StyleSheet.create({
     tabTextSelected: { color: color.primary, fontWeight: '700' },
   content: { gap: 12, padding: 16, paddingBottom: 24 },
   summaryCard: { gap: 10, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  rowBetween: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   code: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '700' },
   section: { gap: 10, padding: 16, borderRadius: 12, backgroundColor: color.bg },

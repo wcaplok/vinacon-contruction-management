@@ -72,10 +72,17 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
     .where('task.id', '=', String(params.taskId))
     .executeTakeFirst();
   if (!task) throw new ApiError('NOT_FOUND', 'Không tìm thấy Công việc');
-  const coordinatorCanManageArea = Boolean(ctx.projects.get(Number(task.projectId))?.roles.has('COORDINATOR'))
-    && Boolean(ctx.projects.get(Number(task.projectId))?.areaIds.has(Number(task.areaId)));
-  const projectStatus = ctx.projects.get(Number(task.projectId))?.status;
-  const areaHasCoordinator = task.status !== 'COMPLETED' || ctx.actingRole !== 'PROJECT_MANAGER'
+  const projectGrant = ctx.projects.get(Number(task.projectId));
+  const isProjectManager = Boolean(projectGrant?.roles.has('PROJECT_MANAGER'));
+  const isCoordinatorInProject = Boolean(projectGrant?.roles.has('COORDINATOR'));
+  const coordinatorCanManageArea = isCoordinatorInProject
+    && Boolean(projectGrant?.areaIds.has(Number(task.areaId)));
+  const isQcInProject = Boolean(projectGrant?.roles.has('QC'));
+  const isTaskCrewLeader = Boolean(projectGrant?.roles.has('CREW_LEADER'))
+    && task.crewId !== null
+    && Boolean(projectGrant?.crewIds.has(Number(task.crewId)));
+  const projectStatus = projectGrant?.status;
+  const areaHasCoordinator = task.status !== 'COMPLETED' || !isProjectManager
     ? true
     : Boolean(await db.selectFrom('area_assignment as assignment')
       .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
@@ -397,23 +404,26 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
   });
 
   const status = task.status as TaskStatus;
-    const taskCompleteBlockers = status === 'CREW_REPORTED' && coordinatorCanManageArea
-      ? await loadTaskCompleteBlockers(db, Number(task.id), ctx.accountId, ctx.channel)
-      : [];
-    const crewReportAvailability = status === 'PASSED'
-      ? await loadCrewReportAvailability(db, [taskId])
-      : { crewStillPresent: new Set<string>(), reopenedAndCrewGone: new Set<string>() };
-    const withdrawDoneAllowed = status === 'CONSTRUCTION_DONE'
-      && (await loadWithdrawDoneAllowed(db, [taskId])).has(taskId);
-    const taskProjectStatus = projectStatus;
+  const taskCompleteBlockers = status === 'CREW_REPORTED' && coordinatorCanManageArea
+    ? await loadTaskCompleteBlockers(db, Number(task.id), ctx.accountId, ctx.channel)
+    : [];
+  const crewReportAvailability = status === 'PASSED'
+    ? await loadCrewReportAvailability(db, [taskId])
+    : { crewStillPresent: new Set<string>(), reopenedAndCrewGone: new Set<string>() };
+  const withdrawDoneAllowed = status === 'CONSTRUCTION_DONE'
+    && (await loadWithdrawDoneAllowed(db, [taskId])).has(taskId);
+  const taskProjectStatus = projectStatus;
   const everAssignedValue = Boolean(everAssigned);
-    const hasPendingException = exceptions.some((item) => item.status === EXCEPTION_STATUSES[0]);
-    const hasRequestableBeforePoint = detailPoints.some((point) =>
-      point.timing === 'BEFORE' && point.latestConclusion !== 'PASS' && point.waitingRequest === null,
-    );
-    const hasWaitingBeforeRequest = detailPoints.some((point) =>
-      point.timing === 'BEFORE' && point.waitingRequest?.status === 'WAITING',
-    );
+  const hasPendingException = exceptions.some((item) => item.status === EXCEPTION_STATUSES[0]);
+  const hasRequestableBeforePoint = detailPoints.some((point) =>
+    point.timing === 'BEFORE' && point.latestConclusion !== 'PASS' && point.waitingRequest === null,
+  );
+  const hasWaitingBeforeRequest = detailPoints.some((point) =>
+    point.timing === 'BEFORE' && point.waitingRequest?.status === 'WAITING',
+  );
+  const hasWaitingRequest = detailPoints.some((point) =>
+    point.waitingRequest?.status === 'WAITING',
+  );
   const firstDefect = defects[0] ? {
     inspectionId: Number(defects[0].inspectionId),
     criterion: defects[0].criterion,
@@ -423,69 +433,80 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
   if (task.acceptanceOverdue) attention.push('ACCEPTANCE_OVERDUE');
   if (task.inspectionWaitOverdue) attention.push('INSPECTION_WAIT_OVERDUE');
   if (task.consecutiveFailReached) attention.push('CONSECUTIVE_FAIL');
-    const allowedActions = ctx.actingRole
-      ? TASK_ACTION_RULES
-        .filter((rule) => {
-          const actionRole = rule.roles.find((role) => role === ctx.actingRole)
-            ?? (coordinatorCanManageArea && rule.roles.includes('COORDINATOR') ? 'COORDINATOR' : undefined);
-          if (!actionRole || !rule.channels.includes(ctx.channel) || !rule.statuses.includes(status)) return false;
-          if (actionRole === 'COORDINATOR') {
-            return coordinatorCanManageArea
-              && ['ASSIGN', 'EDIT_DRAFT', 'DELETE', 'CLONE', 'SET_PREDECESSORS', 'CHANGE_PLAN', 'SUSPEND', 'RESUME', 'REVOKE', 'REVIEW_DECIDE', 'SUBMIT_REPORT_PROXY', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE', 'CONFIRM_COMPLETE', 'REQUEST_REVISION', 'REQUEST_SUPPLEMENTARY'].includes(rule.action);
-          }
-          if (actionRole === 'CREW_LEADER') {
-            return ['ACCEPT', 'START', 'UPDATE_PROGRESS', 'REPORT_DONE', 'REPORT_FIXED', 'VIEW_DEFECTS', 'WITHDRAW_DONE', 'SUBMIT_REPORT', 'REVIEW_REQUEST', 'REVIEW_WITHDRAW', 'CHECKLIST', 'REQUEST_INSPECTION', 'WITHDRAW_INSPECTION_REQUEST', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action);
-          }
-          if (actionRole === 'QC') return ['CREATE_ISSUE'].includes(rule.action);
-          if (actionRole === 'PROJECT_MANAGER') return ['EXCEPTION_DECIDE', 'CANCEL', 'REOPEN'].includes(rule.action);
-          return false;
-        })
+  const hasAnyRoleOnTask = isProjectManager || isCoordinatorInProject || isQcInProject || isTaskCrewLeader;
+  const allowedActions = hasAnyRoleOnTask
+    ? TASK_ACTION_RULES
+      .filter((rule) => {
+        if (!rule.channels.includes(ctx.channel) || !rule.statuses.includes(status)) return false;
+        const matchesManager = isProjectManager
+          && rule.roles.includes('PROJECT_MANAGER')
+          && ['EXCEPTION_DECIDE', 'CANCEL', 'REOPEN'].includes(rule.action);
+        const matchesCoordinator = rule.roles.includes('COORDINATOR') && (
+          (coordinatorCanManageArea
+            && ['ASSIGN', 'EDIT_DRAFT', 'DELETE', 'CLONE', 'SET_PREDECESSORS', 'CHANGE_PLAN', 'SUSPEND', 'RESUME', 'REVOKE', 'REVIEW_DECIDE', 'SUBMIT_REPORT_PROXY', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE', 'CONFIRM_COMPLETE', 'REQUEST_REVISION', 'REQUEST_SUPPLEMENTARY'].includes(rule.action))
+          || (isCoordinatorInProject && ['WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action))
+        );
+        const matchesQc = isQcInProject
+          && rule.roles.includes('QC')
+          && ['INSPECT', 'CREATE_ISSUE'].includes(rule.action);
+        const matchesCrewLeader = isTaskCrewLeader
+          && rule.roles.includes('CREW_LEADER')
+          && ['ACCEPT', 'START', 'UPDATE_PROGRESS', 'REPORT_DONE', 'REPORT_FIXED', 'VIEW_DEFECTS', 'WITHDRAW_DONE', 'SUBMIT_REPORT', 'REVIEW_REQUEST', 'REVIEW_WITHDRAW', 'CHECKLIST', 'REQUEST_INSPECTION', 'WITHDRAW_INSPECTION_REQUEST', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action);
+        return matchesManager || matchesCoordinator || matchesQc || matchesCrewLeader;
+      })
       .filter((rule) => !rule.visibleIf?.includes('NEVER_ASSIGNED') || !everAssignedValue)
-        .filter((rule) => !rule.visibleIf?.includes('EVER_ASSIGNED') || everAssignedValue)
-        .filter((rule) => !rule.visibleIf?.includes('NO_PENDING_REVIEW') || !pendingReview)
-        .filter((rule) => !rule.visibleIf?.includes('HAS_PENDING_REVIEW') || Boolean(pendingReview))
-        .filter((rule) => !rule.visibleIf?.includes('HAS_PENDING_EXCEPTION') || hasPendingException)
-        .filter((rule) => !rule.visibleIf?.includes('HAS_REQUESTABLE_BEFORE_POINT') || hasRequestableBeforePoint)
-        .filter((rule) => !rule.visibleIf?.includes('HAS_WAITING_BEFORE_REQUEST') || hasWaitingBeforeRequest)
-          .filter((rule) => !rule.visibleIf?.includes('CREW_STILL_PRESENT') || crewReportAvailability.crewStillPresent.has(taskId))
-          .filter((rule) => !rule.visibleIf?.includes('REOPENED_AND_CREW_GONE') || crewReportAvailability.reopenedAndCrewGone.has(taskId))
-          .filter((rule) => !rule.visibleIf?.includes('WITHDRAW_DONE_ALLOWED') || withdrawDoneAllowed)
-          .map((rule) => {
-            const blockers: Blocker[] = rule.action === 'START'
-              ? taskStartBlockers
-              : rule.action === 'CONFIRM_COMPLETE' ? taskCompleteBlockers : [];
-            const projectActive = taskProjectStatus === 'ACTIVE';
-            const reopenDisabledReason = taskProjectStatus === 'CLOSED'
-              ? 'Dự án Đã kết thúc; mở lại dự án trước'
-              : !projectActive
-                ? 'Chỉ thao tác khi dự án Đang thực hiện.'
-                : !areaHasCoordinator
-                  ? 'Khu vực không còn Điều phối viên phụ trách; phân người trước (FR-43 (4))'
-                  : null;
-            const ready = (rule.action !== 'START' && rule.action !== 'CONFIRM_COMPLETE') || blockers.length === 0;
-            const selfConfirm = rule.action === 'CONFIRM_COMPLETE'
-              && blockers.some((blocker) => blocker.kind === 'SELF_CONFIRM');
-          return {
-            action: rule.action,
-            label: rule.label,
-            command: rule.command,
-            screen: rule.screen ?? null,
-            primary: Boolean(rule.primary),
-            enabled: rule.action === 'REOPEN'
-              ? projectActive && areaHasCoordinator
+      .filter((rule) => !rule.visibleIf?.includes('EVER_ASSIGNED') || everAssignedValue)
+      .filter((rule) => !rule.visibleIf?.includes('NO_PENDING_REVIEW') || !pendingReview)
+      .filter((rule) => !rule.visibleIf?.includes('HAS_PENDING_REVIEW') || Boolean(pendingReview))
+      .filter((rule) => !rule.visibleIf?.includes('HAS_PENDING_EXCEPTION') || hasPendingException)
+      .filter((rule) => !rule.visibleIf?.includes('HAS_REQUESTABLE_BEFORE_POINT') || hasRequestableBeforePoint)
+      .filter((rule) => !rule.visibleIf?.includes('HAS_WAITING_BEFORE_REQUEST') || hasWaitingBeforeRequest)
+      .filter((rule) => !rule.visibleIf?.includes('HAS_WAITING_REQUEST') || hasWaitingRequest)
+      .filter((rule) => !rule.visibleIf?.includes('CREW_STILL_PRESENT') || crewReportAvailability.crewStillPresent.has(taskId))
+      .filter((rule) => !rule.visibleIf?.includes('REOPENED_AND_CREW_GONE') || crewReportAvailability.reopenedAndCrewGone.has(taskId))
+      .filter((rule) => !rule.visibleIf?.includes('WITHDRAW_DONE_ALLOWED') || withdrawDoneAllowed)
+      .filter((rule, index, all) => all.findIndex((entry) => entry.action === rule.action) === index)
+      .map((rule) => {
+        const blockers: Blocker[] = rule.action === 'START'
+          ? taskStartBlockers
+          : rule.action === 'CONFIRM_COMPLETE' ? taskCompleteBlockers : [];
+        const projectActive = taskProjectStatus === 'ACTIVE';
+        const reopenDisabledReason = taskProjectStatus === 'CLOSED'
+          ? 'Dự án Đã kết thúc; mở lại dự án trước'
+          : !projectActive
+            ? 'Chỉ thao tác khi dự án Đang thực hiện.'
+            : !areaHasCoordinator
+              ? 'Khu vực không còn Điều phối viên phụ trách; phân người trước (FR-43 (4))'
+              : null;
+        const ready = (rule.action !== 'START' && rule.action !== 'CONFIRM_COMPLETE') || blockers.length === 0;
+        const selfConfirm = rule.action === 'CONFIRM_COMPLETE'
+          && blockers.some((blocker) => blocker.kind === 'SELF_CONFIRM');
+        const selfInspect = rule.action === 'INSPECT' && isTaskCrewLeader;
+        return {
+          action: rule.action,
+          label: rule.label,
+          command: rule.command,
+          screen: rule.screen ?? null,
+          primary: Boolean(rule.primary),
+          enabled: rule.action === 'REOPEN'
+            ? projectActive && areaHasCoordinator
+            : rule.action === 'INSPECT'
+              ? projectActive && !selfInspect
               : projectActive && ready,
-            disabledReason: rule.action === 'REOPEN'
-              ? reopenDisabledReason
-              : !projectActive
+          disabledReason: rule.action === 'REOPEN'
+            ? reopenDisabledReason
+            : !projectActive
               ? 'Chỉ thao tác khi dự án Đang thực hiện.'
+              : selfInspect
+                ? 'Bạn đang là Tổ trưởng của Tổ thực hiện; không tự kiểm, không tự xác nhận (RL-05)'
                 : !ready && rule.action === 'CONFIRM_COMPLETE'
                   ? selfConfirm
                     ? 'Bạn đang là Tổ trưởng của Tổ thực hiện; không tự xác nhận Hoàn tất (RL-05).'
                     : `Còn ${blockers.length} mục phải xử lý trước`
                   : !ready ? `Còn ${blockers.length} điều kiện chưa đủ` : null,
-            blockers,
-          };
-        })
+          blockers,
+        };
+      })
     : [];
 
   return {

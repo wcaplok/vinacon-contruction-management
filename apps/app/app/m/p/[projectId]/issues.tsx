@@ -31,7 +31,7 @@ const issueDetailSchema = issueSchema.extend({
 type IssueTab = 'REPORTED' | 'HANDLING' | 'ALL';
 
 export default function MobileIssuesScreen() {
-  const { projectId: rawProjectId, issueId: rawIssueId, ids: rawIds, level: rawLevel } = useLocalSearchParams<{ projectId: string; issueId?: string | string[]; ids?: string | string[]; level?: string | string[] }>();
+  const { projectId: rawProjectId, issueId: rawIssueId, ids: rawIds, level: rawLevel, taskId: rawTaskId } = useLocalSearchParams<{ projectId: string; issueId?: string | string[]; ids?: string | string[]; level?: string | string[]; taskId?: string | string[] }>();
   const projectId = Number(rawProjectId);
   const linkedIssueText = Array.isArray(rawIssueId) ? rawIssueId[0] : rawIssueId;
   const linkedIssueNumber = linkedIssueText ? Number(linkedIssueText) : null;
@@ -40,11 +40,14 @@ export default function MobileIssuesScreen() {
   const hasIssueIds = Boolean(linkedIds && /^\d+(,\d+)*$/.test(linkedIds));
   const linkedLevelText = Array.isArray(rawLevel) ? rawLevel[0] : rawLevel;
   const linkedLevel = ISSUE_LEVELS.find((value) => value === linkedLevelText);
+  const linkedTaskText = Array.isArray(rawTaskId) ? rawTaskId[0] : rawTaskId;
+  const linkedTaskNumber = linkedTaskText ? Number(linkedTaskText) : null;
+  const linkedTaskId = linkedTaskNumber !== null && Number.isSafeInteger(linkedTaskNumber) && linkedTaskNumber > 0 ? linkedTaskNumber : null;
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const allowedRole = project?.roles.some((role) => ['CREW_LEADER', 'QC', 'COORDINATOR', 'PROJECT_MANAGER'].includes(role)) ?? false;
-  const [tab, setTab] = useState<IssueTab>(linkedIssueId === null && !hasIssueIds && !linkedLevel ? 'HANDLING' : 'ALL');
+  const [tab, setTab] = useState<IssueTab>(linkedIssueId === null && !hasIssueIds && !linkedLevel && linkedTaskId === null ? 'HANDLING' : 'ALL');
   const [selectedId, setSelectedId] = useState<number | null>(linkedIssueId);
   const [escalationOpen, setEscalationOpen] = useState(false);
   const [resolutionOpen, setResolutionOpen] = useState(false);
@@ -58,9 +61,10 @@ export default function MobileIssuesScreen() {
     projectId,
     page: 1,
     pageSize: 50,
-      ...(tab === 'ALL' || hasIssueIds || linkedLevel ? {} : { mine: tab }),
-      ...(linkedLevel ? { level: linkedLevel } : {}),
-      ...(hasIssueIds ? { ids: linkedIds } : {}),
+    ...(tab === 'ALL' || hasIssueIds || linkedLevel ? {} : { mine: tab }),
+    ...(linkedLevel ? { level: linkedLevel } : {}),
+    ...(hasIssueIds ? { ids: linkedIds } : {}),
+    ...(linkedTaskId !== null ? { taskId: linkedTaskId } : {}),
   }, { enabled: validProjectId && allowedRole && me?.channel === 'MOBILE' });
   const parsed = issuePageSchema.safeParse(query.data);
   const issues = parsed.success ? parsed.data.items : [];

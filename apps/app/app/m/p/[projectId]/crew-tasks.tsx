@@ -275,23 +275,27 @@ export default function CrewTasksScreen() {
         onAction={(action) => {
           const taskId = menuTask.id;
           setMenuTask(null);
-            if (action.action === 'UPDATE_PROGRESS') {
-              router.push(`/m/tasks/${taskId}/progress` as never);
-              } else if (action.action === 'WRITE_LOG') {
-                router.push(`/m/tasks/${taskId}/log` as never);
-              } else if (action.action === 'REPORT_DONE') {
-                setReportTask(menuTask);
-                } else if (action.action === 'REPORT_FIXED') {
-                  setFixedTask(menuTask);
-                } else if (action.action === 'VIEW_DEFECTS' && menuTask.firstDefect) {
-                  router.push(`/m/inspections/${menuTask.firstDefect.inspectionId}` as never);
-              } else if (action.action === 'WITHDRAW_DONE') {
-                  if (connected) setWithdrawTask(menuTask);
-              } else if (action.action === 'EXCEPTION_REQUEST') {
-              router.push(`/m/tasks/${taskId}/exception` as never);
-            } else if (action.action === 'CHECKLIST' || action.action === 'REQUEST_INSPECTION' || action.action === 'WITHDRAW_INSPECTION_REQUEST') {
-              router.push(`/m/tasks/${taskId}/checklist` as never);
-            } else if (action.action === 'REVIEW_REQUEST' || action.action === 'REVIEW_WITHDRAW') {
+          if (action.action === 'UPDATE_PROGRESS') {
+            router.push(`/m/tasks/${taskId}/progress` as never);
+          } else if (action.action === 'WRITE_LOG') {
+            router.push(`/m/tasks/${taskId}/log` as never);
+          } else if (action.action === 'CREATE_ISSUE') {
+            router.push(`/m/tasks/${taskId}/issue-new` as never);
+          } else if (action.action === 'SUBMIT_REPORT') {
+            router.push(`/m/tasks/${taskId}/crew-report` as never);
+          } else if (action.action === 'REPORT_DONE') {
+            setReportTask(menuTask);
+          } else if (action.action === 'REPORT_FIXED') {
+            setFixedTask(menuTask);
+          } else if (action.action === 'VIEW_DEFECTS' && menuTask.firstDefect) {
+            router.push(`/m/inspections/${menuTask.firstDefect.inspectionId}` as never);
+          } else if (action.action === 'WITHDRAW_DONE') {
+            if (connected) setWithdrawTask(menuTask);
+          } else if (action.action === 'EXCEPTION_REQUEST') {
+            router.push(`/m/tasks/${taskId}/exception` as never);
+          } else if (action.action === 'CHECKLIST' || action.action === 'REQUEST_INSPECTION' || action.action === 'WITHDRAW_INSPECTION_REQUEST') {
+            router.push(`/m/tasks/${taskId}/checklist` as never);
+          } else if (action.action === 'REVIEW_REQUEST' || action.action === 'REVIEW_WITHDRAW') {
             router.push(`/m/tasks/${taskId}/review-request` as never);
           }
         }}
@@ -318,7 +322,7 @@ const styles = StyleSheet.create({
   filterText: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   filterTextActive: { color: color.primary, fontWeight: '700' },
   list: { gap: 12 },
-  empty: { paddingVertical: 20, color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
+  empty: { paddingVertical: 20, color: color.textMuted, fontFamily: font.family, fontSize: 15, lineHeight: 22 },
   error: { color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 21 },
   state: { padding: 16, color: color.text },
 });

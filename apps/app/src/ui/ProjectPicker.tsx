@@ -3,6 +3,7 @@ import { router, usePathname } from 'expo-router';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PROJECT_STATUS_LABEL } from '@vinacon/shared';
 import { useSession } from '../session';
+import { getMobileTabsForRoles, resolveMobileTabRoute } from './mobile-tabs';
 import { color } from './theme';
 
 interface ProjectPickerProps {
@@ -24,6 +25,24 @@ export function ProjectPicker({ compact = false }: ProjectPickerProps) {
     if (match) {
       const subpath = match[1] ?? '/info';
       router.replace(`/web/p/${newId}${subpath}` as never);
+      return;
+    }
+    if (pathname.startsWith('/m/')) {
+      const nextProject = projects.find((project) => project.id === newId);
+      if (!nextProject) return;
+      const nextTabs = getMobileTabsForRoles(nextProject.roles);
+      const currentProjectId = selected?.id ?? selectedProjectId;
+      const currentCrewIds = selected?.crewIds ?? [];
+      const matchingTab = currentProjectId !== null
+        ? nextTabs.find((tab) => resolveMobileTabRoute(tab.screen, currentProjectId, currentCrewIds) === pathname)
+        : undefined;
+      const targetTab = matchingTab ?? nextTabs[0];
+      const nextRoute = targetTab
+        ? resolveMobileTabRoute(targetTab.screen, nextProject.id, nextProject.crewIds)
+        : '/account';
+      if (nextRoute) {
+        router.replace(nextRoute as never);
+      }
     }
   }
 

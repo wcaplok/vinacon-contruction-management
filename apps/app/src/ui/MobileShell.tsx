@@ -1,8 +1,8 @@
 import { router, Slot, usePathname } from 'expo-router';
 import { Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MOBILE_TABS, ROLE_PRIORITY, SCREENS, type Role } from '@vinacon/shared';
 import { useSession } from '../session';
+import { getMobileTabsForRoles, resolveMobileTabRoute } from './mobile-tabs';
 import { NetworkStrip } from './NetworkStrip';
 import { ProjectPicker } from './ProjectPicker';
 import { NotificationBell } from './NotificationBell';
@@ -17,8 +17,7 @@ export function MobileShell() {
   if (!me) return <Slot />;
   const project = me.projects.find((item) => item.id === selectedProjectId);
   const accountInitial = Array.from(me.fullName.trim().split(/\s+/).pop() ?? '')[0]?.toLocaleUpperCase('vi-VN') ?? '';
-  const role = ROLE_PRIORITY.find((candidate) => project?.roles.includes(candidate) && candidate !== 'ADMIN') as Exclude<Role, 'ADMIN'> | undefined;
-  const tabs = role ? MOBILE_TABS[role] : [];
+  const tabs = getMobileTabsForRoles(project?.roles ?? []);
   const isTaskWorkflow = /^\/m\/tasks\/[^/]+(?:\/.*)?$/.test(pathname)
     || /^\/m\/inspection-requests\/[^/]+(?:\/.*)?$/.test(pathname)
       || /^\/m\/inspections\/[^/]+(?:\/.*)?$/.test(pathname)
@@ -47,11 +46,8 @@ export function MobileShell() {
               {!isTaskWorkflow && tabs.length > 0 ? (
             <View style={styles.tabs}>
               {tabs.map((tab) => {
-                const screen = SCREENS.find((candidate) => candidate.code === tab.screen);
-                if (!screen) return null;
-                const route = screen.route
-                  .replace('[projectId]', String(project?.id ?? selectedProjectId))
-                  .replace('[crewId]', String(project?.crewIds[0] ?? ''));
+                const route = resolveMobileTabRoute(tab.screen, project?.id ?? selectedProjectId ?? 0, project?.crewIds ?? []);
+                if (!route) return null;
                 const isActive = pathname === route;
                 return (
                   <Pressable key={tab.screen} onPress={() => router.push(route as never)} style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: isActive }}>

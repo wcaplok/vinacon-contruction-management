@@ -74,6 +74,7 @@ const OBJECT_TYPE_LABELS: Record<string, string> = {
 };
 
 const FIELD_LABELS: Record<string, string> = {
+  created_by: 'Người tạo',
   code: 'Mã',
   name: 'Tên',
   description: 'Mô tả',
@@ -708,6 +709,7 @@ function roleLabel(value: string): string {
 }
 
 function actionLabel(value: string): string {
+  if (value === 'SEED') return 'Khởi tạo dữ liệu';
   if (value === 'INSERT') return 'Tạo';
   if (value === 'UPDATE') return 'Sửa';
   if (value === 'DELETE') return 'Xóa';

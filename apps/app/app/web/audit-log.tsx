@@ -1,10 +1,10 @@
 // MH-W05 Lịch sử thay đổi (Web)
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SCREENS } from '@vinacon/shared';
 import { z } from 'zod';
 import { useQ } from '../../src/api/hooks';
-import { fmtDateTime } from '../../src/format';
+import { fmtDate, fmtDateTime } from '../../src/format';
 import { useSession } from '../../src/session';
 import { DataTable, type DataColumn } from '../../src/ui/DataTable';
 import { DateField } from '../../src/ui/DateField';
@@ -61,6 +61,7 @@ export default function AuditLogScreen() {
   const [fromText, setFromText] = useState('');
   const [toText, setToText] = useState('');
   const [page, setPage] = useState(1);
+  const [detail, setDetail] = useState<AuditRow | null>(null);
 
   const isCompanyMode = Boolean(me?.isAdmin);
   const selectedProject = me?.projects.find((project) => project.id === selectedProjectId);
@@ -96,26 +97,30 @@ export default function AuditLogScreen() {
   const columns: DataColumn<AuditRow>[] = [
     {
       key: 'occurredAt', label: 'Thời điểm', width: 100,
-      render: (row) => <Text numberOfLines={1} accessibilityLabel={fullTimeLabel(row)} style={styles.cellText}>{fmtDateTime(row.occurredAt).split(' ')[0]}</Text>,
+      render: (row) => <Text numberOfLines={1} accessibilityLabel={fullTimeLabel(row)} style={styles.cellText}>{fmtDate(row.occurredAt)}</Text>,
     },
     {
-      key: 'actor', label: 'Người', width: 225,
+      key: 'actor', label: 'Người', width: 170,
       render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.actorRoleLabel === 'Hệ thống' ? row.actorName : `${row.actorName} · ${row.actorRoleLabel}`}</Text>,
     },
-    { key: 'action', label: 'Thao tác', width: 140, render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.actionLabel}</Text> },
+    { key: 'action', label: 'Thao tác', width: 118, render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.actionLabel}</Text> },
     {
-      key: 'object', label: 'Đối tượng', width: 175,
+      key: 'object', label: 'Đối tượng', width: 144,
       render: (row) => <Text numberOfLines={1} style={styles.cellText}>{`${row.objectTypeLabel} ${row.objectName ?? row.objectId}`}</Text>,
     },
     {
       key: 'field', label: 'Trường', width: 100,
-      render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.changes.map((change) => change.fieldLabel).join(' · ') || '—'}</Text>,
+      render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.changes.length > 1 ? `${row.changes.length} trường` : row.changes[0]?.fieldLabel ?? '—'}</Text>,
     },
     {
-      key: 'values', label: 'Giá trị cũ → mới', width: 210,
-        render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.changes.map((change) => change.field === 'password_changed' ? 'Không hiển thị' : `${change.old ?? '—'} → ${change.new ?? '—'}`).join(' · ') || '—'}</Text>,
+      key: 'values', label: 'Giá trị cũ → mới', width: 188,
+      render: (row) => (
+        <Text style={row.changes.length > 1 ? styles.detailLink : styles.cellText}>
+          {row.changes.length > 1 ? 'Xem chi tiết' : row.changes[0] ? formatChange(row.changes[0]) : '—'}
+        </Text>
+      ),
     },
-    { key: 'reason', label: 'Lý do', width: 202, render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.reason || '—'}</Text> },
+    { key: 'reason', label: 'Lý do', width: 140, render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.reason || '—'}</Text> },
   ];
 
   function setFilter(setter: (value: string) => void, value: string) {
@@ -200,10 +205,36 @@ export default function AuditLogScreen() {
           <DataTable
             columns={columns}
             rows={rows}
-            tableWidth={1152}
+            onRowPress={setDetail}
+            tableWidth={columns.reduce((width, column) => width + (column.width ?? 120), 0)}
             getRowKey={(row) => row.id}
             emptyLabel="Chưa có lịch sử thay đổi trong phạm vi đã chọn."
           />
+
+          <Modal visible={detail !== null} transparent onRequestClose={() => setDetail(null)}>
+            <View style={styles.overlay}>
+              {detail ? (
+                <View style={styles.dialog} accessibilityViewIsModal>
+                  <Text accessibilityRole="header" style={styles.title}>Chi tiết thay đổi</Text>
+                  <ScrollView>
+                    <Text style={styles.cellText}>{fullTimeLabel(detail)}</Text>
+                    <Text style={styles.cellText}>{detail.actorName} · {detail.actorRoleLabel}</Text>
+                    <Text style={styles.cellText}>{detail.actionLabel} · {detail.objectTypeLabel} {detail.objectName ?? detail.objectId}</Text>
+                    <Text style={styles.cellText}>Lý do · {detail.reason || '—'}</Text>
+                    {detail.changes.map((change) => (
+                      <View key={change.field} style={styles.change}>
+                        <Text style={styles.filterLabel}>{change.fieldLabel}</Text>
+                        <Text style={styles.cellText}>{formatChange(change)}</Text>
+                      </View>
+                    ))}
+                  </ScrollView>
+                  <Pressable accessibilityRole="button" onPress={() => setDetail(null)} style={styles.close}>
+                    <Text style={styles.filterLabel}>Đóng</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          </Modal>
 
           {data ? (
             <View style={styles.pagination}>
@@ -253,6 +284,12 @@ function pageRange(total: number, page: number, pageSize: number): string {
   return `${start}–${Math.min(page * pageSize, total)} trên ${total}`;
 }
 
+function formatChange(change: AuditRow['changes'][number]): string {
+  if (change.field === 'password_changed') return 'Không hiển thị';
+  if (change.old === null && change.new !== null) return change.new;
+  return `${change.old ?? '—'} → ${change.new ?? '—'}`;
+}
+
 function fullTimeLabel(row: AuditRow): string {
   const occurredAt = fmtDateTime(row.occurredAt);
   if (row.deviceTime && fmtDateTime(row.deviceTime) !== occurredAt) {
@@ -266,13 +303,18 @@ const styles = StyleSheet.create({
   content: { padding: 24, minHeight: '100%' },
   title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600', marginBottom: 16 },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12, marginBottom: 16 },
-  filterField: { width: 200, gap: 6 },
+  filterField: { flexBasis: 140, flexGrow: 1, maxWidth: 200, gap: 6 },
   filterLabel: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   filterValue: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   selectInput: { width: '100%', height: 36, minHeight: 36, paddingVertical: 8, borderRadius: 8 },
   dateField: {
     width: '100%',
   },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0, 0, 0, 0.35)' },
+  dialog: { width: '100%', maxWidth: 640, maxHeight: '85%', padding: 24, borderRadius: 8, backgroundColor: color.bg },
+  change: { marginTop: 12, paddingTop: 8, borderTopWidth: 1, borderColor: color.border },
+  close: { alignSelf: 'flex-end', marginTop: 12, padding: 8 },
+  detailLink: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, textDecorationLine: 'underline' },
   cellText: { color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   pagination: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 36, paddingVertical: 8 },
   paginationText: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },

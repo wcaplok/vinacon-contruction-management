@@ -55,6 +55,12 @@ export function ProjectPicker({ compact = false }: ProjectPickerProps) {
       </Pressable>
       <Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}>
         <View style={styles.overlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Đóng danh sách Dự án"
+          />
           <ScrollView style={styles.list}>
             {projects.map((project) => (
               <Pressable key={project.id} onPress={() => handleSelect(project.id)} style={styles.option}>
@@ -78,6 +84,6 @@ const styles = StyleSheet.create({
   chevron: { color: color.textMuted, fontSize: 14 },
   status: { color: color.textMuted, fontSize: 13 },
   overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: color.overlay },
-  list: { maxHeight: '70%', backgroundColor: color.bg, borderRadius: 10 },
+  list: { flexGrow: 0, maxHeight: '70%', backgroundColor: color.bg, borderRadius: 10 },
   option: { gap: 4, padding: 16, borderBottomWidth: 1, borderColor: color.border },
 });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { router, usePathname } from 'expo-router';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PROJECT_STATUS_LABEL } from '@vinacon/shared';
 import { useSession } from '../session';
 import { getMobileTabsForRoles, resolveMobileTabRoute } from './mobile-tabs';
@@ -77,12 +77,12 @@ export function ProjectPicker({ compact = false }: ProjectPickerProps) {
 
 const styles = StyleSheet.create({
   trigger: { width: '100%', minWidth: 0, flexShrink: 1, gap: 2, paddingVertical: 6, paddingHorizontal: 10, borderWidth: 1, borderColor: color.border, borderRadius: 8 },
-  triggerCompact: { width: undefined, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 0, paddingHorizontal: 0, borderWidth: 0, borderRadius: 0 },
-  label: { color: color.textMuted, fontSize: 12 },
-  value: { minWidth: 0, flexShrink: 1, color: color.text, fontWeight: '600' },
+  triggerCompact: { width: undefined, flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 0, paddingHorizontal: 0, borderWidth: 0, borderRadius: 0 },
+  label: { color: color.textMuted, fontSize: Platform.OS === 'web' ? 12 : 16, lineHeight: Platform.OS === 'web' ? 16 : 24 },
+  value: { minWidth: 0, flexShrink: 1, color: color.text, fontSize: Platform.OS === 'web' ? 14 : 16, lineHeight: Platform.OS === 'web' ? 20 : 24, fontWeight: '600' },
   valueCompact: { flex: 1 },
-  chevron: { color: color.textMuted, fontSize: 14 },
-  status: { color: color.textMuted, fontSize: 13 },
+  chevron: { color: color.textMuted, fontSize: Platform.OS === 'web' ? 14 : 16, lineHeight: Platform.OS === 'web' ? 18 : 24 },
+  status: { color: color.textMuted, fontSize: Platform.OS === 'web' ? 13 : 16, lineHeight: Platform.OS === 'web' ? 18 : 24 },
   overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: color.overlay },
   list: { flexGrow: 0, maxHeight: '70%', backgroundColor: color.bg, borderRadius: 10 },
   option: { gap: 4, padding: 16, borderBottomWidth: 1, borderColor: color.border },

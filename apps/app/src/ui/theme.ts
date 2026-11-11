@@ -21,7 +21,7 @@ export const color = {
 
 export const font = {
   family: Platform.select({ web: 'Inter, Arial, sans-serif', default: 'Inter' }) ?? 'Inter',
-  mobile: { title: 20, body: 16, bodyStrong: 16, small: 14 },
+  mobile: { title: 20, body: 16, bodyStrong: 16, small: 16 },
   web: { title: 20, subtitle: 16, body: 14, bodyStrong: 14, small: 12 },
 } as const;
 

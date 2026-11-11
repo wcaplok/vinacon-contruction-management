@@ -14,6 +14,7 @@
     "dev:web": "pnpm --filter @vinacon/app exec expo start --web --port 8081",
     "dev:mobile": "pnpm --filter @vinacon/app exec expo start --port 8082",
     "dev:app": "pnpm --filter @vinacon/app start",
+    "perf:load": "pnpm --filter @vinacon/api exec tsx ../../scripts/gen-load-data.ts",
     "test": "bash scripts/test.sh"
   }
 }

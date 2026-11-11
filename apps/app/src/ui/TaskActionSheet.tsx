@@ -67,9 +67,9 @@ const styles = StyleSheet.create({
     actionList: { flexShrink: 1, minHeight: 0 },
     actionListContent: { paddingBottom: 4 },
     action: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: color.border },
-  actionDisabled: { opacity: 0.55 },
+  actionDisabled: {},
   actionLabel: { flex: 1, color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
-    reason: { maxWidth: 136, color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 16, textAlign: 'right' },
+    reason: { maxWidth: 136, color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24, textAlign: 'right' },
     back: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12, borderWidth: 1, borderColor: color.border, borderRadius: 8 },
-  backLabel: { color: color.text, fontFamily: font.family, fontSize: 15, lineHeight: 22, fontWeight: '600' },
+  backLabel: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
 });

@@ -21,14 +21,22 @@ export function Button({ kind = 'primary', label, disabled, allowDisabledPress =
 const styles = StyleSheet.create({
   base: { minHeight: touch.minSize, minWidth: touch.minSize, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderWidth: 1, borderRadius: 8 },
   webBase: { minHeight: 36, minWidth: 36, paddingHorizontal: 12 },
-  compact: { alignSelf: 'flex-start', minHeight: 36, minWidth: 36, paddingHorizontal: 12 },
+  compact: {
+    alignSelf: 'flex-start',
+    minHeight: Platform.OS === 'web' ? 36 : touch.minSize,
+    minWidth: Platform.OS === 'web' ? 36 : touch.minSize,
+    paddingHorizontal: 12,
+  },
   primary: { borderColor: color.primary, backgroundColor: color.primary },
   secondary: { borderColor: color.border, backgroundColor: color.bg },
   disabled: { borderColor: '#E5E7EB', backgroundColor: '#E5E7EB' },
-  inactive: { opacity: 0.55 },
+  inactive: {},
   label: { fontSize: 16, fontWeight: '600' },
-  compactLabel: { fontSize: 14, lineHeight: 20 },
+  compactLabel: {
+    fontSize: Platform.OS === 'web' ? 14 : 16,
+    lineHeight: Platform.OS === 'web' ? 20 : 24,
+  },
   primaryLabel: { color: color.bg },
   secondaryLabel: { color: color.text },
-  disabledLabel: { color: '#8A8A8A' },
+  disabledLabel: { color: color.textMuted },
 });

@@ -207,7 +207,7 @@ export function SelectField({
 
 const styles = StyleSheet.create({
   group: { gap: 6 },
-  label: { color: color.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  label: { color: color.text, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   input: {
     minHeight: 48,
     flexDirection: 'row',
@@ -227,15 +227,12 @@ const styles = StyleSheet.create({
   inputError: {
     borderColor: '#991B1B',
   },
-    inputDisabled: {
-      backgroundColor: '#E5E7EB',
-      opacity: 0.72,
-    },
-  value: { flex: 1, color: color.text, fontSize: 14, lineHeight: 20 },
+  inputDisabled: { backgroundColor: '#E5E7EB' },
+  value: { flex: 1, color: color.text, fontSize: 16, lineHeight: 24 },
   placeholder: { color: color.textMuted },
-  arrow: { color: '#5C5C5C', fontSize: 14, lineHeight: 18 },
+  arrow: { color: color.textMuted, fontSize: 16, lineHeight: 24 },
   arrowFocused: { color: color.primary },
-  error: { color: '#991B1B', fontSize: 13 },
+  error: { color: '#991B1B', fontSize: 16, lineHeight: 24 },
 
   overlayTap: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   webOverlay: { flex: 1, backgroundColor: 'transparent' },
@@ -269,18 +266,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   searchInput: {
-    height: 36,
+    height: 48,
     paddingHorizontal: 10,
     borderWidth: 1,
     borderColor: '#D4D4D4',
     borderRadius: 6,
     color: color.text,
-    fontSize: 14,
+    fontSize: 16,
     outlineWidth: 0,
   },
-  noResults: { paddingHorizontal: 16, paddingVertical: 14, color: color.textMuted, fontSize: 14 },
+  noResults: { paddingHorizontal: 16, paddingVertical: 14, color: color.textMuted, fontSize: 16, lineHeight: 24 },
   option: {
-    minHeight: 40,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -294,11 +291,11 @@ const styles = StyleSheet.create({
   optionSelected: {
     backgroundColor: '#EFF6FF',
   },
-  optionText: { color: color.text, fontSize: 14, lineHeight: 20 },
+  optionText: { color: color.text, fontSize: 16, lineHeight: 24 },
   optionTextSelected: { color: color.primary, fontWeight: '600' },
     optionDisabled: { backgroundColor: '#F3F4F6' },
-    optionTextDisabled: { color: '#9CA3AF' },
-  checkmark: { color: color.primary, fontSize: 14, fontWeight: '700' },
+  optionTextDisabled: { color: color.textMuted },
+  checkmark: { color: color.primary, fontSize: 16, fontWeight: '700' },
 });
 
 function normalizeSearchText(value: string): string {

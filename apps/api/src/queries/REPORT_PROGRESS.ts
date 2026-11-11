@@ -229,10 +229,9 @@ async function reportDay(params: ReportParams, coordinatorAreaIds: number[] | nu
 }
 
 async function reportPeriod(params: ReportParams, coordinatorAreaIds: number[] | null) {
-  const areaIds = await getPpcAreaIds(params, coordinatorAreaIds);
   const filter = taskFilter(params, coordinatorAreaIds);
   const weekStarts = getWeekStarts(params.from, params.to);
-  const weeklyPpc = await Promise.all(weekStarts.map((weekStart) => loadWeeklyPpc(params, coordinatorAreaIds, areaIds, weekStart)));
+  const weeklyPpc = await Promise.all(weekStarts.map((weekStart) => loadWeeklyPpc(params, coordinatorAreaIds, weekStart)));
   const ppcSummary = weeklyPpc.reduce((summary, week) => ({
     planned: summary.planned + week.planned,
     doneOnTime: summary.doneOnTime + week.doneOnTime,
@@ -343,21 +342,9 @@ async function reportPeriod(params: ReportParams, coordinatorAreaIds: number[] |
 async function loadWeeklyPpc(
   params: ReportParams,
   coordinatorAreaIds: number[] | null,
-  ppcAreaIds: number[] | null,
   weekStart: string,
 ) {
   const weekEnd = addDays(weekStart, 6);
-  const areaIds = ppcAreaIds === null ? [null] : ppcAreaIds;
-  const aggregates = await Promise.all(areaIds.map(async (areaId) => {
-    const result = await sql<{ planned: number | string; doneOnTime: number | string; ppcPercent: number | string | null }>`
-      SELECT planned, done_on_time AS "doneOnTime", ppc_percent AS "ppcPercent"
-        FROM ppc(${params.projectId}, ${weekStart}::date, ${areaId}::bigint,
-                 ${params.crewId ?? null}::bigint, ${params.workTypeId ?? null}::bigint)
-    `.execute(db);
-    return result.rows[0];
-  }));
-  const planned = aggregates.reduce((sum, row) => sum + Number(row?.planned ?? 0), 0);
-  const doneOnTime = aggregates.reduce((sum, row) => sum + Number(row?.doneOnTime ?? 0), 0);
   const filter = taskFilter(params, coordinatorAreaIds);
   const idRows = await sql<PpcTaskRow>`
     WITH wk AS (
@@ -419,8 +406,12 @@ async function loadWeeklyPpc(
     doneOn: row.doneOn === null ? null : formatDate(row.doneOn),
   }));
   const plannedTaskIds = taskRows.map((row) => row.taskId);
-  const doneOnTimeTaskIds = taskRows.filter((row) => row.doneOn !== null && row.doneOn <= row.effectiveDueDate).map((row) => row.taskId);
-  const missedTaskIds = taskRows.filter((row) => !doneOnTimeTaskIds.includes(row.taskId)).map((row) => row.taskId);
+  const doneOnTimeRows = taskRows.filter((row) => row.doneOn !== null && row.doneOn <= row.effectiveDueDate);
+  const doneOnTimeTaskIds = doneOnTimeRows.map((row) => row.taskId);
+  const doneOnTimeTaskIdSet = new Set(doneOnTimeTaskIds);
+  const missedTaskIds = taskRows.filter((row) => !doneOnTimeTaskIdSet.has(row.taskId)).map((row) => row.taskId);
+  const planned = taskRows.length;
+  const doneOnTime = doneOnTimeRows.length;
   const idPpcPercent = planned === 0 ? null : roundOne(100 * doneOnTime / planned);
   return {
     weekStart,
@@ -469,23 +460,6 @@ async function loadDoneRows(params: ReportParams, coordinatorAreaIds: number[] |
      ORDER BY history.task_id, history.id
   `.execute(db);
   return result.rows;
-}
-
-async function getPpcAreaIds(params: ReportParams, coordinatorAreaIds: number[] | null): Promise<number[] | null> {
-  if (params.sectionId === undefined && coordinatorAreaIds === null) {
-    return params.areaId === undefined ? null : [params.areaId];
-  }
-  let query = db.selectFrom('area')
-    .select('id')
-    .where('project_id', '=', String(params.projectId));
-  if (params.sectionId !== undefined) query = query.where('section_id', '=', String(params.sectionId));
-  if (coordinatorAreaIds !== null) {
-    if (coordinatorAreaIds.length === 0) return [];
-    query = query.where('id', 'in', coordinatorAreaIds.map(String));
-  }
-  if (params.areaId !== undefined) query = query.where('id', '=', String(params.areaId));
-  const rows = await query.orderBy('id').execute();
-  return rows.map((row) => Number(row.id));
 }
 
 function taskFilter(params: ReportParams, coordinatorAreaIds: number[] | null) {

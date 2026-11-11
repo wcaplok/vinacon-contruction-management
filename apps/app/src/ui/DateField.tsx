@@ -298,7 +298,7 @@ export function DateField({
           />
 
           <View style={[isWeb ? [styles.webDropdown, popup] : styles.mobileDropdown]}>
-            <View style={styles.modalCard}>
+            <View style={[styles.modalCard, !isWeb && styles.mobileModalCard]}>
               <View style={styles.header}>
                 <Pressable
                   accessibilityRole="button"
@@ -465,8 +465,8 @@ const styles = StyleSheet.create({
   label: {
     color: '#1A1A1A',
     fontFamily: font.family,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 24,
     fontWeight: '600',
   },
   input: {
@@ -483,8 +483,8 @@ const styles = StyleSheet.create({
     outlineWidth: 0,
   },
   compactInput: {
-    minHeight: 36,
-    height: 36,
+    minHeight: 48,
+    height: 48,
     paddingVertical: 8,
   },
   inputDisabled: {
@@ -501,8 +501,8 @@ const styles = StyleSheet.create({
     flex: 1,
     color: '#1A1A1A',
     fontFamily: font.family,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 24,
     fontWeight: '400',
   },
   editableValue: {
@@ -511,8 +511,8 @@ const styles = StyleSheet.create({
     outlineWidth: 0,
   },
   calendarButton: {
-    width: 28,
-    height: 28,
+    minWidth: 48,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -520,13 +520,13 @@ const styles = StyleSheet.create({
     color: '#5C5C5C',
   },
   valueDisabled: {
-    color: '#8A8A8A',
+    color: color.textMuted,
   },
   arrow: {
     color: '#5C5C5C',
     fontFamily: font.family,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 24,
   },
   arrowFocused: {
     color: color.primary,
@@ -534,8 +534,8 @@ const styles = StyleSheet.create({
   error: {
     color: '#991B1B',
     fontFamily: font.family,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 16,
+    lineHeight: 24,
     fontWeight: '500',
   },
   webOverlay: {
@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.overlay,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 24,
+    padding: 8,
   },
   overlayTap: {
     position: 'absolute',
@@ -562,7 +562,13 @@ const styles = StyleSheet.create({
   },
   mobileDropdown: {
     width: '100%',
-    maxWidth: 300,
+    maxWidth: 380,
+  },
+  mobileModalCard: {
+    width: '100%',
+    maxWidth: 380,
+    alignSelf: 'center',
+    paddingHorizontal: 8,
   },
   modalCard: {
     width: 280,
@@ -589,24 +595,24 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontFamily: font.family,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 24,
     fontWeight: '600',
     color: '#1A1A1A',
   },
   navBtn: {
-    width: 26,
-    height: 26,
+    minWidth: 48,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 4,
   },
   navBtnText: {
     fontFamily: font.family,
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '600',
     color: '#1A1A1A',
-    lineHeight: 18,
+    lineHeight: 24,
   },
   quickInputRow: {
     flexDirection: 'row',
@@ -615,19 +621,19 @@ const styles = StyleSheet.create({
   },
   quickInput: {
     flex: 1,
-    height: 36,
+    height: 48,
     borderWidth: 1,
     borderColor: '#D4D4D4',
     borderRadius: 8,
     paddingHorizontal: 10,
     fontFamily: font.family,
-    fontSize: 13,
+    fontSize: 16,
     color: '#1A1A1A',
     backgroundColor: '#FFFFFF',
     outlineWidth: 0,
   },
   quickApplyBtn: {
-    height: 36,
+    minHeight: 48,
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -636,7 +642,8 @@ const styles = StyleSheet.create({
   },
   quickApplyText: {
     fontFamily: font.family,
-    fontSize: 13,
+    fontSize: 16,
+    lineHeight: 24,
     fontWeight: '600',
     color: '#FFFFFF',
   },
@@ -646,14 +653,14 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   weekCell: {
-    width: 34,
+    width: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
   weekText: {
     fontFamily: font.family,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 16,
+    lineHeight: 24,
     fontWeight: '500',
     color: '#5C5C5C',
   },
@@ -664,8 +671,8 @@ const styles = StyleSheet.create({
     rowGap: 2,
   },
   dayCell: {
-    width: 34,
-    height: 32,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 6,
@@ -678,8 +685,8 @@ const styles = StyleSheet.create({
   },
   dayText: {
     fontFamily: font.family,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 16,
+    lineHeight: 24,
     color: '#1A1A1A',
     fontWeight: '400',
   },
@@ -708,21 +715,23 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   footerBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 6,
+    minHeight: 48,
+    minWidth: 48,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     borderRadius: 4,
   },
   footerBtnTextPrimary: {
     fontFamily: font.family,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 16,
+    lineHeight: 24,
     fontWeight: '600',
     color: '#1D4ED8',
   },
   footerBtnTextSecondary: {
     fontFamily: font.family,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 16,
+    lineHeight: 24,
     fontWeight: '500',
     color: '#5C5C5C',
   },

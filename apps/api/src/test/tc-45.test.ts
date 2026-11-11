@@ -98,6 +98,10 @@ describe('TC-45: Báo cáo tiến độ (FR-45)', () => {
     expect(week).toMatchObject({ planned: 10, doneOnTime: 7, missed: 3, ppcPercent: 70 });
     expect(week?.plannedTaskIds).toHaveLength(10);
     expect(week?.doneOnTimeTaskIds).toHaveLength(7);
+    expect(week?.planned).toBe(week?.plannedTaskIds.length);
+    expect(week?.doneOnTime).toBe(week?.doneOnTimeTaskIds.length);
+    expect(week?.missed).toBe(week?.missedTaskIds.length);
+    expect(week?.missedTaskIds).toHaveLength(3);
     expect(week?.plannedTaskIds).not.toContain(cancelledTask);
     expect(week?.plannedTaskIds).toEqual(expect.arrayContaining(taskIds));
     expect(week?.filter.planned.ids.split(',').map(Number).sort((a, b) => a - b)).toEqual([...taskIds].sort((a, b) => a - b));

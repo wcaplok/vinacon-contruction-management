@@ -21,7 +21,7 @@
 
 | NFR | TC | Cách kiểm |
 |---|---|---|
-| NFR-01 | TC-54 | Sinh dữ liệu AS-11 (`scripts/gen-load-data.ts`: 5 dự án × 2.000 Công việc), đo bằng `autocannon` 95% ≤ 2 s, báo cáo ≤ 5 s |
+| NFR-01 | TC-54 | Sinh dữ liệu AS-11 (`scripts/gen-load-data.ts`: 5 dự án × 2.000 Công việc), đo p95 ≤ 2 s và truy vấn báo cáo ≤ 5 s; script dùng `fetch` có sẵn trong Node.js, không thêm thư viện tải ngoài |
 | NFR-02 | TC-55 | `jobs.test.ts` với ngưỡng 1 giờ |
 | NFR-03 | TC-56 | So `notification.created_at` và `pushed_at` |
 | NFR-04 | TC-57 | Ảnh 12 MP qua MH-M15 → ≤ 1 MB, phóng to đọc được |
@@ -31,6 +31,16 @@
 | NFR-11 | TC-64 | Chạy `scripts/backup.sh`, khôi phục vào CSDL trống, so số dòng |
 | NFR-12–NFR-16 | TC-65–TC-69 | Ca API: mật khẩu yếu, 5 lần sai, phiên Web 8 giờ (đổi `expires_at`), gọi thẳng API không quyền, sửa lần kiểm bị chặn |
 | NFR-17, NFR-18 | TC-70, TC-71 | Trình diễn; chạy bộ kiểm thử giao diện trên Android 10, iOS 15, Chrome, Edge, Firefox |
+
+### Dữ liệu TC-54
+
+Chạy lệnh sau khi API dùng CSDL riêng tên `vinacon_perf` trên máy cục bộ, cổng 3001; CSDL phải vừa nạp seed và chỉ có dự án NXA:
+
+```bash
+PERF_DATASET_ALLOW_WRITE=YES DATABASE_URL=postgres://vinacon_api:dev@127.0.0.1:55432/vinacon_perf pnpm perf:load
+```
+
+Script tạo thêm bốn dự án, đủ 2.000 Công việc mỗi dự án; mỗi dự án dùng ba khu vực để không vượt giới hạn mã ba chữ số của một khu vực. Dùng `PERF_DATASET_ALLOW_WRITE=YES DATABASE_URL=postgres://vinacon_api:dev@127.0.0.1:55432/vinacon_perf pnpm perf:load -- --benchmark-only` để đo lại trên bộ dữ liệu đã tạo.
 
 ## 4. Kịch bản vòng đời (SRS mục 4)
 

@@ -46,7 +46,7 @@ const styles = StyleSheet.create({
   offline: { backgroundColor: '#FEF3C7' },
   sending: { backgroundColor: '#DBEAFE' },
   attention: { backgroundColor: '#FEE2E2' },
-  text: { color: '#854D0E', fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  text: { color: '#854D0E', fontSize: 16, lineHeight: 24, fontWeight: '500' },
   message: { flex: 1, minWidth: 0 },
   sendingText: { color: '#1E40AF' },
   attentionText: { color: '#991B1B' },

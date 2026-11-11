@@ -20,6 +20,8 @@ Mục 1–5 là quy ước viết tay; mục 6 sinh tự động từ `packages/
 
 ## 2. Phiên làm việc
 
+`GET` của truy vấn `NOTIFICATIONS` hỗ trợ thương lượng nội dung qua `Accept: text/event-stream`. Vẫn xác thực Bearer token, kiểm kênh và `authorize` như yêu cầu JSON; không thêm đường dẫn hay khóa đầu vào. Luồng trả các khung `data: {"queries":[<mã truy vấn>],"projectIds":[<dự án được phép>]}` để thiết bị xóa bộ nhớ đệm, không chứa nội dung nghiệp vụ. Khung đầu làm mới một lần sau kết nối; heartbeat là dòng chú thích SSE, kiểm tra phiên nhưng không gia hạn phiên. Thiết bị vẫn gọi các truy vấn JSON đã có để nhận dữ liệu theo quyền hiện tại. Mất kết nối có thể bỏ lỡ tín hiệu; không dùng luồng này làm nhật ký nghiệp vụ.
+
 - Đăng nhập trả `{ token, me }`. App lưu `token`: Mobile bằng `expo-secure-store`; Web bằng `localStorage` (bản Web chỉ dùng trên máy văn phòng; phiên Web tự hết hạn sau 8 giờ không thao tác).
 - Mỗi yêu cầu của phiên Web đẩy `expires_at` thêm 8 giờ. Phiên Mobile không hết hạn (NFR-12).
 - Phiên bị kết thúc (khóa tài khoản, đặt lại mật khẩu, đăng xuất ở nơi khác) trả 401 `UNAUTHENTICATED`, câu `MESSAGES.SESSION_ENDED`; hết hạn trả 401 `SESSION_EXPIRED`, câu `MESSAGES.SESSION_EXPIRED`.

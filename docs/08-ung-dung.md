@@ -63,6 +63,9 @@ export const useCmd = <C extends CommandCode>(code: C, opts?: { invalidate?: Que
 - Lệnh `offline: true` không gọi `runCommand` trực tiếp mà qua `offline/queue.enqueue(...)` (docs/07).
 - Lỗi trả về `ErrorBody`: `VALIDATION` → `setError` của react-hook-form theo `fields`; `BLOCKED` → hộp từ chối TP-05; khác → dòng lỗi dưới nút hoặc thông báo nổi.
 - Sau lệnh thành công làm mới: `TASK`, `MY_CREW_TASKS`, `TASK_TRACKING` của Công việc đó và truy vấn của màn hình hiện tại.
+- `useQ` không tải định kỳ. `RealtimeQueryService` mở một kết nối SSE qua truy vấn `NOTIFICATIONS` hiện có với header `Accept: text/event-stream` (yêu cầu JSON thông thường giữ nguyên). Sau COMMIT, máy chủ gửi mã truy vấn cần làm mới và dự án thuộc phạm vi phiên; thiết bị chỉ làm mới các truy vấn liên quan đang được dùng, giữ bộ lọc hiện tại. Các tín hiệu gần nhau được gộp trong 150 ms. Đây là tín hiệu xóa bộ nhớ đệm, không phải mã sự kiện nghiệp vụ mới trong `EVENTS`.
+- Web dùng sự kiện hiển thị/kết nối của trình duyệt; Mobile nối AppState và NetInfo qua `QueryActivityService`. Chỉ giữ SSE khi đã đăng nhập, ứng dụng ở tiền cảnh và có mạng; hủy khi ra nền, mất mạng hoặc đăng xuất. Khi mất kết nối, thử lại có lùi thời gian 1–30 giây và độ lệch ngẫu nhiên; kết nối lại làm mới một lần để bù dữ liệu đã bỏ lỡ. Dữ liệu ngoại tuyến chỉ xuất hiện ở thiết bị khác sau khi gửi thành công.
+- SSE dùng `expo/fetch` để đọc luồng trên Web và Mobile, gửi Bearer token trong header. Heartbeat 30 giây chỉ giữ kết nối và kiểm tra phiên/tài khoản, không tải lại danh sách Công việc. Không giữ kết nối CSDL riêng cho từng SSE; thiết bị không đọc kịp bị ngắt để tránh hàng đợi vô hạn. Cơ chế phát trong bộ nhớ phù hợp mô hình một tiến trình API của docs/12; nếu triển khai nhiều tiến trình cần bổ sung kênh liên tiến trình trước khi nhân bản API.
 
 ## 4. Thành phần dùng chung (`src/ui/`)
 

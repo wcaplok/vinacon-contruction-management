@@ -146,6 +146,31 @@ describe('TC-52: Ghi nhật ký truy vết tự động (FR-52)', () => {
     };
   });
 
+  it('TC-52: hiện tên tham chiếu và giờ Việt Nam trong chi tiết phân khu phụ trách', async () => {
+    const assignment = await db.selectFrom('area_assignment as assignment')
+      .innerJoin('project_member as member', 'member.id', 'assignment.member_id')
+      .innerJoin('account', 'account.id', 'member.account_id')
+      .innerJoin('area', 'area.id', 'assignment.area_id')
+      .select(['assignment.id', 'assignment.valid_from as validFrom', 'area.code', 'area.name', 'account.full_name as fullName'])
+      .where('assignment.area_id', '=', String(setup.areaId))
+      .where('member.account_id', '=', String(setup.coordinator.accountId)).executeTakeFirstOrThrow();
+    const history = await q<AuditPage>(setup.manager, 'AUDIT_LOG', {
+      projectId: setup.projectId, objectType: 'area_assignment', objectId: String(assignment.id),
+    });
+    expect(history.response.status).toBe(200);
+    const row = history.body.items[0]!;
+    expect(row.objectName).toBe(`${assignment.code} · ${assignment.name}`);
+    expect(row.changes.find(change => change.field === 'area_id')?.new).toBe(`${assignment.code} · ${assignment.name}`);
+    expect(row.changes.find(change => change.field === 'member_id')?.new).toBe(`${assignment.fullName} · Điều phối viên`);
+    expect(row.changes.find(change => change.field === 'project_id')?.new).toBe('NXA · Nhà xưởng sản xuất Khu A');
+    const time = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false, hour: '2-digit', minute: '2-digit' }).format(new Date(assignment.validFrom));
+    expect(row.changes.find(change => change.field === 'valid_from')?.new).toContain(time);
+    expect(row.changes.find(change => change.field === 'valid_from')?.new).not.toContain('T');
+    const members = await q<AuditPage>(setup.manager, 'AUDIT_LOG', { projectId: setup.projectId, objectType: 'project_member' });
+    expect(members.body.items.find(item => item.changes.some(change => change.field === 'account_id' && change.new === assignment.fullName))?.changes)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ field: 'role', new: 'Điều phối viên' })]));
+  });
+
   it('ghi lý do cho bản Nháp và suy ra đúng dự án cho các dòng danh mục con', async () => {
     const versionAudit = await db.selectFrom('audit_log').select(['reason', 'project_id as projectId'])
       .where('object_type', '=', 'catalog_version').where('object_id', '=', String(setup.versionId))

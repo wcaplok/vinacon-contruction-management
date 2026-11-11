@@ -77,6 +77,10 @@ volumes: { dbdata: {} }
 
 ## 5. Chạy dev
 
+Nếu máy đã cài PostgreSQL và đang dùng cổng 5432, chạy Docker ở cổng 5433. Trong PowerShell: `$env:POSTGRES_PORT='5433'` rồi `docker compose up -d db`. Trước khi chạy API trong cùng terminal, đặt `$env:DATABASE_URL='postgres://vinacon_api:dev@localhost:5433/vinacon'`. Dữ liệu trong volume Docker được giữ nguyên. Các lệnh dùng kết nối từ máy Windows cũng cần dùng cổng 5433; kết nối bên trong container vẫn dùng cổng 5432.
+
+Lệnh `pnpm dev:api` tự đọc tệp `.env` ở gốc dự án bằng Node. Có thể lưu `POSTGRES_PORT=5433` và `DATABASE_URL=postgres://vinacon_api:dev@localhost:5433/vinacon` trong tệp này để Docker Compose và API dùng cùng CSDL qua các lần mở terminal. Nếu terminal đã đặt `DATABASE_URL`, biến đó được ưu tiên; xóa hoặc sửa giá trị cũ trước khi khởi động lại API. Tệp `.env` chỉ lưu cục bộ, không đưa vào Git.
+
 ```bash
 pnpm i
 docker compose up -d db

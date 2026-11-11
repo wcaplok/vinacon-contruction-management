@@ -201,7 +201,7 @@ function downloadFileName(disposition: string | null): string | null {
   return /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? null;
 }
 
-function notifySessionInvalid(code: string): void {
+export function notifySessionInvalid(code: string): void {
   if (Platform.OS === 'web' && (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED')) {
     sessionInvalidHandler?.(code);
   }

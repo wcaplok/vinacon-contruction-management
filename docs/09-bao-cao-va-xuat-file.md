@@ -70,6 +70,8 @@ Người thực hiện: họ tên + vai trò lúc thao tác (`audit_log.actor_ro
 
 Đọc `audit_log`. Tên đối tượng theo tên thực thể tiếng Việt (bảng docs/02 mục 6); tên trường theo nhãn ô nhập của màn hình hoặc chú thích cột trong `comments.sql`; thao tác `INSERT` Tạo, `UPDATE` Sửa, `DELETE` Xóa, hoặc nhãn của `app.action` khi có. Không bao giờ hiện mật khẩu (trigger đã bỏ). Quản trị viên chỉ thấy dòng có `project_id IS NULL` hoặc đối tượng cấp công ty (`account`, `crew`, `crew_member`, `trade`, `project`).
 
+Chi tiết lịch sử hiển thị tham chiếu Dự án, Khu vực, Hạng mục, Tổ, Loại công việc, Công việc bằng mã và tên; tài khoản bằng họ tên, thành viên dự án bằng họ tên và vai trò. Tra cứu theo các ID trong trang lịch sử đã lọc quyền; nếu thực thể không còn thì giữ ID để vẫn tra được bản ghi gốc. Tên tham chiếu là tên hiện tại, dữ liệu lịch sử gốc không đổi. Ngày giờ, gồm Hiệu lực từ/đến, hiển thị `HH:mm dd/mm/yyyy` theo giờ Việt Nam; giá trị trống hiển thị `—`.
+
 ## 7. Xuất file – FR-50
 
 **Excel** (`exceljs`): một trang tính cho mỗi báo cáo; hàng 1 ghi "Xuất bởi <họ tên>, lúc <hh:mm dd/mm/yyyy>"; hàng 2 ghi bộ lọc; hàng 3 để trống; từ hàng 4 là bảng đúng phạm vi đang xem; ngày kiểu Date định dạng `dd/mm/yyyy`; số dùng định dạng có dấu phẩy thập phân. Tên tệp: `<mã dự án>_<báo cáo>_<yyyymmdd-hhmm>.xlsx`.

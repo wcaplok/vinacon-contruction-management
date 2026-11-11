@@ -6,6 +6,7 @@ import { authenticateRequest } from '../auth/session';
 import { authorize } from '../authz/authorize';
 import { ApiError } from '../db/errors';
 import { errorResponse } from './respond-error';
+import { queryStream } from './query-stream';
 const apiRoot = '/api/v1';
 const maxJsonBytes = 1_000_000;
 const loginWindows = new Map();
@@ -86,6 +87,8 @@ export function registerRoutes(app) {
                 };
                 const input = def.params.parse(params);
                 await authorize(ctx, def, input, code, 'QUERY');
+                if (code === 'NOTIFICATIONS' && c.req.header('accept') === 'text/event-stream')
+                    return queryStream(c, ctx);
                 const result = await handler(ctx, input);
                 if (code === 'PHOTO') {
                     const photo = result;

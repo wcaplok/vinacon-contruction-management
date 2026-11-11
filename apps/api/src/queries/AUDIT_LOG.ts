@@ -233,11 +233,12 @@ export const AUDIT_LOG: QueryHandler<'AUDIT_LOG'> = async (ctx, params) => {
     .offset((page - 1) * pageSize)
     .execute();
 
+  const references = await loadReferenceLabels(rows);
   return {
     items: rows.map((row) => {
       const actorRole = row.actorRole;
       const actorIsSystem = row.actorId === null || actorRole === 'SYSTEM';
-      const changes = buildChanges(row.oldValues, row.newValues, row.objectType);
+      const changes = buildChanges(row.oldValues, row.newValues, row.objectType, references);
       return {
         id: Number(row.id),
         occurredAt: asIsoString(row.occurredAt),
@@ -584,6 +585,18 @@ async function loadFilterOptions(query: ReturnType<typeof createScopedQuery>, is
 
 function objectDisplayName() {
   return sql<string | null>`CASE
+    WHEN log.object_type = 'area_assignment' THEN (
+      SELECT a.code || ' · ' || a.name FROM area a
+      WHERE a.id::text = COALESCE(log.new_values->>'area_id', log.old_values->>'area_id')
+    )
+    WHEN log.object_type = 'project_member' THEN (
+      SELECT a.full_name FROM account a
+      WHERE a.id::text = COALESCE(log.new_values->>'account_id', log.old_values->>'account_id')
+    )
+    WHEN log.object_type = 'project_crew' THEN (
+      SELECT c.code || ' · ' || c.name FROM crew c
+      WHERE c.id::text = COALESCE(log.new_values->>'crew_id', log.old_values->>'crew_id')
+    )
     WHEN log.object_type = 'task' THEN (SELECT scopedTask.code FROM task scopedTask WHERE scopedTask.id::text = log.object_id)
     WHEN log.object_type = 'account' THEN (SELECT scopedAccount.full_name FROM account scopedAccount WHERE scopedAccount.id::text = log.object_id)
     WHEN log.object_type = 'crew' THEN (SELECT scopedCrew.code FROM crew scopedCrew WHERE scopedCrew.id::text = log.object_id)
@@ -629,7 +642,34 @@ function objectDisplayName() {
   END`.as('objectDisplayName');
 }
 
-function buildChanges(oldValue: unknown, newValue: unknown, objectType: string) {
+// Chỉ tra cứu các tham chiếu xuất hiện trong trang lịch sử đã lọc quyền.
+async function loadReferenceLabels(rows: Array<{ oldValues: unknown; newValues: unknown }>) {
+  const sources = [
+    { fields: ['project_id'], table: 'project', label: sql`ref.code || ' · ' || ref.name` },
+    { fields: ['area_id'], table: 'area', label: sql`ref.code || ' · ' || ref.name` },
+    { fields: ['section_id'], table: 'project_section', label: sql`ref.code || ' · ' || ref.name` },
+    { fields: ['crew_id'], table: 'crew', label: sql`ref.code || ' · ' || ref.name` },
+    { fields: ['work_type_id'], table: 'work_type', label: sql`ref.code || ' · ' || ref.name` },
+    { fields: ['task_id', 'predecessor_id'], table: 'task', label: sql`ref.code || ' · ' || ref.name` },
+    { fields: ['trade_id'], table: 'trade', label: sql`ref.name` },
+    { fields: ['account_id', 'created_by', 'assigned_by', 'accepted_by', 'handler_id', 'reporter_id'], table: 'account', label: sql`ref.full_name` },
+    { fields: ['member_id'], table: 'project_member', label: sql`(SELECT a.full_name FROM account a WHERE a.id = ref.account_id) || ' · ' || CASE ref.role ${sql.join(Object.entries(ROLE_LABEL).map(([role, label]) => sql`WHEN ${role} THEN ${label}`), sql` `)} ELSE ref.role END` },
+  ];
+  const labels = new Map<string, string>();
+  await Promise.all(sources.map(async (source) => {
+    const ids = [...new Set(rows.flatMap(row => [asRecord(row.oldValues), asRecord(row.newValues)])
+      .flatMap(values => source.fields.map(field => values[field]))
+      .filter(value => typeof value === 'number' || typeof value === 'string')
+      .map(String).filter(value => /^\d+$/.test(value)))];
+    if (ids.length === 0) return;
+    const result = await sql<{ id: string; label: string }>`SELECT ref.id::text AS id, ${source.label} AS label
+      FROM ${sql.table(source.table)} AS ref WHERE ref.id::text IN (${sql.join(ids)})`.execute(db);
+    for (const row of result.rows) for (const field of source.fields) labels.set(`${field}:${row.id}`, row.label);
+  }));
+  return labels;
+}
+
+function buildChanges(oldValue: unknown, newValue: unknown, objectType: string, references: Map<string, string>) {
   const oldValues = asRecord(oldValue);
   const newValues = asRecord(newValue);
   const keys = [...new Set([...Object.keys(oldValues), ...Object.keys(newValues)])]
@@ -639,15 +679,22 @@ function buildChanges(oldValue: unknown, newValue: unknown, objectType: string) 
   return keys.map((field) => ({
     field,
     fieldLabel: FIELD_LABELS[field] ?? field.replaceAll('_', ' '),
-    old: formatValue(field, oldValues[field], objectType),
-    new: formatValue(field, newValues[field], objectType),
+    old: formatValue(field, oldValues[field], objectType, references),
+    new: formatValue(field, newValues[field], objectType, references),
   }));
 }
 
-function formatValue(field: string, value: unknown, objectType: string): string | null {
+function formatValue(field: string, value: unknown, objectType: string, references: Map<string, string>): string | null {
   if (value === undefined || value === null) return null;
+  const reference = references.get(`${field}:${String(value)}`);
+  if (reference) return reference;
   if (field === 'password_changed' && value === true) return 'Đã thay đổi';
   if (typeof value === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) && Number.isFinite(Date.parse(value))) {
+      const date = new Date(value);
+      const options = { timeZone: 'Asia/Ho_Chi_Minh' };
+      return `${new Intl.DateTimeFormat('vi-VN', { ...options, hour: '2-digit', minute: '2-digit', hour12: false }).format(date)} ${new Intl.DateTimeFormat('vi-VN', { ...options, day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)}`;
+    }
     const label = valueLabel(field, objectType, value);
     if (label) return label;
   }
@@ -661,6 +708,12 @@ function formatValue(field: string, value: unknown, objectType: string): string 
 }
 
 function valueLabel(field: string, objectType: string, value: string): string | undefined {
+  if (field === 'role' || field === 'actor_role') {
+    if (Object.prototype.hasOwnProperty.call(ROLE_LABEL, value)) return ROLE_LABEL[value as Role];
+    if (objectType === 'crew_member' && Object.prototype.hasOwnProperty.call(CREW_MEMBER_ROLE_LABEL, value)) {
+      return (CREW_MEMBER_ROLE_LABEL as Record<string, string>)[value];
+    }
+  }
   const statusLabels = objectType === 'task' ? TASK_STATUS_LABEL
     : objectType === 'project' ? PROJECT_STATUS_LABEL
       : objectType === 'catalog_version' ? CATALOG_STATUS_LABEL

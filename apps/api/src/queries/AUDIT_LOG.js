@@ -43,6 +43,7 @@ const OBJECT_TYPE_LABELS = {
     issue: 'Vướng mắc',
 };
 const FIELD_LABELS = {
+    created_by: 'Người tạo',
     code: 'Mã',
     name: 'Tên',
     description: 'Mô tả',
@@ -117,7 +118,7 @@ const FIELD_LABELS = {
     token_hash: 'Mã xác thực',
 };
 const SENSITIVE_KEYS = new Set(['password_hash', 'token_hash', 'access_token', 'refresh_token', 'session_token']);
-const OMITTED_FIELDS = new Set(['id', 'created_at', 'updated_at', 'client_uuid']);
+const OMITTED_FIELDS = new Set(['id', 'created_at', 'updated_at', 'client_uuid', 'must_change_password']);
 export const AUDIT_LOG = async (ctx, params) => {
     const page = params.page;
     const pageSize = params.pageSize;
@@ -178,7 +179,7 @@ export const AUDIT_LOG = async (ctx, params) => {
         'log.action as action',
         'log.object_type as objectType',
         'log.object_id as objectId',
-        'log.project_id as projectId',
+        resolvedProjectIdSql().as('projectId'),
         'log.old_values as oldValues',
         'log.new_values as newValues',
         'log.reason as reason',
@@ -189,11 +190,12 @@ export const AUDIT_LOG = async (ctx, params) => {
         .limit(pageSize)
         .offset((page - 1) * pageSize)
         .execute();
+    const references = await loadReferenceLabels(rows);
     return {
         items: rows.map((row) => {
             const actorRole = row.actorRole;
             const actorIsSystem = row.actorId === null || actorRole === 'SYSTEM';
-            const changes = buildChanges(row.oldValues, row.newValues, row.objectType);
+            const changes = buildChanges(row.oldValues, row.newValues, row.objectType, references);
             return {
                 id: Number(row.id),
                 occurredAt: asIsoString(row.occurredAt),
@@ -223,16 +225,15 @@ function createScopedQuery(isCompanyMode, projectIds, coordinatorScopes) {
     let query = db.selectFrom('audit_log as log')
         .leftJoin('account as actor', 'actor.id', 'log.actor_id');
     if (isCompanyMode) {
-        query = query.where((expression) => expression.or([
-            expression('log.project_id', 'is', null),
-            expression('log.object_type', 'in', [...COMPANY_OBJECT_TYPES]),
-        ]));
+        query = query.where('log.object_type', 'in', [...COMPANY_OBJECT_TYPES]);
     }
     else if (projectIds.length === 0) {
         query = query.where(sql `false`);
     }
     else {
-        query = query.where('log.project_id', 'in', projectIds.map(String));
+        query = query.where(sql `
+      ${resolvedProjectIdSql()} IN (${sql.join(projectIds.map((projectId) => sql `${String(projectId)}`))})
+    `);
         if (coordinatorScopes.length > 0) {
             const scopeClauses = coordinatorScopes
                 .filter((scope) => scope.areaIds.length > 0)
@@ -244,11 +245,85 @@ function createScopedQuery(isCompanyMode, projectIds, coordinatorScopes) {
     }
     return query;
 }
+function resolvedProjectIdSql() {
+    return sql `COALESCE(
+    log.project_id::text,
+    CASE log.object_type
+      WHEN 'catalog_version' THEN (
+        SELECT scopedType.project_id::text
+        FROM work_type scopedType
+        WHERE scopedType.id = COALESCE(
+          (SELECT scopedVersion.work_type_id FROM catalog_version scopedVersion WHERE scopedVersion.id::text = log.object_id),
+          ${auditForeignKey('work_type_id')}
+        )
+      )
+      WHEN 'checklist_item' THEN (
+        SELECT scopedType.project_id::text
+        FROM catalog_version scopedVersion
+        JOIN work_type scopedType ON scopedType.id = scopedVersion.work_type_id
+        WHERE scopedVersion.id = COALESCE(
+          (SELECT scopedItem.version_id FROM checklist_item scopedItem WHERE scopedItem.id::text = log.object_id),
+          ${auditForeignKey('version_id')}
+        )
+      )
+      WHEN 'inspection_point' THEN (
+        SELECT scopedType.project_id::text
+        FROM catalog_version scopedVersion
+        JOIN work_type scopedType ON scopedType.id = scopedVersion.work_type_id
+        WHERE scopedVersion.id = COALESCE(
+          (SELECT scopedPoint.version_id FROM inspection_point scopedPoint WHERE scopedPoint.id::text = log.object_id),
+          ${auditForeignKey('version_id')}
+        )
+      )
+      WHEN 'inspection_criterion' THEN (
+        SELECT scopedType.project_id::text
+        FROM inspection_point scopedPoint
+        JOIN catalog_version scopedVersion ON scopedVersion.id = scopedPoint.version_id
+        JOIN work_type scopedType ON scopedType.id = scopedVersion.work_type_id
+        WHERE scopedPoint.id = COALESCE(
+          (SELECT scopedCriterion.point_id FROM inspection_criterion scopedCriterion WHERE scopedCriterion.id::text = log.object_id),
+          ${auditForeignKey('point_id')}
+        )
+      )
+      WHEN 'start_exception_item' THEN (
+        SELECT scopedTask.project_id::text
+        FROM start_exception scopedException
+        JOIN task scopedTask ON scopedTask.id = scopedException.task_id
+        WHERE scopedException.id = COALESCE(
+          (SELECT scopedItem.exception_id FROM start_exception_item scopedItem WHERE scopedItem.id::text = log.object_id),
+          ${auditForeignKey('exception_id')}
+        )
+      )
+      WHEN 'criterion_result' THEN (
+        SELECT scopedTask.project_id::text
+        FROM inspection scopedInspection
+        JOIN task scopedTask ON scopedTask.id = scopedInspection.task_id
+        WHERE scopedInspection.id = COALESCE(
+          (SELECT scopedResult.inspection_id FROM criterion_result scopedResult WHERE scopedResult.id::text = log.object_id),
+          ${auditForeignKey('inspection_id')}
+        )
+      )
+      WHEN 'inspection_photo' THEN (
+        SELECT scopedTask.project_id::text
+        FROM inspection scopedInspection
+        JOIN task scopedTask ON scopedTask.id = scopedInspection.task_id
+        WHERE scopedInspection.id = COALESCE(
+          (SELECT scopedPhoto.inspection_id FROM inspection_photo scopedPhoto WHERE scopedPhoto.id::text = log.object_id),
+          ${auditForeignKey('inspection_id')}
+        )
+      )
+      ELSE NULL
+    END
+  )`;
+}
+function auditForeignKey(field) {
+    return sql `NULLIF(COALESCE(log.new_values ->> ${field}, log.old_values ->> ${field}), '')::bigint`;
+}
 // Cần xác thực khi khảo sát thực tế: Điều phối viên có được xem nhật ký các đối tượng cấp dự án ngoài khu vực phụ trách không?
 function coordinatorAreaCondition(projectId, areaIds) {
     const areaList = sql.join(areaIds.map((areaId) => sql `${areaId}`));
     return sql `(
-    log.project_id = ${projectId}
+      ${resolvedProjectIdSql()} = ${String(projectId)}
     AND CASE
       WHEN log.object_type = 'task' THEN EXISTS (
         SELECT 1 FROM task scopedTask
@@ -379,6 +454,7 @@ function coordinatorAreaCondition(projectId, areaIds) {
           AND scopedTask.area_id IN (${areaList})
       )
       WHEN log.object_type IN ('project', 'project_threshold', 'project_crew', 'work_type', 'catalog_version') THEN true
+      WHEN log.object_type IN ('checklist_item', 'inspection_point', 'inspection_criterion') THEN true
       ELSE false
     END
   )`;
@@ -460,6 +536,18 @@ async function loadFilterOptions(query, isCompanyMode) {
 }
 function objectDisplayName() {
     return sql `CASE
+    WHEN log.object_type = 'area_assignment' THEN (
+      SELECT a.code || ' · ' || a.name FROM area a
+      WHERE a.id::text = COALESCE(log.new_values->>'area_id', log.old_values->>'area_id')
+    )
+    WHEN log.object_type = 'project_member' THEN (
+      SELECT a.full_name FROM account a
+      WHERE a.id::text = COALESCE(log.new_values->>'account_id', log.old_values->>'account_id')
+    )
+    WHEN log.object_type = 'project_crew' THEN (
+      SELECT c.code || ' · ' || c.name FROM crew c
+      WHERE c.id::text = COALESCE(log.new_values->>'crew_id', log.old_values->>'crew_id')
+    )
     WHEN log.object_type = 'task' THEN (SELECT scopedTask.code FROM task scopedTask WHERE scopedTask.id::text = log.object_id)
     WHEN log.object_type = 'account' THEN (SELECT scopedAccount.full_name FROM account scopedAccount WHERE scopedAccount.id::text = log.object_id)
     WHEN log.object_type = 'crew' THEN (SELECT scopedCrew.code FROM crew scopedCrew WHERE scopedCrew.id::text = log.object_id)
@@ -504,7 +592,36 @@ function objectDisplayName() {
     ELSE NULL
   END`.as('objectDisplayName');
 }
-function buildChanges(oldValue, newValue, objectType) {
+// Chỉ tra cứu các tham chiếu xuất hiện trong trang lịch sử đã lọc quyền.
+async function loadReferenceLabels(rows) {
+    const sources = [
+        { fields: ['project_id'], table: 'project', label: sql `ref.code || ' · ' || ref.name` },
+        { fields: ['area_id'], table: 'area', label: sql `ref.code || ' · ' || ref.name` },
+        { fields: ['section_id'], table: 'project_section', label: sql `ref.code || ' · ' || ref.name` },
+        { fields: ['crew_id'], table: 'crew', label: sql `ref.code || ' · ' || ref.name` },
+        { fields: ['work_type_id'], table: 'work_type', label: sql `ref.code || ' · ' || ref.name` },
+        { fields: ['task_id', 'predecessor_id'], table: 'task', label: sql `ref.code || ' · ' || ref.name` },
+        { fields: ['trade_id'], table: 'trade', label: sql `ref.name` },
+        { fields: ['account_id', 'created_by', 'assigned_by', 'accepted_by', 'handler_id', 'reporter_id'], table: 'account', label: sql `ref.full_name` },
+        { fields: ['member_id'], table: 'project_member', label: sql `(SELECT a.full_name FROM account a WHERE a.id = ref.account_id) || ' · ' || CASE ref.role ${sql.join(Object.entries(ROLE_LABEL).map(([role, label]) => sql `WHEN ${role} THEN ${label}`), sql ` `)} ELSE ref.role END` },
+    ];
+    const labels = new Map();
+    await Promise.all(sources.map(async (source) => {
+        const ids = [...new Set(rows.flatMap(row => [asRecord(row.oldValues), asRecord(row.newValues)])
+                .flatMap(values => source.fields.map(field => values[field]))
+                .filter(value => typeof value === 'number' || typeof value === 'string')
+                .map(String).filter(value => /^\d+$/.test(value)))];
+        if (ids.length === 0)
+            return;
+        const result = await sql `SELECT ref.id::text AS id, ${source.label} AS label
+      FROM ${sql.table(source.table)} AS ref WHERE ref.id::text IN (${sql.join(ids)})`.execute(db);
+        for (const row of result.rows)
+            for (const field of source.fields)
+                labels.set(`${field}:${row.id}`, row.label);
+    }));
+    return labels;
+}
+function buildChanges(oldValue, newValue, objectType, references) {
     const oldValues = asRecord(oldValue);
     const newValues = asRecord(newValue);
     const keys = [...new Set([...Object.keys(oldValues), ...Object.keys(newValues)])]
@@ -513,16 +630,24 @@ function buildChanges(oldValue, newValue, objectType) {
     return keys.map((field) => ({
         field,
         fieldLabel: FIELD_LABELS[field] ?? field.replaceAll('_', ' '),
-        old: formatValue(field, oldValues[field], objectType),
-        new: formatValue(field, newValues[field], objectType),
+        old: formatValue(field, oldValues[field], objectType, references),
+        new: formatValue(field, newValues[field], objectType, references),
     }));
 }
-function formatValue(field, value, objectType) {
+function formatValue(field, value, objectType, references) {
     if (value === undefined || value === null)
         return null;
+    const reference = references.get(`${field}:${String(value)}`);
+    if (reference)
+        return reference;
     if (field === 'password_changed' && value === true)
         return 'Đã thay đổi';
     if (typeof value === 'string') {
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) && Number.isFinite(Date.parse(value))) {
+            const date = new Date(value);
+            const options = { timeZone: 'Asia/Ho_Chi_Minh' };
+            return `${new Intl.DateTimeFormat('vi-VN', { ...options, hour: '2-digit', minute: '2-digit', hour12: false }).format(date)} ${new Intl.DateTimeFormat('vi-VN', { ...options, day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)}`;
+        }
         const label = valueLabel(field, objectType, value);
         if (label)
             return label;
@@ -538,6 +663,13 @@ function formatValue(field, value, objectType) {
     return JSON.stringify(sanitizeValue(value));
 }
 function valueLabel(field, objectType, value) {
+    if (field === 'role' || field === 'actor_role') {
+        if (Object.prototype.hasOwnProperty.call(ROLE_LABEL, value))
+            return ROLE_LABEL[value];
+        if (objectType === 'crew_member' && Object.prototype.hasOwnProperty.call(CREW_MEMBER_ROLE_LABEL, value)) {
+            return CREW_MEMBER_ROLE_LABEL[value];
+        }
+    }
     const statusLabels = objectType === 'task' ? TASK_STATUS_LABEL
         : objectType === 'project' ? PROJECT_STATUS_LABEL
             : objectType === 'catalog_version' ? CATALOG_STATUS_LABEL
@@ -585,6 +717,8 @@ function roleLabel(value) {
         : value;
 }
 function actionLabel(value) {
+    if (value === 'SEED')
+        return 'Khởi tạo dữ liệu';
     if (value === 'INSERT')
         return 'Tạo';
     if (value === 'UPDATE')

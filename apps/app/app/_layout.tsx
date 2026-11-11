@@ -6,6 +6,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '../src/session';
 import { OfflineSyncService } from '../src/offline/OfflineSyncService';
 import { PushNotificationService } from '../src/notifications/PushNotificationService';
+import { QueryActivityService } from '../src/api/QueryActivityService';
+import { RealtimeQueryService } from '../src/api/RealtimeQueryService';
 
 export default function RootLayout() {
   const [queryClient] = useState(() => new QueryClient());
@@ -33,7 +35,9 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <StatusBar barStyle="dark-content" backgroundColor="#ffffff" translucent={false} />
         <QueryClientProvider client={queryClient}>
+          <QueryActivityService />
           <SessionProvider>
+            <RealtimeQueryService />
             <OfflineSyncService />
               <PushNotificationService />
             <AppNavigator />

@@ -205,7 +205,7 @@ export default function AuditLogScreen() {
           <DataTable
             columns={columns}
             rows={rows}
-            onRowPress={setDetail}
+            onRowPress={(row: AuditRow) => setDetail(row)}
             tableWidth={columns.reduce((width, column) => width + (column.width ?? 120), 0)}
             getRowKey={(row) => row.id}
             emptyLabel="Chưa có lịch sử thay đổi trong phạm vi đã chọn."
@@ -286,6 +286,7 @@ function pageRange(total: number, page: number, pageSize: number): string {
 
 function formatChange(change: AuditRow['changes'][number]): string {
   if (change.field === 'password_changed') return 'Không hiển thị';
+  if (change.old === null && change.new === null) return '—';
   if (change.old === null && change.new !== null) return change.new;
   return `${change.old ?? '—'} → ${change.new ?? '—'}`;
 }

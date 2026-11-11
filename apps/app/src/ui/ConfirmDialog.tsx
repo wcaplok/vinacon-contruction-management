@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
     title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
     message: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   reasonGroup: { gap: 6 },
-    reasonLabel: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '500' },
+    reasonLabel: { color: color.text, fontFamily: font.family, fontSize: Platform.OS === 'web' ? 14 : 16, lineHeight: Platform.OS === 'web' ? 20 : 24, fontWeight: '500' },
   input: {
       minHeight: 96,
     borderWidth: 1,

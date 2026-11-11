@@ -1,4 +1,4 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { color, font } from './theme';
 
@@ -22,6 +22,6 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFill },
   dialog: { width: '100%', maxWidth: 520, gap: 16, padding: 24, borderRadius: 12, backgroundColor: color.bg },
   title: { color: color.text, fontFamily: font.family, fontSize: 18, lineHeight: 26, fontWeight: '700' },
-  message: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 22 },
+  message: { color: color.text, fontFamily: font.family, fontSize: Platform.OS === 'web' ? 14 : 16, lineHeight: 24 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end' },
 });

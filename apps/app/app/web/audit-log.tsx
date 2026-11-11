@@ -202,7 +202,7 @@ export default function AuditLogScreen() {
           {auditQuery.isLoading ? <View style={styles.loading}><ActivityIndicator color={color.primary} /><Text style={styles.loadingText}>Đang tải Lịch sử thay đổi…</Text></View> : null}
           {!auditQuery.isLoading && auditQuery.data && !data ? <Text accessibilityRole="alert" style={styles.error}>Dữ liệu Lịch sử thay đổi không đúng định dạng.</Text> : null}
 
-          <DataTable
+          <DataTable<AuditRow>
             columns={columns}
             rows={rows}
             onRowPress={setDetail}

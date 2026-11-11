@@ -11,7 +11,7 @@ Hệ thống quản lý công việc thi công và kiểm soát chất lượng 
 
 ## 2. Nguồn sự thật (khi lệch, nguồn đứng trước thắng)
 
-1. SRS (FR, NFR, bảng 3.6.1, 3.6.2) và Đặc tả giao diện (GD, TP, bảng 4.1–4.4, danh mục màn hình, [Figma thiết kế giao diện](https://www.figma.com/design/W20DuAHo5zY5JnBM8alGt9/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy---Copy-?node-id=0-1&p=f&t=qqNiPM1moqnbbTVb-0)) – người phụ trách cung cấp.
+   1. SRS (FR, NFR, bảng 3.6.1, 3.6.2) và Đặc tả giao diện (GD, TP, bảng 4.1–4.4, danh mục màn hình, [Figma thiết kế giao diện](https://www.figma.com/design/W20DuAHo5zY5JnBM8alGt9/VINACON-%E2%80%93-Thi%E1%BA%BFt-k%E1%BA%BF-giao-di%E1%BB%87n--Copy---Copy-?node-id=0-1&p=f&t=qqNiPM1moqnbbTVb-0)) – người phụ trách cung cấp.
 2. CSDL: `db/migrations/*.sql` – luật nằm trong trigger.
 3. Hợp đồng: `packages/shared/src/*.ts` – mã trạng thái, nhãn, quyền, lệnh, truy vấn, màn hình, sự kiện.
 4. `docs/*.md` – cách cài đặt.

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, type StyleProp, type TextInputProps, type TextStyle, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, type StyleProp, type TextInputProps, type TextStyle, View } from 'react-native';
 import { color } from './theme';
 
 interface FieldProps extends TextInputProps {
@@ -41,7 +41,7 @@ export function Field({ label, error, required = false, labelStyle, errorStyle, 
 
 const styles = StyleSheet.create({
   group: { gap: 6 },
-  label: { color: color.text, fontSize: 14, fontWeight: '600' },
+  label: { color: color.text, fontSize: Platform.OS === 'web' ? 14 : 16, lineHeight: Platform.OS === 'web' ? 20 : 24, fontWeight: '600' },
   input: {
     minHeight: 48,
     borderWidth: 1,
@@ -57,5 +57,5 @@ const styles = StyleSheet.create({
   inputError: {
     borderColor: '#991B1B',
   },
-  error: { color: '#991B1B', fontSize: 13 },
+  error: { color: '#991B1B', fontSize: Platform.OS === 'web' ? 13 : 16, lineHeight: Platform.OS === 'web' ? 20 : 24 },
 });

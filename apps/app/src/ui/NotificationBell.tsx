@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
-import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useQ } from '../api/hooks';
 import { notificationFeedSchema } from '../notifications';
-import { color, font } from './theme';
+import { color, font, touch } from './theme';
 
 export function NotificationBell({ style, compact = false }: { style?: StyleProp<ViewStyle>; compact?: boolean }) {
   const query = useQ('NOTIFICATIONS', { page: 1, pageSize: 1 });
@@ -25,9 +25,31 @@ export function NotificationBell({ style, compact = false }: { style?: StyleProp
 }
 
 const styles = StyleSheet.create({
-  button: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  compact: { height: 48 },
+  button: {
+    width: Platform.OS === 'web' ? 40 : touch.minSize,
+    height: Platform.OS === 'web' ? 40 : touch.minSize,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compact: { width: touch.minSize, height: touch.minSize },
   icon: { width: 24, height: 24 },
-  badge: { position: 'absolute', top: 2, left: 22, minWidth: 18, height: 18, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: color.status.red[1] },
-  badgeText: { color: color.bg, fontFamily: font.family, fontSize: font.web.small, lineHeight: 16, fontWeight: '500' },
+  badge: {
+    position: 'absolute',
+    top: Platform.OS === 'web' ? 2 : 0,
+    left: Platform.OS === 'web' ? 22 : 26,
+    minWidth: Platform.OS === 'web' ? 18 : 24,
+    height: Platform.OS === 'web' ? 18 : 24,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: color.status.red[1],
+  },
+  badgeText: {
+    color: color.bg,
+    fontFamily: font.family,
+    fontSize: Platform.OS === 'web' ? font.web.small : font.mobile.body,
+    lineHeight: Platform.OS === 'web' ? 16 : 24,
+    fontWeight: '500',
+  },
 });

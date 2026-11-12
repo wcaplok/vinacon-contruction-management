@@ -44,11 +44,11 @@ export function TaskCard({ task, onAction, onActionMenu, onPress, startRequiresC
       >
           {trackingLayout ? <>
             <Text style={styles.trackingTitle}><Text style={styles.trackingCode}>{task.code}</Text> {task.name}</Text>
-              <View style={styles.trackingChips}><TaskStatusChip status={task.status} /><WarningChips warnings={task.warnings} trackingLayout /></View>
+              <View style={styles.trackingChips}><TaskStatusChip status={task.status} numberOfLines={1} /><WarningChips warnings={task.warnings} trackingLayout /></View>
               <Text style={styles.trackingMeta}>{trackingLocationSummary}</Text>
             {showProgress ? <Text style={styles.trackingMeta}>{progressSummary}</Text> : null}
           </> : <>
-            <View style={styles.head}><Text style={styles.code}>{task.code}</Text><TaskStatusChip status={task.status} /></View>
+            <View style={styles.head}><Text style={styles.code}>{task.code}</Text><TaskStatusChip status={task.status} numberOfLines={1} /></View>
             <Text style={styles.title}>{task.name}</Text>
             <Text style={styles.meta}>{task.areaCode} · {task.areaName}</Text>
             {showCrew ? <Text style={styles.meta}>{`Tổ: ${task.crewName ?? 'Chưa phân tổ'}`}</Text> : null}
@@ -88,11 +88,11 @@ export function TaskCard({ task, onAction, onActionMenu, onPress, startRequiresC
   const styles = StyleSheet.create({
     card: { gap: 10, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 10, backgroundColor: color.bg },
     details: { gap: 8 },
-    head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    head: { flexDirection: 'row', gap: 8, justifyContent: 'space-between', alignItems: 'center' },
     actions: { flexDirection: 'row', gap: 8 },
     primaryButton: { flex: 1 },
     menuButton: { minWidth: 104 },
-    code: { color: color.textMuted, fontWeight: '600' },
+    code: { flexShrink: 0, color: color.textMuted, fontWeight: '600' },
     title: { color: color.text, fontSize: 16, fontWeight: '700' },
     meta: { color: color.textMuted },
     trackingCard: { gap: 12, padding: 16, borderRadius: 12 },

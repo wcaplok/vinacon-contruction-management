@@ -22,7 +22,11 @@
       "output": "single"
     },
     "android": {
-      "package": "vn.vinacon.app"
+      "package": "vn.vinacon.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-launcher-foreground.png",
+        "backgroundColor": "#142C50"
+      }
     },
     "ios": {
       "bundleIdentifier": "vn.vinacon.app"

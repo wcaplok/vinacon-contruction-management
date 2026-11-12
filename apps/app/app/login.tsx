@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { z } from 'zod';
-import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { meSchema } from '@vinacon/shared';
 import { ApiClientError, runCommand } from '../src/api/client';
 import { useSession } from '../src/session';
@@ -47,78 +47,95 @@ export default function LoginScreen() {
   }
 
   return (
-    <View style={[styles.page, isWeb ? styles.webPage : styles.mobilePage]}>
-      <View style={[styles.card, isWeb ? styles.webCard : styles.mobileCard]}>
-        <Text style={styles.brand}>VINACON</Text>
-        <Text style={[styles.subtitle, isWeb ? styles.webSubtitle : styles.mobileSubtitle]}>Quản lý thi công và chất lượng</Text>
-        {message ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.error}>{message}</Text></View> : null}
-        <View style={styles.fieldGroup}>
-          <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Tên đăng nhập</Text>
-          <TextInput
-            value={phone}
-            onChangeText={(value) => { setPhone(value); setMessage(null); clearSessionNotice(); }}
-            onFocus={() => setFocusedField('phone')}
-            onBlur={() => setFocusedField(null)}
-            keyboardType="phone-pad"
-            autoComplete="tel"
-            autoCapitalize="none"
-            accessibilityLabel="Tên đăng nhập"
-            returnKeyType="next"
-            style={[styles.input, isWeb ? styles.webInput : styles.mobileInput, focusedField === 'phone' && styles.inputFocused]}
-          />
-        </View>
-        <View style={styles.fieldGroup}>
-          <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Mật khẩu</Text>
-          <View style={styles.passwordField}>
-          <TextInput
-            value={password}
-            onChangeText={(value) => { setPassword(value); setMessage(null); clearSessionNotice(); }}
-            onFocus={() => setFocusedField('password')}
-            onBlur={() => setFocusedField(null)}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="current-password"
-            accessibilityLabel="Mật khẩu"
-            onSubmitEditing={() => void submit()}
-            returnKeyType="go"
-            style={[styles.input, isWeb ? styles.webInput : styles.mobileInput, styles.passwordInput, focusedField === 'password' && styles.inputFocused]}
-          />
+    <View style={styles.page}>
+      <Image
+        source={require('../assets/login-background.jpg')}
+        style={styles.backgroundImage}
+        resizeMode="cover"
+        accessible={false}
+        importantForAccessibility="no"
+      />
+      <View pointerEvents="none" style={styles.backgroundTint} />
+      <ScrollView
+        contentContainerStyle={[styles.pageContent, isWeb ? styles.webPage : styles.mobilePage]}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
+        <View style={[styles.card, isWeb ? styles.webCard : styles.mobileCard]}>
+          <Text style={styles.brand}>VINACON</Text>
+          <Text style={[styles.subtitle, isWeb ? styles.webSubtitle : styles.mobileSubtitle]}>Quản lý thi công và chất lượng</Text>
+          {message ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.error}>{message}</Text></View> : null}
+          <View style={styles.fieldGroup}>
+            <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Tên đăng nhập</Text>
+            <TextInput
+              value={phone}
+              onChangeText={(value) => { setPhone(value); setMessage(null); clearSessionNotice(); }}
+              onFocus={() => setFocusedField('phone')}
+              onBlur={() => setFocusedField(null)}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              autoCapitalize="none"
+              accessibilityLabel="Tên đăng nhập"
+              returnKeyType="next"
+              style={[styles.input, isWeb ? styles.webInput : styles.mobileInput, focusedField === 'phone' && styles.inputFocused]}
+            />
+          </View>
+          <View style={styles.fieldGroup}>
+            <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Mật khẩu</Text>
+            <View style={styles.passwordField}>
+              <TextInput
+                value={password}
+                onChangeText={(value) => { setPassword(value); setMessage(null); clearSessionNotice(); }}
+                onFocus={() => setFocusedField('password')}
+                onBlur={() => setFocusedField(null)}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="current-password"
+                accessibilityLabel="Mật khẩu"
+                onSubmitEditing={() => void submit()}
+                returnKeyType="go"
+                style={[styles.input, isWeb ? styles.webInput : styles.mobileInput, styles.passwordInput, focusedField === 'password' && styles.inputFocused]}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                accessibilityState={{ expanded: showPassword }}
+                onPress={() => setShowPassword((current) => !current)}
+                style={styles.passwordToggle}
+              >
+                <View style={styles.eyeIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <Image source={require('../assets/password-eye.png')} style={styles.eyeImage} resizeMode="contain" />
+                  {showPassword ? <View style={styles.eyeSlash} /> : null}
+                </View>
+              </Pressable>
+            </View>
+          </View>
+          {message || sessionNotice ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.error}>{message ?? sessionNotice}</Text></View> : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-            accessibilityState={{ expanded: showPassword }}
-            onPress={() => setShowPassword((current) => !current)}
-            style={styles.passwordToggle}
+            disabled={busy}
+            onPress={() => void submit()}
+            style={[styles.button, isWeb ? styles.webButton : styles.mobileButton, busy && styles.disabled]}
           >
-            <View style={styles.eyeIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <Image source={require('../assets/password-eye.png')} style={styles.eyeImage} resizeMode="contain" />
-              {showPassword ? <View style={styles.eyeSlash} /> : null}
-            </View>
+            <Text style={[styles.buttonText, isWeb ? styles.webButtonText : styles.mobileButtonText]}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</Text>
           </Pressable>
-          </View>
         </View>
-        {message || sessionNotice ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.error}>{message ?? sessionNotice}</Text></View> : null}
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy}
-          onPress={() => void submit()}
-          style={[styles.button, isWeb ? styles.webButton : styles.mobileButton, busy && styles.disabled]}
-        >
-          <Text style={[styles.buttonText, isWeb ? styles.webButtonText : styles.mobileButtonText]}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</Text>
-        </Pressable>
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, minHeight: '100%', alignItems: 'center', padding: 24 },
-  webPage: { justifyContent: 'center', backgroundColor: '#F3F4F6' },
-  mobilePage: { alignItems: 'stretch', justifyContent: 'flex-start', paddingHorizontal: 24, paddingTop: 120, backgroundColor: '#FFFFFF' },
+  page: { flex: 1, minHeight: '100%', backgroundColor: '#A1AEBB' },
+  backgroundImage: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  backgroundTint: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15, 32, 51, 0.32)' },
+  pageContent: { flexGrow: 1, padding: 24 },
+  webPage: { alignItems: 'center', justifyContent: 'center' },
+  mobilePage: { alignItems: 'stretch', paddingHorizontal: 20, paddingTop: 112 },
   card: { width: '100%', gap: 16 },
   webCard: { maxWidth: 360, padding: 28, gap: 12, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 12, backgroundColor: '#FFFFFF' },
-  mobileCard: { alignSelf: 'stretch', padding: 0, borderWidth: 0, borderRadius: 0, backgroundColor: '#FFFFFF' },
+  mobileCard: { padding: 20, borderRadius: 12, backgroundColor: '#FFFFFF' },
   brand: { color: '#1D4ED8', fontFamily: 'Arial', fontSize: 20, fontWeight: '600', lineHeight: 28 },
   subtitle: { color: '#5C5C5C', fontFamily: 'Arial', fontWeight: '400' },
   webSubtitle: { fontSize: 14, lineHeight: 20 },

@@ -100,6 +100,13 @@ pnpm dev:app                            # w: Web; a: Android
 - Ảnh: volume `storage` gắn vào `api`.
 - Android: `eas build -p android --profile preview` ra APK cài nội bộ (DP-03); iOS dựng khi có tài khoản Apple Developer.
 
+### Môi trường production hiện hành (12/11/2026)
+
+- Web (Vercel): https://vinacon-web.vercel.app
+- API (Render): https://vinacon-api.onrender.com; kiểm tra sức khỏe tại `/health`. `WEB_ORIGIN` được đặt theo origin của Web. Gói Render Free có thể cold-start sau thời gian nhàn rỗi.
+- CSDL (Render PostgreSQL 16): dịch vụ `vinacon-db`, database `vinacon_db`; ứng dụng kết nối bằng `DATABASE_URL` lưu trong biến môi trường của service API. Không đưa connection string hoặc credential vào GitHub.
+- Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`, version `1.0.0`; APK cài nội bộ được đính kèm ở [GitHub Release v1.0.0](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.0).
+
 ## 7. Sao lưu (NFR-11)
 
 `scripts/backup.sh` chạy hằng ngày bằng cron của máy chủ: `pg_dump -Fc` CSDL và `tar` thư mục ảnh vào `backup/<yyyymmdd>/`; giữ 30 bản gần nhất. Khôi phục: `pg_restore` vào CSDL trống, giải nén ảnh vào `STORAGE_DIR`. Thử khôi phục mỗi mốc M11 (TC-64).

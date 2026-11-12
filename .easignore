@@ -1,0 +1,24 @@
+# Mirror the repository .gitignore because .easignore replaces it
+node_modules/
+dist/
+.env
+storage/
+backup/
+.expo/
+web-dist/
+.maestro/
+
+# Keep only source needed by the Expo monorepo build
+.git/
+/db/
+/docs/
+/Design/
+/outputs/
+/.openidea/
+/release/
+/DATN-git-history.bundle
+.env.*
+**/.env.*
+*.bak
+/apps/app/android/
+/apps/app/ios/

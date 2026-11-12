@@ -64,7 +64,6 @@ export default function LoginScreen() {
         <View style={[styles.card, isWeb ? styles.webCard : styles.mobileCard]}>
           <Text style={styles.brand}>VINACON</Text>
           <Text style={[styles.subtitle, isWeb ? styles.webSubtitle : styles.mobileSubtitle]}>Quản lý thi công và chất lượng</Text>
-          {message ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.error}>{message}</Text></View> : null}
           <View style={styles.fieldGroup}>
             <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Tên đăng nhập</Text>
             <TextInput

@@ -8,7 +8,7 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-        "expo-notifications",
+      "expo-notifications",
       "expo-status-bar",
       [
         "expo-camera",
@@ -22,10 +22,21 @@
       "output": "single"
     },
     "android": {
-      "package": "vn.vinacon.app"
+      "package": "vn.vinacon.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "ios": {
       "bundleIdentifier": "vn.vinacon.app"
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "588ca537-ecf9-4bb7-b921-c4e1772f2d0b"
+      }
+    },
+    "owner": "eszxcvfds-team"
   }
 }

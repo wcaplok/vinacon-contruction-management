@@ -1,8 +1,7 @@
 import { router, Slot, useLocalSearchParams, usePathname } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ROLE_LABEL, ROLE_PRIORITY, SCREENS, WEB_MENU, type Role } from '@vinacon/shared';
 import { useSession } from '../session';
-import { BrandWordmark } from './BrandWordmark';
 import { ProjectPicker } from './ProjectPicker';
 import { NotificationBell } from './NotificationBell';
 import { font } from './theme';
@@ -25,7 +24,13 @@ export function WebShell() {
   return (
     <View style={styles.root}>
       <View style={[styles.header, compactHeader && styles.headerCompact]}>
-        <BrandWordmark />
+        <Image
+          source={require('../../assets/vinacon-logo.png')}
+          style={[styles.brandLogo, compactHeader && styles.brandLogoCompact]}
+          resizeMode="contain"
+          accessible
+          accessibilityLabel="Logo VINACON Việt Nam"
+        />
         {project ? <View style={[styles.projectPicker, compactHeader && styles.projectPickerCompact]}><ProjectPicker /></View> : null}
             <NotificationBell style={[styles.notification, compactHeader && styles.notificationCompact]} />
         <Pressable accessibilityRole="button" onPress={() => router.push('/account')} style={styles.account}>
@@ -62,6 +67,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, width: '100%', minHeight: '100%', backgroundColor: '#FFFFFF' },
   header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 24, paddingHorizontal: 24, borderBottomWidth: 1, borderColor: '#D4D4D4', backgroundColor: '#FFFFFF' },
   headerCompact: { gap: 12, paddingHorizontal: 16 },
+  brandLogo: { width: 136, height: 34, flexShrink: 0 },
+  brandLogoCompact: { width: 112, height: 28 },
   projectPicker: { flexShrink: 1, maxWidth: 360 },
   projectPickerCompact: { flex: 1, maxWidth: 180, minWidth: 0 },
     notification: { marginLeft: 'auto' },

@@ -141,7 +141,9 @@ Luật bắt buộc rút từ GD:
 | Màn hình | Ghi chú |
 |---|---|
 | MH-C01 | Một biểu mẫu cho cả hai kênh; sai kênh báo ngay (mẫu 4.3); `must_change_password` → MH-C02 chế độ buộc đổi |
-| MH-W01 | Mật khẩu tạm hiện một lần trong hộp kết quả có nút sao chép; khóa tài khoản hiện việc đang giữ trước khi xác nhận |
+| MH-C02 | `/account` mở được trực tiếp; Web và Mobile đều mở dạng hộp thoại; lỗi mật khẩu mới và nhập lại hiển thị ở trường tương ứng theo hợp đồng mật khẩu dùng chung |
+| MH-W01 | Mật khẩu tạm hiện một lần trong hộp kết quả có nút sao chép; khóa tài khoản hiện việc đang giữ trước khi xác nhận; sửa số điện thoại xóa thông báo lỗi trùng cũ |
+| MH-W02 | Thiếu Nghề hoặc Tổ trưởng khi tạo Tổ báo lỗi tiếng Việt ngay tại trường; mở xác nhận trạng thái Tổ xóa thông báo cũ |
 | MH-W07 | Cây hai cấp (dòng hạng mục thu gọn được, cột Trạng thái Đang dùng/Ngừng dùng); nút Xóa chỉ khi `canDelete` (GD-06), không thì Ngừng dùng; hộp Sửa khóa ô mã |
 | MH-W10 | Sáu ngưỡng trong card hai cột; mọi giá trị phải là số nguyên dương; dự án Đã kết thúc chỉ xem, không lưu được |
 | MH-W12 | Nút theo trạng thái phiên bản: Nháp – Lưu, Gửi đề xuất, Xóa (QC); Chờ ban hành – Ban hành, Trả về (QLDA); Hiệu lực – Soạn phiên bản mới (QC); Hết hiệu lực – chỉ xem; bản Nháp hiện lý do trả về gần nhất |

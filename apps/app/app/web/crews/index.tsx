@@ -23,6 +23,10 @@ const crewActionLabel = {
   reactivate: COMMANDS.CREW_REACTIVATE.title.replace(/ Tổ$/, ''),
 };
 const crewCreateSchema = COMMANDS.CREW_CREATE.input;
+const crewCreateFormSchema = crewCreateSchema.extend({
+  tradeId: z.number({ invalid_type_error: 'Chọn nghề.' }).int('Chọn nghề.').positive('Chọn nghề.'),
+  leaderAccountId: z.number({ invalid_type_error: 'Chọn Tổ trưởng.' }).int('Chọn Tổ trưởng.').positive('Chọn Tổ trưởng.'),
+});
 const crewUpdateSchema = z.object({
   name: crewCreateSchema.shape.name,
   tradeId: crewCreateSchema.shape.tradeId,
@@ -48,7 +52,7 @@ const tradesSchema = z.array(z.object({ id: z.number(), name: z.string() }));
 const projectsSchema = z.array(z.object({ id: z.number(), code: z.string(), name: z.string() }));
 const accountOptionsSchema = z.array(z.object({ id: z.number(), fullName: z.string(), jobTitle: z.string().nullable() }));
 type CrewRow = z.infer<typeof crewListSchema>['items'][number];
-type CreateValues = z.input<typeof crewCreateSchema>;
+type CreateValues = z.input<typeof crewCreateFormSchema>;
 type UpdateValues = z.input<typeof crewUpdateSchema>;
 
 export default function CrewsScreen() {
@@ -71,7 +75,7 @@ export default function CrewsScreen() {
   const scaleColumnWidth = (baseWidth: number) => baseWidth * (tableWidth / 1140);
 
   const createForm = useForm<CreateValues>({
-    resolver: zodResolver(crewCreateSchema),
+    resolver: zodResolver(crewCreateFormSchema),
     defaultValues: { code: '', name: '', tradeId: 0, leaderAccountId: 0, note: '' },
   });
   const updateForm = useForm<UpdateValues>({
@@ -139,6 +143,13 @@ export default function CrewsScreen() {
     setShowEdit(false);
     setSelectedCrew(null);
     setMessage(null);
+  }
+
+  function openStatusConfirmation(crew: CrewRow, action: 'deactivate' | 'reactivate') {
+    setMessage(null);
+    setRefusal(null);
+    setSelectedCrew(crew);
+    setConfirmAction(action);
   }
 
   async function saveCreate(values: CreateValues) {
@@ -230,9 +241,9 @@ export default function CrewsScreen() {
         <Pressable accessibilityRole="link" onPress={() => router.push(`/web/crews/${crew.id}` as never)}><Text style={styles.rowAction}>Xem hồ sơ</Text></Pressable>
         {isAdmin && crew.status === 'ACTIVE' ? <>
           <Pressable accessibilityRole="button" onPress={() => startEdit(crew)}><Text style={styles.rowAction}>{crewActionLabel.update}</Text></Pressable>
-          <Pressable accessibilityRole="button" onPress={() => { setSelectedCrew(crew); setConfirmAction('deactivate'); }}><Text style={styles.rowAction}>{crewActionLabel.deactivate}</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => openStatusConfirmation(crew, 'deactivate')}><Text style={styles.rowAction}>{crewActionLabel.deactivate}</Text></Pressable>
         </> : null}
-        {isAdmin && crew.status === 'INACTIVE' ? <Pressable accessibilityRole="button" onPress={() => { setSelectedCrew(crew); setConfirmAction('reactivate'); }}><Text style={styles.rowAction}>{crewActionLabel.reactivate}</Text></Pressable> : null}
+        {isAdmin && crew.status === 'INACTIVE' ? <Pressable accessibilityRole="button" onPress={() => openStatusConfirmation(crew, 'reactivate')}><Text style={styles.rowAction}>{crewActionLabel.reactivate}</Text></Pressable> : null}
       </View>,
     },
   ];

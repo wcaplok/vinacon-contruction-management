@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { router, Stack } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ERROR_CODES, MESSAGES } from '@vinacon/shared';
+import { COMMANDS, ERROR_CODES, MESSAGES } from '@vinacon/shared';
 import { ApiClientError, runCommand } from '../src/api/client';
 import { hasPendingOutbox } from '../src/offline/queue';
 import { useSession } from '../src/session';
@@ -16,6 +16,7 @@ export default function AccountScreen() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordFieldErrors, setPasswordFieldErrors] = useState<{ newPassword?: string; confirmPassword?: string }>({});
   const [pending, setPending] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -27,6 +28,16 @@ export default function AccountScreen() {
   }, [me?.accountId]);
 
   async function changePassword() {
+    const validation = COMMANDS.AUTH_CHANGE_PASSWORD.input.safeParse({ currentPassword, newPassword, confirmPassword });
+    if (!validation.success) {
+      setMessage(null);
+      setPasswordFieldErrors({
+        newPassword: validation.error.issues.find((issue) => issue.path[0] === 'newPassword')?.message,
+        confirmPassword: validation.error.issues.find((issue) => issue.path[0] === 'confirmPassword')?.message,
+      });
+      return;
+    }
+    setPasswordFieldErrors({});
     setBusy(true);
     setMessage(null);
     try {
@@ -58,7 +69,8 @@ export default function AccountScreen() {
   }
 
   function closeAccount() {
-    router.back();
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
   }
 
   if (!me) return null;
@@ -91,7 +103,7 @@ export default function AccountScreen() {
               required
               autoComplete="current-password"
               value={currentPassword}
-              onChangeText={setCurrentPassword}
+              onChangeText={(value) => { setCurrentPassword(value); setMessage(null); }}
               secureTextEntry
             />
             <Field
@@ -99,8 +111,9 @@ export default function AccountScreen() {
               required
               autoComplete="new-password"
               value={newPassword}
-              onChangeText={setNewPassword}
+              onChangeText={(value) => { setNewPassword(value); setPasswordFieldErrors({}); setMessage(null); }}
               secureTextEntry
+              error={passwordFieldErrors.newPassword}
             />
             <Text style={styles.helper}>{MESSAGES.WEAK_PASSWORD}</Text>
             <Field
@@ -108,8 +121,9 @@ export default function AccountScreen() {
               required
               autoComplete="new-password"
               value={confirmPassword}
-              onChangeText={setConfirmPassword}
+              onChangeText={(value) => { setConfirmPassword(value); setPasswordFieldErrors({}); setMessage(null); }}
               secureTextEntry
+              error={passwordFieldErrors.confirmPassword}
             />
             {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
             <Button

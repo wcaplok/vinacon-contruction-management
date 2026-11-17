@@ -57,7 +57,7 @@ function AppNavigator() {
         <Stack.Protected guard={!isReady || !authenticated}>
           <Stack.Screen name="login" />
         </Stack.Protected>
-        <Stack.Protected guard={isReady && authenticated}>
+        <Stack.Protected guard={!isReady || authenticated}>
           <Stack.Screen name="index" />
           <Stack.Screen name="account" />
           <Stack.Screen name="notifications" />

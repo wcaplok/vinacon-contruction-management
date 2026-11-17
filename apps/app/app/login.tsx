@@ -5,6 +5,7 @@ import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, Vi
 import { meSchema } from '@vinacon/shared';
 import { ApiClientError, runCommand } from '../src/api/client';
 import { useSession } from '../src/session';
+import { BrandWordmark } from '../src/ui/BrandWordmark';
 
 // MH-C01: Đăng nhập theo hợp đồng SCREENS.
 const loginResponseSchema = z.object({ token: z.string(), me: meSchema });
@@ -62,7 +63,7 @@ export default function LoginScreen() {
         automaticallyAdjustKeyboardInsets
       >
         <View style={[styles.card, isWeb ? styles.webCard : styles.mobileCard]}>
-          <Text style={styles.brand}>VINACON</Text>
+          <BrandWordmark />
           <Text style={[styles.subtitle, isWeb ? styles.webSubtitle : styles.mobileSubtitle]}>Quản lý thi công và chất lượng</Text>
           <View style={styles.fieldGroup}>
             <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Tên đăng nhập</Text>
@@ -135,7 +136,6 @@ const styles = StyleSheet.create({
   card: { width: '100%', gap: 16 },
   webCard: { maxWidth: 360, padding: 28, gap: 12, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 12, backgroundColor: '#FFFFFF' },
   mobileCard: { padding: 20, borderRadius: 12, backgroundColor: '#FFFFFF' },
-  brand: { color: '#1D4ED8', fontFamily: 'Arial', fontSize: 20, fontWeight: '600', lineHeight: 28 },
   subtitle: { color: '#5C5C5C', fontFamily: 'Arial', fontWeight: '400' },
   webSubtitle: { fontSize: 14, lineHeight: 20 },
   mobileSubtitle: { fontSize: 16, lineHeight: 24 },

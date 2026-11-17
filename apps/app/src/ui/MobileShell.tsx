@@ -2,6 +2,7 @@ import { router, Slot, usePathname } from 'expo-router';
 import { Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '../session';
+import { BrandWordmark } from './BrandWordmark';
 import { getMobileTabsForRoles, resolveMobileTabRoute } from './mobile-tabs';
 import { NetworkStrip } from './NetworkStrip';
 import { ProjectPicker } from './ProjectPicker';
@@ -28,7 +29,7 @@ export function MobileShell() {
               {!isTaskWorkflow ? (
               <>
                 <View style={styles.header}>
-                  {project ? <ProjectPicker compact /> : <Text style={styles.brand}>VINACON</Text>}
+                  {project ? <ProjectPicker compact /> : <BrandWordmark />}
                       <NotificationBell compact style={styles.notification} />
                   <Pressable
                     accessibilityRole="button"
@@ -67,7 +68,6 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: color.bg },
   root: { flex: 1, backgroundColor: color.bgMuted },
   header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, backgroundColor: color.bg, borderBottomWidth: 1, borderColor: color.border },
-  brand: { color: color.primary, fontWeight: '800', fontSize: 16 },
     notification: { width: 48 },
   accountAction: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: '#E5E7EB' },

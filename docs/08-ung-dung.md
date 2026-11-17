@@ -151,7 +151,7 @@ Luật bắt buộc rút từ GD:
 | MH-W22 | Hai khung: kỳ Tuần/Tháng (PPC theo Thi công xong đúng hạn, PPC từng tuần) và kỳ Ngày (hoạt động trong ngày); bộ lọc Kỳ chuyển giữa hai khung |
 | MH-W23 | Phiếu PDF nằm trên từng dòng lần Không đạt, không ở đầu trang; cột Do nguyên nhân ngoài Tổ tách khỏi số lần làm lại |
 | MH-W15 | Tổ đúng nghề lên đầu, kèm tải (`CREW_LOAD`); không chặn Tổ khác nghề |
-| MH-W16 | Thẻ: Thông tin, Tiến độ và nhật ký, Kiểm tra, Vướng mắc, Xem xét và ngoại lệ, Lịch sử; sau Hủy hiện danh sách Công việc phụ thuộc |
+| MH-W16 | Thẻ: Thông tin, Tiến độ và nhật ký, Kiểm tra, Vướng mắc, Xem xét và ngoại lệ, Lịch sử; sau Hủy hiện danh sách Công việc phụ thuộc; nút `Giao Tổ` từ `allowedActions` mở MH-W15 và chọn sẵn Công việc Chưa phân tổ |
 | MH-M01 | Danh sách thẻ TP-03 theo trạng thái; nút theo `actions` của `MY_CREW_TASKS` |
 | MH-M03 | Sáu nhóm; mục bắt buộc Chưa đạt có lối Ghi vướng mắc gắn sẵn mục; nhóm Việc tiền nhiệm hiện trạng thái từng việc |
 | MH-M05 | Bốn nút lớn 25%, 50%, 75%, Gần xong; khối lượng ẩn khi Công việc không có khối lượng dự kiến; số người chỉ nhập khi có chữ ở "Hôm nay làm gì" |

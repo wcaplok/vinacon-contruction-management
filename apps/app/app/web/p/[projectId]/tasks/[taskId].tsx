@@ -468,6 +468,7 @@ export default function WebTaskDetailScreen() {
   if (taskQuery.isLoading) return <ActivityIndicator style={styles.loading} color={color.primary} />;
   if (taskQuery.error || !task) return <Text accessibilityRole="alert" style={styles.error}>{taskQuery.error instanceof Error ? taskQuery.error.message : 'Không tải được chi tiết Công việc.'}</Text>;
 
+  const assignAction = task.allowedActions.find((action) => action.action === 'ASSIGN');
   const revokeAction = task.allowedActions.find((action) => action.action === 'REVOKE');
     const cancelAction = task.allowedActions.find((action) => action.action === 'CANCEL');
     const reopenAction = task.allowedActions.find((action) => action.action === 'REOPEN');
@@ -565,6 +566,10 @@ export default function WebTaskDetailScreen() {
                     {task.status === 'CANCELLED' ? <Text style={styles.cancelledNotice}>{`Công việc ${TASK_STATUS_LABEL.CANCELLED} không làm tiếp được và không có nút ${cancelActionLabel}.`}</Text> : null}
                 {task.status !== 'CANCELLED' ? <WarningChips warnings={task.warnings} /> : null}
                 <View style={[styles.headerActions, narrow && styles.headerActionsNarrow]}>
+                    {assignAction ? <View style={styles.reopenActionGroup}>
+                      <Button size="compact" label={assignAction.label} disabled={!assignAction.enabled} onPress={() => router.push(`/web/p/${projectId}/assign?taskId=${task.id}` as never)} />
+                      {!assignAction.enabled && assignAction.disabledReason ? <Text style={styles.reopenWarning}>{assignAction.disabledReason}</Text> : null}
+                    </View> : null}
                     {completeAction ? <View style={styles.completeActionGroup}>
                       <Button size="compact" label={completeAction.label} disabled={!completeAction.enabled || confirmComplete.isPending} onPress={() => setCompleteConfirmOpen(true)} />
                       {!completeAction.enabled ? <Pressable accessibilityRole="link" onPress={() => setCompleteRefusal({

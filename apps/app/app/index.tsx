@@ -1,13 +1,33 @@
-import { Redirect } from 'expo-router';
-import { ActivityIndicator, Text, View } from 'react-native';
-import { ROLE_PRIORITY, SCREENS, WEB_MENU } from '@vinacon/shared';
+import { Redirect, router } from 'expo-router';
+import { useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { MESSAGES, ROLE_PRIORITY, SCREENS, SESSION_END_REASON_LABEL, WEB_MENU } from '@vinacon/shared';
+import { ApiClientError } from '../src/api/client';
 import { useSession } from '../src/session';
+import { Button } from '../src/ui/Button';
+import { color } from '../src/ui/theme';
 import { getMobileTabsForRoles, resolveMobileTabRoute } from '../src/ui/mobile-tabs';
 
 const IMPLEMENTED_WEB_SCREENS = ['MH-W01', 'MH-W02', 'MH-W03', 'MH-W04', 'MH-W05', 'MH-W06', 'MH-W07', 'MH-W08', 'MH-W09', 'MH-W10', 'MH-W11', 'MH-W12', 'MH-W13', 'MH-W14', 'MH-W15', 'MH-W16', 'MH-W17'];
 
 export default function IndexScreen() {
-  const { isReady, token, me } = useSession();
+  const { isReady, token, me, signOut } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function logout() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await signOut();
+      router.replace('/login');
+    } catch (error) {
+      setMessage(error instanceof ApiClientError ? error.message : 'Không thể đăng xuất khi chưa kết nối máy chủ.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!isReady) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!token || !me) return <Redirect href="/login" />;
   if (me.mustChangePassword) return <Redirect href="/account" />;
@@ -16,8 +36,16 @@ export default function IndexScreen() {
   const project = me.projects.find((item) => item.roles.length > 0);
   if (!project) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-        <Text>Bạn chưa được phân công vào dự án nào.</Text>
+      <View style={styles.noProject}>
+        <Text style={styles.noProjectMessage}>{MESSAGES.NO_PROJECT}</Text>
+        <Text style={styles.contactMessage}>Vui lòng liên hệ Quản trị viên hoặc Quản lý dự án để được phân công.</Text>
+        {message ? <Text accessibilityRole="alert" style={styles.errorMessage}>{message}</Text> : null}
+        <Button
+          label={SESSION_END_REASON_LABEL.LOGOUT}
+          kind="secondary"
+          disabled={busy}
+          onPress={() => void logout()}
+        />
       </View>
     );
   }
@@ -44,3 +72,10 @@ export default function IndexScreen() {
   if (!route) return <Redirect href="/account" />;
   return <Redirect href={route as never} />;
 }
+
+const styles = StyleSheet.create({
+  noProject: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 24 },
+  noProjectMessage: { color: color.text, fontSize: 16, textAlign: 'center' },
+  contactMessage: { color: color.textMuted, fontSize: 16, textAlign: 'center' },
+  errorMessage: { color: '#991B1B', fontSize: 16, textAlign: 'center' },
+});

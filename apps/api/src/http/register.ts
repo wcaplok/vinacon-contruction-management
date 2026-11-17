@@ -11,6 +11,7 @@ import { authorize } from '../authz/authorize';
 import { ApiError } from '../db/errors';
 import { errorResponse } from './respond-error';
 import { queryStream } from './query-stream';
+import { normalizeBooleanQueryParams } from './query-params';
 
 const apiRoot = '/api/v1';
 const maxJsonBytes = 1_000_000;
@@ -84,11 +85,12 @@ export function registerRoutes(app: Hono): void {
       try {
         const ctx = await authenticateRequest(c);
         const pathParams = c.req.param();
+        const queryParams = normalizeBooleanQueryParams(def.params, c.req.query());
         const photoFileKey = code === 'PHOTO'
           ? decodeURIComponent(c.req.path.slice(`${apiRoot}/photos/`.length))
           : undefined;
         const params = {
-          ...c.req.query(),
+          ...queryParams,
           ...coercePathParams(pathParams),
           ...(photoFileKey === undefined ? {} : { fileKey: photoFileKey }),
         };

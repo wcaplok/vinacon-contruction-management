@@ -54,6 +54,8 @@ describe('TC-13: Quản lý Loại công việc (FR-13)', () => {
         });
         expect(created.response.status).toBe(200);
         const workTypeId = created.body.id;
+        const allTypes = await q(qc, 'WORK_TYPES', { projectId, onlyUsable: false });
+        expect(allTypes.body.some((item) => item.id === workTypeId)).toBe(true);
         const duplicate = await expectError(cmd(qc, 'WORK_TYPE_CREATE', { projectId, code, name: 'Mã trùng trong dự án' }), 'CONFLICT', 'uq_work_type_code');
         expect(duplicate.message).toContain('Mã đã có');
         const sameCodeElsewhere = await cmd(qc, 'WORK_TYPE_CREATE', {

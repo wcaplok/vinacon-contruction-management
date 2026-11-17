@@ -137,6 +137,7 @@ export default function CrewProfileScreen() {
   const [newLeaderAccountId, setNewLeaderAccountId] = useState('');
   const [leaderChangeReason, setLeaderChangeReason] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [dateError, setDateError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const profileQuery = useQ('CREW_PROFILE', { crewId, atDate: atDate || undefined }, { enabled: validCrewId });
@@ -176,6 +177,7 @@ export default function CrewProfileScreen() {
     setFullName('');
     setNote('');
     setFormError(null);
+    setDateError(null);
     setDialog('add');
   }
 
@@ -194,6 +196,7 @@ export default function CrewProfileScreen() {
     setValidFrom(member.validFrom);
     setValidTo(member.validTo ?? '');
     setFormError(null);
+    setDateError(null);
     setDialog('edit');
   }
 
@@ -201,15 +204,21 @@ export default function CrewProfileScreen() {
     setDialog(null);
     setSelectedMember(null);
     setFormError(null);
+    setDateError(null);
     setNewLeaderAccountId('');
     setLeaderChangeReason('');
   }
 
   async function saveMember() {
     setFormError(null);
+    setDateError(null);
     if (!profile) return;
+    if (!fullName.trim()) {
+      setFormError('Nhập họ tên thành viên.');
+      return;
+    }
     if (dialog === 'edit' && validTo && validTo < validFrom) {
-      setFormError('Đến ngày không được trước từ ngày');
+      setDateError('Đến ngày không được trước từ ngày');
       return;
     }
     try {
@@ -233,7 +242,7 @@ export default function CrewProfileScreen() {
     } catch (error) {
       const apiError = error instanceof ApiClientError ? error.body.error : null;
       const dateMessage = apiError?.fields?.validTo;
-      if (dateMessage) setFormError(dateMessage);
+      if (dateMessage) setDateError(dateMessage);
       else setFormError(error instanceof Error ? error.message : 'Không thể lưu thành viên.');
     }
   }
@@ -636,8 +645,11 @@ export default function CrewProfileScreen() {
                     required
                     placeholder="Nhập họ tên"
                     value={fullName}
-                    onChangeText={setFullName}
-                    error={dialog === 'add' && !fullName.trim() ? 'Nhập họ tên thành viên.' : undefined}
+                    onChangeText={(value) => {
+                      setFullName(value);
+                      setFormError(null);
+                    }}
+                    error={formError === 'Nhập họ tên thành viên.' ? formError : undefined}
                   />
                   <Field
                     label="Ghi chú"
@@ -648,13 +660,16 @@ export default function CrewProfileScreen() {
                   />
                   {dialog === 'edit' ? (
                     <>
-                      <DateField label="Từ ngày" value={validFrom} onChangeText={setValidFrom} size="compact" />
+                      <DateField label="Từ ngày" value={validFrom} onChangeText={(value) => { setValidFrom(value); setDateError(null); }} size="compact" />
                       <DateField
                         label="Đến ngày"
                         value={validTo}
-                        onChangeText={setValidTo}
+                        onChangeText={(value) => {
+                          setValidTo(value);
+                          setDateError(null);
+                        }}
                         size="compact"
-                        error={formError ?? undefined}
+                        error={dateError ?? undefined}
                       />
                       <Text style={styles.note}>
                         Đến ngày không được trước Từ ngày. Mỗi lần sửa được ghi vào lịch sử thay đổi (giá trị cũ → mới).
@@ -663,10 +678,8 @@ export default function CrewProfileScreen() {
                   ) : (
                     <Text style={styles.note}>Từ ngày tự ghi là hôm nay. Thành viên không có tài khoản.</Text>
                   )}
-                  {formError && dialog !== 'edit' ? (
-                    <Text accessibilityRole="alert" style={styles.error}>
-                      {formError}
-                    </Text>
+                  {formError && formError !== 'Nhập họ tên thành viên.' ? (
+                    <Text accessibilityRole="alert" style={styles.error}>{formError}</Text>
                   ) : null}
                 </>
               )}
@@ -680,7 +693,7 @@ export default function CrewProfileScreen() {
                   isBusy ||
                   (dialog === 'changeLeader'
                     ? !newLeaderAccountId || !leaderChangeReason.trim() || accountOptionsQuery.isLoading
-                    : !fullName.trim())
+                    : false)
                 }
                 onPress={() => void (dialog === 'changeLeader' ? saveLeaderChange() : saveMember())}
               />

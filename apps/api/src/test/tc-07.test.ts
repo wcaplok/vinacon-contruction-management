@@ -13,7 +13,7 @@ useTestDatabase();
 describe('TC-07: Đổi Tổ trưởng', () => {
   it('đổi Tổ trưởng, lưu hai mốc lịch sử và nhật ký có lý do', async () => {
     const admin = await login('0900000001');
-    const crew = await db.selectFrom('crew').select(['id', 'name']).where('code', '=', 'TCT-01').executeTakeFirstOrThrow();
+    const crew = await db.selectFrom('crew').select(['id', 'code', 'name']).where('code', '=', 'TCT-01').executeTakeFirstOrThrow();
     const oldLeader = await db.selectFrom('account').select('id').where('phone', '=', '0900000011').executeTakeFirstOrThrow();
     const newLeader = await db.selectFrom('account').select(['id', 'full_name', 'status']).where('phone', '=', '0900000016').executeTakeFirstOrThrow();
     const today = await databaseToday();
@@ -57,6 +57,14 @@ describe('TC-07: Đổi Tổ trưởng', () => {
       .where('action', '=', 'CREW_CHANGE_LEADER')
       .executeTakeFirstOrThrow();
     expect(audit.reason).toBe(reason);
+    const auditPage = await q<{
+      items: Array<{ action: string; actionLabel: string; objectName: string | null }>;
+    }>(admin, 'AUDIT_LOG', { objectType: 'crew_member', objectId: String(changed.body.id), pageSize: 100 });
+    expect(auditPage.response.status).toBe(200);
+    expect(auditPage.body.items.find((row) => row.action === 'CREW_CHANGE_LEADER')).toMatchObject({
+      actionLabel: 'Đổi Tổ trưởng',
+      objectName: crew.code,
+    });
   });
 
   it('chuyển quyền trên Công việc và thành viên Tổ mà không đổi trạng thái Công việc', async () => {

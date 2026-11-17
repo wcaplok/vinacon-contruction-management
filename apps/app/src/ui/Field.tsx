@@ -10,7 +10,7 @@ interface FieldProps extends TextInputProps {
   errorStyle?: StyleProp<TextStyle>;
 }
 
-export function Field({ label, error, required = false, labelStyle, errorStyle, onFocus, onBlur, style, ...props }: FieldProps) {
+export function Field({ label, error, required = false, labelStyle, errorStyle, onFocus, onBlur, selectTextOnFocus, style, ...props }: FieldProps) {
   const [focused, setFocused] = useState(false);
 
   return (
@@ -18,10 +18,14 @@ export function Field({ label, error, required = false, labelStyle, errorStyle, 
         <Text style={[styles.label, labelStyle]}>{label}{required ? ' *' : ''}</Text>
       <TextInput
         {...props}
+        selectTextOnFocus={Platform.OS === 'web' ? false : selectTextOnFocus}
         accessibilityLabel={label}
         onFocus={(e) => {
           setFocused(true);
           onFocus?.(e);
+          if (Platform.OS === 'web' && selectTextOnFocus) {
+            (e.target as unknown as { select?: () => void }).select?.();
+          }
         }}
         onBlur={(e) => {
           setFocused(false);

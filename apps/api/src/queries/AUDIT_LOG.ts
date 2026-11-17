@@ -105,6 +105,7 @@ const FIELD_LABELS: Record<string, string> = {
   email: 'Email',
   phone: 'Số điện thoại',
   is_admin: 'Quản trị viên',
+  is_active: 'Trạng thái sử dụng',
   lock_reason: 'Lý do khóa',
   password_changed: 'Mật khẩu',
   trade_id: 'Nghề',
@@ -128,6 +129,7 @@ const FIELD_LABELS: Record<string, string> = {
   is_mandatory: 'Bắt buộc',
   sort_order: 'Thứ tự',
   timing: 'Thời điểm kiểm',
+  waived_by_exception_id: 'Ngoại lệ được chấp nhận',
   conclusion: 'Kết luận',
   result: 'Kết quả',
   defect: 'Mô tả lỗi',
@@ -248,7 +250,7 @@ export const AUDIT_LOG: QueryHandler<'AUDIT_LOG'> = async (ctx, params) => {
         actorRole,
         actorRoleLabel: actorIsSystem ? 'Hệ thống' : actorRole ? roleLabel(actorRole) : '—',
         action: row.action,
-        actionLabel: actionLabel(row.action),
+        actionLabel: actionLabel(row.action, row.objectType),
         objectType: row.objectType,
         objectTypeLabel: OBJECT_TYPE_LABELS[row.objectType] ?? row.objectType,
         objectId: row.objectId,
@@ -600,6 +602,11 @@ function objectDisplayName() {
     WHEN log.object_type = 'task' THEN (SELECT scopedTask.code FROM task scopedTask WHERE scopedTask.id::text = log.object_id)
     WHEN log.object_type = 'account' THEN (SELECT scopedAccount.full_name FROM account scopedAccount WHERE scopedAccount.id::text = log.object_id)
     WHEN log.object_type = 'crew' THEN (SELECT scopedCrew.code FROM crew scopedCrew WHERE scopedCrew.id::text = log.object_id)
+    WHEN log.object_type = 'crew_member' AND log.action = 'CREW_CHANGE_LEADER' THEN (
+      SELECT scopedCrew.code FROM crew_member scopedMember
+      JOIN crew scopedCrew ON scopedCrew.id = scopedMember.crew_id
+      WHERE scopedMember.id::text = log.object_id
+    )
     WHEN log.object_type = 'crew_member' THEN COALESCE(
       log.new_values->>'full_name',
       log.old_values->>'full_name',
@@ -769,7 +776,14 @@ function roleLabel(value: string): string {
     : value;
 }
 
-function actionLabel(value: string): string {
+function actionLabel(value: string, objectType?: string): string {
+  if (value === 'AREA DEACTIVATE') return 'Ngừng dùng khu vực';
+  if (value === 'ACTIVATE') {
+    if (objectType === 'project_section') return 'Dùng lại hạng mục';
+    if (objectType === 'area') return 'Dùng lại khu vực';
+    return 'Kích hoạt';
+  }
+  if (value === 'ISSUE') return 'Ban hành';
   if (value === 'SEED') return 'Khởi tạo dữ liệu';
   if (value === 'INSERT') return 'Tạo';
   if (value === 'UPDATE') return 'Sửa';

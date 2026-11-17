@@ -195,9 +195,10 @@ describe('TC-52: Ghi nhật ký truy vết tự động (FR-52)', () => {
     expect(memberHistory.body.items.find((row) => row.action === 'CREW_MEMBER_EDIT')?.objectName).toBe(updatedName);
 
     const suffix = Date.now().toString().slice(-7);
+    const sectionCode = `T52-H${suffix}`;
     const section = await cmd<Created>(setup.manager, 'SECTION_CREATE', {
       projectId: setup.projectId,
-      code: `T52-H${suffix}`,
+      code: sectionCode,
       name: `Hạng mục TC-52 ${suffix}`,
     });
     expect(section.response.status).toBe(200);
@@ -208,6 +209,8 @@ describe('TC-52: Ghi nhật ký truy vết tự động (FR-52)', () => {
       name: `Khu vực TC-52 ${suffix}`,
     });
     expect(area.response.status).toBe(200);
+    const locationDesc = 'Trục C-D, tầng 2';
+    expect((await cmd(setup.manager, 'AREA_UPDATE', { areaId: area.body.id, locationDesc })).response.status).toBe(200);
     expect((await cmd(setup.manager, 'AREA_DELETE', { areaId: area.body.id })).response.status).toBe(200);
 
     const areaHistory = await q<AuditPage>(setup.manager, 'AUDIT_LOG', {
@@ -218,7 +221,26 @@ describe('TC-52: Ghi nhật ký truy vết tự động (FR-52)', () => {
       pageSize: 100,
     });
     expect(areaHistory.response.status).toBe(200);
+    expect(areaHistory.body.filterOptions.objectTypes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ value: 'project_section', label: 'Hạng mục' }),
+      expect.objectContaining({ value: 'area', label: 'Khu vực' }),
+    ]));
     expect(areaHistory.body.items.find((row) => row.action === 'AREA_DELETE')?.objectName).toBe(areaCode);
+    expect(areaHistory.body.items.find((row) => row.action === 'AREA_UPDATE')?.changes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ field: 'location_desc', new: locationDesc }),
+    ]));
+    const sectionHistory = await q<AuditPage>(setup.manager, 'AUDIT_LOG', {
+      projectId: setup.projectId,
+      objectType: 'project_section',
+      objectId: String(section.body.id),
+      page: 1,
+      pageSize: 100,
+    });
+    expect(sectionHistory.response.status).toBe(200);
+    expect(sectionHistory.body.items.find((row) => row.action === 'SECTION_CREATE')?.objectName).toBe(sectionCode);
+    expect(sectionHistory.body.items.find((row) => row.action === 'SECTION_CREATE')?.changes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ field: 'is_active', fieldLabel: 'Trạng thái sử dụng', new: 'Có' }),
+    ]));
   });
 
   it('ghi lý do cho bản Nháp và suy ra đúng dự án cho các dòng danh mục con', async () => {

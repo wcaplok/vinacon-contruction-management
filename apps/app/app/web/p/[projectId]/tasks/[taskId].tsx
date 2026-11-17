@@ -898,7 +898,7 @@ export default function WebTaskDetailScreen() {
           <View style={styles.overlay}>
             <View style={[styles.dialog, styles.changePlanDialog]}>
                     <Text style={styles.dialogTitle}>Đổi lịch, hạn, nội dung {task.code}</Text>
-              <ScrollView style={styles.changePlanScroll} contentContainerStyle={styles.changePlanFields} keyboardShouldPersistTaps="always">
+              <ScrollView style={styles.changePlanScroll} contentContainerStyle={styles.changePlanFields} keyboardShouldPersistTaps="handled">
                   <View style={[styles.changePlanDateRow, narrow && styles.changePlanDateRowNarrow]}>
                     <DateField label="Ngày bắt đầu" required value={changePlanValues.plannedStartDate} onChangeText={(value) => updateChangePlanValue('plannedStartDate', value)} placeholder="dd/mm/yyyy" size="compact" error={changePlanStartError || changePlanErrors.plannedStartDate} style={styles.planDateField} />
                     <DateField label="Hạn" required value={changePlanValues.dueDate} onChangeText={(value) => updateChangePlanValue('dueDate', value)} placeholder="dd/mm/yyyy" size="compact" error={changePlanDueError || changePlanErrors.dueDate} style={styles.planDateField} />
@@ -1173,7 +1173,7 @@ export default function WebTaskDetailScreen() {
                 <Text style={styles.crewReportNotice}>{`${task.assignment?.crewName ?? 'Tổ cũ'} đã rút khỏi dự án, không còn Tổ trưởng gửi báo cáo cấp tổ. Điều phối viên ghi rõ lý do gửi thay.`}</Text>
                 {crewReportPrefillQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
                 {crewReportPrefillQuery.error ? <Text accessibilityRole="alert" style={styles.error}>Không tải được tóm tắt báo cáo cấp tổ.</Text> : null}
-                {!crewReportPrefillQuery.isLoading && !crewReportPrefillQuery.error ? <ScrollView style={styles.crewReportDialogScroll} contentContainerStyle={styles.crewReportDialogContent} keyboardShouldPersistTaps="always">
+                {!crewReportPrefillQuery.isLoading && !crewReportPrefillQuery.error ? <ScrollView style={styles.crewReportDialogScroll} contentContainerStyle={styles.crewReportDialogContent} keyboardShouldPersistTaps="handled">
                   <View style={styles.fieldGroup}>
                       <Text style={styles.label}>Tóm tắt kết quả *</Text>
                     <TextInput value={crewReportSummary} onChangeText={setCrewReportSummary} multiline maxLength={4000} textAlignVertical="top" placeholder="Nhập tóm tắt kết quả" style={[styles.textArea, styles.crewReportSummaryInput]} />

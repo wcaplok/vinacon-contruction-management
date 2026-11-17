@@ -600,7 +600,7 @@ export const TASK_TIMELINE: QueryHandler<'TASK_TIMELINE'> = async (_ctx, params)
     });
   }
 
-  return items.sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
+  return items.sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
 };
 
 async function loadAuditRows(objectType: string, objectIds: string[]): Promise<AuditRow[]> {

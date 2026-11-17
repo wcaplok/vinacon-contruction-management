@@ -106,6 +106,8 @@ describe('TC-49: Lịch sử thay đổi (FR-49)', () => {
       pageSize: 100,
     });
     expect(history.response.status).toBe(200);
+    const eventTimes = history.body.items.map((item) => Date.parse(item.occurredAt));
+    expect(eventTimes).toEqual([...eventTimes].sort((left, right) => right - left));
 
     const dueChange = history.body.items.find((row) => row.action === 'TASK_CHANGE_PLAN');
     expect(dueChange).toMatchObject({ actorName: 'Phạm Minh Đức', actorRole: 'COORDINATOR', reason: 'Chờ bê tông đạt cường độ' });

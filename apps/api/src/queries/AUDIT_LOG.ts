@@ -227,8 +227,8 @@ export const AUDIT_LOG: QueryHandler<'AUDIT_LOG'> = async (ctx, params) => {
       'log.reason as reason',
       objectDisplayName(),
     ])
-    .orderBy('log.occurred_at', 'asc')
-    .orderBy('log.id', 'asc')
+    .orderBy('log.occurred_at', 'desc')
+    .orderBy('log.id', 'desc')
     .limit(pageSize)
     .offset((page - 1) * pageSize)
     .execute();

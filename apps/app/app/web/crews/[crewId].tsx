@@ -562,7 +562,7 @@ export default function CrewProfileScreen() {
             </Text>
             <ScrollView
               contentContainerStyle={[styles.formFields, dialog === 'changeLeader' && styles.changeLeaderFields]}
-              keyboardShouldPersistTaps="always"
+              keyboardShouldPersistTaps="handled"
             >
               {dialog === 'changeLeader' ? (
                 <>

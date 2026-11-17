@@ -227,7 +227,7 @@ export default function ProjectsScreen() {
         <View style={styles.overlay}>
           <View style={[styles.dialog, isPhone && styles.dialogPhone]}>
             <Text style={styles.dialogTitle}>{COMMANDS.PROJECT_CREATE.title}</Text>
-            <ScrollView style={styles.formFields} contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="always">
+            <ScrollView style={styles.formFields} contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
               <Controller control={createForm.control} name="code" render={({ field, fieldState }) => (
                 <Field label="Mã dự án" required placeholder="Nhập mã" value={field.value} onChangeText={(value) => { field.onChange(value); setCreateCodeError(undefined); }} onBlur={field.onBlur} error={createCodeError ?? fieldState.error?.message} style={styles.compactInput} />
               )} />

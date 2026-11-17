@@ -361,7 +361,7 @@ export default function WebIssuesScreen() {
 
       <Modal transparent visible={dialogOpen} animationType="fade" onRequestClose={() => setDialogOpen(false)}>
         <View style={styles.overlay}>
-          <ScrollView contentContainerStyle={styles.dialogScroll} keyboardShouldPersistTaps="always">
+          <ScrollView contentContainerStyle={styles.dialogScroll} keyboardShouldPersistTaps="handled">
             <View style={styles.dialog}>
               <Text style={styles.dialogTitle}>Ghi vướng mắc</Text>
               <Text style={styles.muted}>Ghi nhận trở ngại gắn với Công việc. Việc ghi vướng mắc không đổi trạng thái Công việc hoặc Tổ được giao.</Text>
@@ -401,7 +401,7 @@ export default function WebIssuesScreen() {
 
         <Modal transparent visible={escalationOpen} animationType="fade" onRequestClose={() => setEscalationOpen(false)}>
           <View style={styles.overlay}>
-            <ScrollView contentContainerStyle={styles.dialogScroll} keyboardShouldPersistTaps="always">
+            <ScrollView contentContainerStyle={styles.dialogScroll} keyboardShouldPersistTaps="handled">
               <View style={styles.escalationDialog}>
                 <Text style={styles.dialogTitle}>Chuyển cấp vướng mắc</Text>
                 <SelectField label="Cấp mới" required value={escalationLevel} options={ISSUE_LEVELS.filter((value) => value !== selectedIssue?.level).map((value) => ({
@@ -427,7 +427,7 @@ export default function WebIssuesScreen() {
           </Modal>
         <Modal transparent visible={resolutionOpen} animationType="fade" onRequestClose={() => setResolutionOpen(false)}>
           <View style={styles.overlay}>
-            <ScrollView contentContainerStyle={styles.dialogScroll} keyboardShouldPersistTaps="always">
+            <ScrollView contentContainerStyle={styles.dialogScroll} keyboardShouldPersistTaps="handled">
               <View style={styles.escalationDialog}>
                   <Text style={styles.dialogTitle}>Ghi cách giải quyết</Text>
                   <Text style={styles.muted}>Vướng mắc chuyển sang {ISSUE_STATUS_LABEL.RESOLVED}. {selectedIssue?.reporterName ?? 'Người ghi nhận'} nhận thông báo.</Text>
@@ -469,7 +469,7 @@ export default function WebIssuesScreen() {
         </Modal>
         <Modal transparent visible={rejectOpen} animationType="fade" onRequestClose={() => setRejectOpen(false)}>
           <View style={styles.overlay}>
-            <ScrollView contentContainerStyle={styles.dialogScroll} keyboardShouldPersistTaps="always">
+            <ScrollView contentContainerStyle={styles.dialogScroll} keyboardShouldPersistTaps="handled">
               <View style={styles.escalationDialog}>
                   <Text style={styles.dialogTitle}>Chưa đồng ý cách giải quyết?</Text>
                   <Text style={styles.muted}>Vướng mắc chuyển về {ISSUE_STATUS_LABEL.IN_PROGRESS} để {selectedIssue?.handlerName ?? 'người xử lý'} giải quyết tiếp.</Text>

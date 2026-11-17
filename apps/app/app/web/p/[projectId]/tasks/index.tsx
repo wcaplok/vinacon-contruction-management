@@ -121,9 +121,8 @@ export default function TaskTrackingScreen() {
   const rows = tracking.success ? tracking.data.items : [];
   const total = tracking.success ? tracking.data.total : 0;
   const sections = structure.success ? structure.data.sections : [];
-  const activeSections = sections.filter((section) => section.isActive);
-  const selectedSection = activeSections.find((section) => String(section.id) === filters.sectionId);
-  const areas = (selectedSection?.areas ?? activeSections.flatMap((section) => section.areas)).filter((area) => area.isActive);
+  const selectedSection = sections.find((section) => String(section.id) === filters.sectionId);
+  const areas = (selectedSection?.areas ?? sections.flatMap((section) => section.areas)).filter((area) => area.isActive);
   const workTypeRows = workTypes.success ? workTypes.data.filter((item) => item.isActive) : [];
   const crewRows = crews.success ? crews.data.filter((item) => item.leftOn === null) : [];
 

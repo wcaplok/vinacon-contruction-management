@@ -72,6 +72,8 @@ describe('TC-48: Truy vết Công việc (FR-48)', () => {
 
     const timeline = await q<TimelineItem[]>(setup.manager, 'TASK_TIMELINE', { taskId });
     expect(timeline.response.status).toBe(200);
+    const eventTimes = timeline.body.map((item) => Date.parse(item.at));
+    expect(eventTimes).toEqual([...eventTimes].sort((left, right) => right - left));
     expect(timeline.body.map((item) => item.kind)).toEqual(expect.arrayContaining(['STATUS', 'ASSIGNMENT', 'CHECKLIST']));
     expect(timeline.body).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'STATUS', title: expect.stringContaining('Lập Công việc'), actorName: expect.any(String), actorRole: 'COORDINATOR' }),

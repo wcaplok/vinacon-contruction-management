@@ -682,7 +682,7 @@ export default function StructureScreen() {
         <View style={styles.overlay}>
           <View style={[styles.dialog, isPhone && styles.dialogPhone]}>
             <Text style={styles.dialogTitle}>Thêm hạng mục</Text>
-            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="always">
+            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="handled">
               <Controller
                 control={createSectionForm.control}
                 name="code"
@@ -734,7 +734,7 @@ export default function StructureScreen() {
         <View style={styles.overlay}>
           <View style={[styles.dialog, isPhone && styles.dialogPhone]}>
             <Text style={styles.dialogTitle}>Sửa hạng mục {editingSection?.code}</Text>
-            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="always">
+            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="handled">
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Mã hạng mục</Text>
                 <View style={styles.readonly}><Text style={styles.readonlyText}>{editingSection?.code}</Text></View>
@@ -774,7 +774,7 @@ export default function StructureScreen() {
         <View style={styles.overlay}>
           <View style={[styles.dialog, isPhone && styles.dialogPhone]}>
             <Text style={styles.dialogTitle}>Thêm khu vực</Text>
-            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="always">
+            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="handled">
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Hạng mục</Text>
                 <View style={styles.readonly}>
@@ -845,7 +845,7 @@ export default function StructureScreen() {
         <View style={styles.overlay}>
           <View style={[styles.dialog, isPhone && styles.dialogPhone]}>
             <Text style={styles.dialogTitle}>Sửa khu vực {editingArea?.code}</Text>
-            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="always">
+            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="handled">
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Hạng mục</Text>
                 <View style={styles.readonly}>

@@ -232,7 +232,7 @@ export default function ProjectInfoScreen() {
         <View style={styles.overlay}>
           <View style={[styles.dialog, isPhone && styles.dialogPhone]}>
             <Text style={styles.dialogTitle}>Sửa thông tin dự án {project.code}</Text>
-            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="always">
+            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="handled">
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Mã dự án</Text>
                 <View style={styles.readonly}><Text style={styles.readonlyText}>{project.code}</Text></View>

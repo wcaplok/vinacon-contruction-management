@@ -645,7 +645,7 @@ export default function QualityCatalogScreen() {
         title={confirmTitle}
         message={confirmMessage}
         requireReason={confirmAction === 'return'}
-        noteLabel="Lý do trả về *"
+        noteLabel={confirmAction === 'return' ? 'Lý do trả về *' : undefined}
         onCancel={() => setConfirmAction(null)}
         onConfirm={(reason) => void confirmActionNow(reason)}
       />

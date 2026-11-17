@@ -171,6 +171,56 @@ describe('TC-52: Ghi nhật ký truy vết tự động (FR-52)', () => {
       .toEqual(expect.arrayContaining([expect.objectContaining({ field: 'role', new: 'Điều phối viên' })]));
   });
 
+  it('giữ mã khu vực và tên thành viên theo bản ghi tại thời điểm thao tác', async () => {
+    const originalName = `Thành viên TC-52 ${Date.now()}`;
+    const updatedName = `${originalName} đã sửa`;
+    const member = await cmd<Created>(setup.admin, 'CREW_MEMBER_ADD', {
+      crewId: setup.crewId,
+      fullName: originalName,
+    });
+    expect(member.response.status).toBe(200);
+    expect((await cmd(setup.admin, 'CREW_MEMBER_EDIT', {
+      crewMemberId: member.body.id,
+      fullName: updatedName,
+    })).response.status).toBe(200);
+
+    const memberHistory = await q<AuditPage>(setup.admin, 'AUDIT_LOG', {
+      objectType: 'crew_member',
+      objectId: String(member.body.id),
+      page: 1,
+      pageSize: 100,
+    });
+    expect(memberHistory.response.status).toBe(200);
+    expect(memberHistory.body.items.find((row) => row.action === 'CREW_MEMBER_ADD')?.objectName).toBe(originalName);
+    expect(memberHistory.body.items.find((row) => row.action === 'CREW_MEMBER_EDIT')?.objectName).toBe(updatedName);
+
+    const suffix = Date.now().toString().slice(-7);
+    const section = await cmd<Created>(setup.manager, 'SECTION_CREATE', {
+      projectId: setup.projectId,
+      code: `T52-H${suffix}`,
+      name: `Hạng mục TC-52 ${suffix}`,
+    });
+    expect(section.response.status).toBe(200);
+    const areaCode = `T52-K${suffix}`;
+    const area = await cmd<Created>(setup.manager, 'AREA_CREATE', {
+      sectionId: section.body.id,
+      code: areaCode,
+      name: `Khu vực TC-52 ${suffix}`,
+    });
+    expect(area.response.status).toBe(200);
+    expect((await cmd(setup.manager, 'AREA_DELETE', { areaId: area.body.id })).response.status).toBe(200);
+
+    const areaHistory = await q<AuditPage>(setup.manager, 'AUDIT_LOG', {
+      projectId: setup.projectId,
+      objectType: 'area',
+      objectId: String(area.body.id),
+      page: 1,
+      pageSize: 100,
+    });
+    expect(areaHistory.response.status).toBe(200);
+    expect(areaHistory.body.items.find((row) => row.action === 'AREA_DELETE')?.objectName).toBe(areaCode);
+  });
+
   it('ghi lý do cho bản Nháp và suy ra đúng dự án cho các dòng danh mục con', async () => {
     const versionAudit = await db.selectFrom('audit_log').select(['reason', 'project_id as projectId'])
       .where('object_type', '=', 'catalog_version').where('object_id', '=', String(setup.versionId))

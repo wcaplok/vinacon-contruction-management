@@ -428,7 +428,7 @@ export default function WorkTypesScreen() {
       <Modal transparent visible={modalMode !== null} animationType="fade" onRequestClose={() => setModalMode(null)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modal}>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalFields}>
+            <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.modalFields}>
               <Text style={styles.modalTitle}>{modalMode === 'create' ? 'Tạo Loại công việc' : 'Sửa Loại công việc'}</Text>
               {modalMode === 'create' ? (
                 <Field

@@ -562,7 +562,7 @@ export default function CrewProfileScreen() {
             </Text>
             <ScrollView
               contentContainerStyle={[styles.formFields, dialog === 'changeLeader' && styles.changeLeaderFields]}
-              keyboardShouldPersistTaps="handled"
+              keyboardShouldPersistTaps="always"
             >
               {dialog === 'changeLeader' ? (
                 <>
@@ -637,6 +637,7 @@ export default function CrewProfileScreen() {
                     placeholder="Nhập họ tên"
                     value={fullName}
                     onChangeText={setFullName}
+                    error={dialog === 'add' && !fullName.trim() ? 'Nhập họ tên thành viên.' : undefined}
                   />
                   <Field
                     label="Ghi chú"

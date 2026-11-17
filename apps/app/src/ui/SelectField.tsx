@@ -157,7 +157,7 @@ export function SelectField({
               </View>
             ) : null}
             <ScrollView
-              keyboardShouldPersistTaps="handled"
+              keyboardShouldPersistTaps="always"
               showsVerticalScrollIndicator={visibleOptions.length > 6}
               contentContainerStyle={styles.dropdownContent}
             >

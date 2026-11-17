@@ -443,7 +443,7 @@ export default function ProjectCrewsScreen() {
           <View style={[styles.dialog, isPhone && styles.dialogPhone]}>
             <Text style={styles.dialogTitle}>Chọn Tổ vào dự án</Text>
 
-            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="handled">
+            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="always">
               {addError ? (
                 <Text accessibilityRole="alert" style={styles.error}>
                   {addError}
@@ -488,7 +488,7 @@ export default function ProjectCrewsScreen() {
               Rút Tổ {removingCrew?.code} {removingCrew?.name} khỏi dự án?
             </Text>
 
-            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="handled">
+            <ScrollView style={styles.formScroll} contentContainerStyle={styles.formFields} keyboardShouldPersistTaps="always">
               {removeError ? (
                 <Text accessibilityRole="alert" style={styles.error}>
                   {removeError}

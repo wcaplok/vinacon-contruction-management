@@ -276,6 +276,8 @@ export default function CrewsScreen() {
             value={search}
             onChangeText={(value) => { setSearch(value); setPage(1); }}
             placeholder="Mã, tên Tổ hoặc Tổ trưởng"
+            autoComplete="off"
+            autoCorrect={false}
             style={styles.search}
           />
         </View>
@@ -327,7 +329,7 @@ export default function CrewsScreen() {
         <View style={[styles.overlay, isPhone && styles.overlayPhone]}>
           <View style={[styles.dialog, isPhone && styles.dialogPhone]}>
             <Text style={styles.dialogTitle}>{showCreate ? COMMANDS.CREW_CREATE.title : `${COMMANDS.CREW_UPDATE.title} ${selectedCrew?.code ?? ''}`}</Text>
-            <ScrollView style={styles.formFields} contentContainerStyle={styles.formFieldsContent} keyboardShouldPersistTaps="handled">
+            <ScrollView style={styles.formFields} contentContainerStyle={styles.formFieldsContent} keyboardShouldPersistTaps="always">
               {showCreate ? <Controller control={createForm.control} name="code" render={({ field, fieldState }) => <Field label="Mã Tổ" required placeholder="Nhập mã" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} />} /> : (
                 <View style={styles.formField}><Text style={styles.formLabel}>Mã Tổ</Text><TextInput editable={false} value={selectedCrew?.code ?? ''} style={[styles.modalInput, styles.disabledInput]} /></View>
               )}

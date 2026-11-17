@@ -1,5 +1,5 @@
 // MH-W05 Lịch sử thay đổi (Web)
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SCREENS } from '@vinacon/shared';
 import { z } from 'zod';
@@ -49,9 +49,11 @@ const auditPageSchema = z.object({
   }),
 });
 type AuditRow = z.infer<typeof auditRowSchema>;
+type AuditFilterOptions = z.infer<typeof auditPageSchema>['filterOptions'];
 
 const PAGE_SIZE = 10;
 const ALL_OPTION: SelectOption = { value: '', label: 'Tất cả' };
+const EMPTY_FILTER_OPTIONS: AuditFilterOptions = { actors: [], actions: [], objectTypes: [] };
 
 export default function AuditLogScreen() {
   const { me, selectedProjectId } = useSession();
@@ -68,6 +70,9 @@ export default function AuditLogScreen() {
   const canViewProjectHistory = Boolean(selectedProject?.roles.some((role) => role === 'PROJECT_MANAGER' || role === 'COORDINATOR'));
   const canView = isCompanyMode || canViewProjectHistory;
   const projectId = isCompanyMode ? undefined : selectedProjectId ?? undefined;
+  const filterOptionsScope = isCompanyMode
+    ? 'company'
+    : `project:${projectId ?? 'none'}:${selectedProject?.roles.join(',') ?? ''}`;
   const from = parseVietnameseDate(fromText);
   const to = parseVietnameseDate(toText);
   const dateRangeError = getDateRangeError(fromText, toText, from, to);
@@ -88,11 +93,20 @@ export default function AuditLogScreen() {
   });
   const parsed = auditPageSchema.safeParse(auditQuery.data);
   const data = parsed.success ? parsed.data : null;
+  const filterOptionsRef = useRef<{ scope: string; options: AuditFilterOptions } | null>(null);
+  useEffect(() => {
+    if (data) filterOptionsRef.current = { scope: filterOptionsScope, options: data.filterOptions };
+  }, [data, filterOptionsScope]);
+  const filterOptions = data?.filterOptions ?? (
+    filterOptionsRef.current?.scope === filterOptionsScope
+      ? filterOptionsRef.current.options
+      : EMPTY_FILTER_OPTIONS
+  );
   const rows = data?.items ?? [];
 
-  const objectTypeOptions = useMemo(() => [ALL_OPTION, ...(data?.filterOptions.objectTypes ?? [])], [data?.filterOptions.objectTypes]);
-  const actorOptions = useMemo(() => [ALL_OPTION, ...(data?.filterOptions.actors ?? []).map((actor) => ({ value: String(actor.id), label: actor.label }))], [data?.filterOptions.actors]);
-  const actionOptions = useMemo(() => [ALL_OPTION, ...(data?.filterOptions.actions ?? [])], [data?.filterOptions.actions]);
+  const objectTypeOptions = useMemo(() => [ALL_OPTION, ...filterOptions.objectTypes], [filterOptions.objectTypes]);
+  const actorOptions = useMemo(() => [ALL_OPTION, ...filterOptions.actors.map((actor) => ({ value: String(actor.id), label: actor.label }))], [filterOptions.actors]);
+  const actionOptions = useMemo(() => [ALL_OPTION, ...filterOptions.actions], [filterOptions.actions]);
 
   const columns: DataColumn<AuditRow>[] = [
     {

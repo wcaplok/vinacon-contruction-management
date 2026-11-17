@@ -600,10 +600,18 @@ function objectDisplayName() {
     WHEN log.object_type = 'task' THEN (SELECT scopedTask.code FROM task scopedTask WHERE scopedTask.id::text = log.object_id)
     WHEN log.object_type = 'account' THEN (SELECT scopedAccount.full_name FROM account scopedAccount WHERE scopedAccount.id::text = log.object_id)
     WHEN log.object_type = 'crew' THEN (SELECT scopedCrew.code FROM crew scopedCrew WHERE scopedCrew.id::text = log.object_id)
-    WHEN log.object_type = 'crew_member' THEN (SELECT scopedMember.full_name FROM crew_member scopedMember WHERE scopedMember.id::text = log.object_id)
+    WHEN log.object_type = 'crew_member' THEN COALESCE(
+      log.new_values->>'full_name',
+      log.old_values->>'full_name',
+      (SELECT scopedMember.full_name FROM crew_member scopedMember WHERE scopedMember.id::text = log.object_id)
+    )
     WHEN log.object_type = 'trade' THEN (SELECT scopedTrade.name FROM trade scopedTrade WHERE scopedTrade.id::text = log.object_id)
     WHEN log.object_type = 'project' THEN (SELECT scopedProject.code FROM project scopedProject WHERE scopedProject.id::text = log.object_id)
-    WHEN log.object_type = 'area' THEN (SELECT scopedArea.code FROM area scopedArea WHERE scopedArea.id::text = log.object_id)
+    WHEN log.object_type = 'area' THEN COALESCE(
+      log.new_values->>'code',
+      log.old_values->>'code',
+      (SELECT scopedArea.code FROM area scopedArea WHERE scopedArea.id::text = log.object_id)
+    )
     WHEN log.object_type = 'project_section' THEN (SELECT scopedSection.code FROM project_section scopedSection WHERE scopedSection.id::text = log.object_id)
     WHEN log.object_type = 'work_type' THEN (SELECT scopedType.code FROM work_type scopedType WHERE scopedType.id::text = log.object_id)
     WHEN log.object_type = 'catalog_version' THEN (

@@ -1,7 +1,6 @@
 {
   "expo": {
     "name": "VINACON",
-    "icon": "./assets/vinacon-icon.png",
     "slug": "vinacon",
     "scheme": "vinacon",
     "version": "1.0.0",
@@ -20,15 +19,13 @@
     ],
     "web": {
       "bundler": "metro",
-      "output": "single",
-      "favicon": "./assets/vinacon-icon.png"
+      "output": "single"
     },
     "android": {
       "package": "vn.vinacon.app",
-      "versionCode": 2,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/vinacon-icon.png",
-        "backgroundColor": "#FFFFFF"
+        "foregroundImage": "./assets/android-launcher-foreground.png",
+        "backgroundColor": "#142C50"
       },
       "permissions": [
         "android.permission.CAMERA",

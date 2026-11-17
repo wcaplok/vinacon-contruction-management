@@ -80,6 +80,7 @@ export default function ProjectInfoScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [pendingRefusal, setPendingRefusal] = useState<Refusal | null>(null);
 
   const projectQuery = useQ('PROJECT', { projectId }, { enabled: Number.isInteger(projectId) && projectId > 0 });
   const updateProject = useCmd('PROJECT_UPDATE', { invalidate: ['PROJECT', 'PROJECTS', 'ME'] });
@@ -151,8 +152,9 @@ export default function ProjectInfoScreen() {
       setConfirmAction(null);
       if (error instanceof ApiClientError && error.body.error.blockers?.length) {
         const title = action === 'PROJECT_CLOSE' ? 'Chưa kết thúc được dự án' : 'Chưa kích hoạt được dự án';
-        setRefusal({ title, message: error.message, blockers: error.body.error.blockers });
+        setPendingRefusal({ title, message: error.message, blockers: error.body.error.blockers });
       } else {
+        setPendingRefusal(null);
         setMessage(error instanceof Error ? error.message : 'Không thể cập nhật trạng thái dự án.');
       }
     }
@@ -204,7 +206,7 @@ export default function ProjectInfoScreen() {
           <View style={[styles.actions, isPhone && styles.actionsPhone]}>
             {visibleActions.includes('PROJECT_UPDATE') ? <Button size="compact" kind="secondary" label="Sửa thông tin" onPress={openEdit} /> : null}
             {visibleActions.filter((action) => action !== 'PROJECT_UPDATE').map((action) => (
-              <Button key={action} size="compact" kind="secondary" label={COMMANDS[action].title} disabled={pending} onPress={() => setConfirmAction(action)} />
+              <Button key={action} size="compact" kind="secondary" label={COMMANDS[action].title} disabled={pending} onPress={() => { setPendingRefusal(null); setConfirmAction(action); }} />
             ))}
           </View>
       </View>
@@ -256,16 +258,20 @@ export default function ProjectInfoScreen() {
         </View>
       </Modal>
 
-      {confirmation ? (
-        <ConfirmDialog
-          visible={Boolean(confirmAction)}
-          title={confirmation.title}
-          message={confirmation.message}
-          requireReason={confirmation.requireReason}
-          onCancel={() => setConfirmAction(null)}
-          onConfirm={(reason) => confirmAction && runProjectAction(confirmAction, reason)}
-        />
-      ) : null}
+      <ConfirmDialog
+        visible={Boolean(confirmAction)}
+        title={confirmation?.title ?? ''}
+        message={confirmation?.message ?? ''}
+        requireReason={confirmation?.requireReason}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={(reason) => confirmAction && runProjectAction(confirmAction, reason)}
+        onDismiss={() => {
+          if (pendingRefusal) {
+            setRefusal(pendingRefusal);
+            setPendingRefusal(null);
+          }
+        }}
+      />
       <RefusalDialog
         visible={Boolean(refusal)}
         title={refusal?.title}

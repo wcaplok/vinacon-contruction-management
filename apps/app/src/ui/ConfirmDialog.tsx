@@ -14,6 +14,7 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   onCancel(): void;
   onConfirm(reason: string): void;
+  onDismiss?(): void;
 }
 
 export function ConfirmDialog({
@@ -27,6 +28,7 @@ export function ConfirmDialog({
   confirmLabel = 'Xác nhận',
   onCancel,
   onConfirm,
+  onDismiss,
 }: ConfirmDialogProps) {
   const [reason, setReason] = useState('');
   const [focused, setFocused] = useState(false);
@@ -38,7 +40,7 @@ export function ConfirmDialog({
     }
   }, [visible]);
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={onCancel}>
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={onCancel} onDismiss={onDismiss}>
         <View style={styles.overlay}>
           <View style={styles.dialog}>
           <Text style={styles.title}>{title}</Text>

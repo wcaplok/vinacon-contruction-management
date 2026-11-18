@@ -124,6 +124,7 @@ export const inspectionSummarySchema = z.object({
   pointId: z.number(),
   conclusion: z.enum(CONCLUSIONS),
   applyStatus: z.enum(APPLY_STATUSES),
+  isSupplementary: z.boolean(),
   inspectorName: z.string(),
   recordedAt: dateTime,
   receivedAt: dateTime,

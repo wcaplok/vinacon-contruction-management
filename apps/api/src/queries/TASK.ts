@@ -141,10 +141,12 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
       .orderBy('queued_at', 'desc')
       .execute(),
     db.selectFrom('inspection as inspection')
+      .innerJoin('inspection_request as request', 'request.id', 'inspection.request_id')
       .innerJoin('account as inspector', 'inspector.id', 'inspection.inspector_id')
       .select([
         'inspection.id as id',
         'inspection.inspection_point_id as pointId',
+        'request.is_supplementary as isSupplementary',
         'inspection.conclusion as conclusion',
         'inspection.apply_status as applyStatus',
         sql<boolean>`EXISTS (
@@ -399,6 +401,7 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
         pointId: Number(inspection.pointId),
         conclusion: inspection.conclusion as TaskDetailDto['points'][number]['inspections'][number]['conclusion'],
         applyStatus: (inspection.applyStatus === 'HELD' && inspection.wasApplied ? 'APPLIED' : inspection.applyStatus) as TaskDetailDto['points'][number]['inspections'][number]['applyStatus'],
+        isSupplementary: inspection.isSupplementary,
         inspectorName: inspection.inspectorName,
         recordedAt: formatDateTime(inspection.recordedAt),
         receivedAt: formatDateTime(inspection.receivedAt),

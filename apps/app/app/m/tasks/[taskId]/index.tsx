@@ -437,8 +437,7 @@ export default function TaskDetailScreen() {
   const summaryInspections = task.points.flatMap((point) => [...point.inspections]
     .sort((left, right) => Date.parse(left.recordedAt) - Date.parse(right.recordedAt))
     .map((inspection, index) => ({ point, inspection, inspectionNo: index + 1 })))
-    .sort((left, right) => Date.parse(right.inspection.recordedAt) - Date.parse(left.inspection.recordedAt))
-    .slice(0, 2);
+    .sort((left, right) => Date.parse(right.inspection.recordedAt) - Date.parse(left.inspection.recordedAt));
   const latestIssue = [...issueRows].sort((left, right) => Date.parse(right.recordedAt) - Date.parse(left.recordedAt))[0];
   const supplementaryPoints = task.points.filter((point) => point.timing === 'AFTER');
   const waitingRequest = task.points.find((point) => point.waitingRequest?.status === 'WAITING')?.waitingRequest ?? null;
@@ -488,24 +487,30 @@ export default function TaskDetailScreen() {
               </DetailSection>
               <DetailSection title="Kiểm tra">
                 {summaryInspections.length === 0 ? <Text style={styles.meta}>Chưa có lần kiểm được ghi nhận.</Text> : summaryInspections.map(({ point, inspection, inspectionNo }) => {
-                  const rowContent = <>
+                  const inspectionType = inspection.isSupplementary
+                    ? 'SUPPLEMENTARY'
+                    : inspection.previousInspectionId !== null ? 'REINSPECT' : point.timing;
+                  const inspectionCopy = <>
+                    <Text style={styles.itemTitle}>{`Lần ${inspectionNo} · ${INSPECTION_REQUEST_TYPE_LABEL[inspectionType]}`}</Text>
+                    <Text style={styles.meta}>{point.name}</Text>
+                    <Text style={styles.meta}>{`${inspection.inspectorName} · ${fmtDate(inspection.recordedAt)}`}</Text>
+                  </>;
+                  return <View key={inspection.id} style={styles.summaryInspectionRow}>
                     <View style={styles.summaryInspectionCopy}>
-                      <Text style={styles.itemTitle}>{`Lần ${inspectionNo} · ${inspection.previousInspectionId !== null ? 'Kiểm lại' : POINT_TIMING_LABEL[point.timing]}`}</Text>
-                      <Text style={styles.meta}>{`${point.name} · ${inspection.inspectorName} · ${fmtDate(inspection.recordedAt)}`}</Text>
-                      {inspection.photoCount > 0 ? <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Mở ${inspection.photoCount} ảnh của lần kiểm ${inspectionNo}`}
-                        onPress={() => openInspectionPhotos(inspection.id)}
-                        style={styles.photoCountButton}
-                      >
-                        <Text style={styles.link}>{`${inspection.photoCount} ảnh`}</Text>
-                      </Pressable> : null}
+                      {isTaskCrewLeader ? <Pressable accessibilityRole="link" onPress={() => router.push(`/m/inspections/${inspection.id}` as never)}>{inspectionCopy}</Pressable> : inspectionCopy}
+                      <View style={styles.inspectionSummaryActions}>
+                        {inspection.photoCount > 0 ? <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Mở ${inspection.photoCount} ảnh của lần kiểm ${inspectionNo}`}
+                          onPress={() => openInspectionPhotos(inspection.id)}
+                          style={styles.photoCountButton}
+                        >
+                          <Text style={styles.link}>{`${inspection.photoCount} ảnh`}</Text>
+                        </Pressable> : <Text style={styles.meta}>{`${inspection.photoCount} ảnh`}</Text>}
+                      </View>
                     </View>
                     <StatusChip label={CONCLUSION_LABEL[inspection.conclusion]} colorName={inspection.conclusion === 'PASS' ? 'green' : 'red'} />
-                  </>;
-                  return isTaskCrewLeader
-                    ? <Pressable key={inspection.id} accessibilityRole="link" onPress={() => router.push(`/m/inspections/${inspection.id}` as never)} style={styles.summaryInspectionRow}>{rowContent}</Pressable>
-                    : <View key={inspection.id} style={styles.summaryInspectionRow}>{rowContent}</View>;
+                  </View>;
                 })}
               </DetailSection>
               <DetailSection title="Vướng mắc">
@@ -920,6 +925,7 @@ const styles = StyleSheet.create({
     summaryContent: { gap: 8 },
     summaryInspectionRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderColor: color.border },
     summaryInspectionCopy: { flex: 1, gap: 3 },
+    inspectionSummaryActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     photoCountButton: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignSelf: 'flex-start' },
     summaryIssueRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingTop: 10, borderTopWidth: 1, borderColor: color.border },
     summaryIssueText: { flex: 1 },

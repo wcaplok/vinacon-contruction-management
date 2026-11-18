@@ -10,9 +10,11 @@ export const INSPECTION: QueryHandler<'INSPECTION'> = async (ctx, params) => {
     .innerJoin('project as project', 'project.id', 'task.project_id')
     .innerJoin('area as area', 'area.id', 'task.area_id')
     .innerJoin('inspection_point as point', 'point.id', 'inspection.inspection_point_id')
+    .innerJoin('inspection_request as request', 'request.id', 'inspection.request_id')
     .innerJoin('account as inspector', 'inspector.id', 'inspection.inspector_id')
     .select([
       'inspection.id as id',
+      'request.is_supplementary as isSupplementary',
       'inspection.task_id as taskId',
       'inspection.inspection_point_id as pointId',
       'inspection.conclusion as conclusion',
@@ -97,6 +99,7 @@ export const INSPECTION: QueryHandler<'INSPECTION'> = async (ctx, params) => {
       taskStatus: row.taskStatus,
       conclusion: row.conclusion,
       applyStatus: row.applyStatus,
+      isSupplementary: row.isSupplementary,
       inspectorName: row.inspectorName,
       recordedAt: formatDateTime(row.recordedAt),
         receivedAt: row.receivedAt === null ? null : formatDateTime(row.receivedAt),

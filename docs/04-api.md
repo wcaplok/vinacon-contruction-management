@@ -250,7 +250,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 - `TASK_REOPEN`: reason = "<nhãn loại>: <mô tả>". Sau khi đổi trạng thái: REINSPECT cho mọi mốc sau thi công.
 - `NOTIFICATION_MARK_READ`: Chỉ thông báo của chính người dùng.
 
-### 6.3 Truy vấn (44)
+### 6.3 Truy vấn (45)
 
 | Mã | Tên | Đường dẫn (GET) | Ai, kênh, phạm vi | FR | Tham số | Trả về |
 |---|---|---|---|---|---|---|
@@ -287,7 +287,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 | `EXCEPTIONS` | Ngoại lệ chờ duyệt | `/projects/:projectId/exceptions` | QLDA W+M (PROJECT) | FR-24 | projectId, status? | { id, taskId, taskCode, taskName, crewName, requestedByName, reason, risk, mitigation, items[{ kind, description }], stillBlocking[] }[] |
 | `INSPECTION_QUEUE` | Hàng chờ kiểm | `/projects/:projectId/inspection-queue` | QC W+M (PROJECT); ĐPV W (PROJECT) | FR-37, FR-44 | projectId, areaId?, requestIds?, timing?, type? | inspectionQueueRowSchema[] (mã, tên Khu vực và Tổ; thời gian chờ giảm dần; requestIds dùng cho drill-down FR-44) |
 | `INSPECTION_REQUEST` | Mốc cần kiểm | `/inspection-requests/:requestId` | QC M (PROJECT) | FR-38, FR-39 | requestId | { request, task, point, criteria[], previousInspection (kèm kết quả tiêu chí, ảnh) \| null, fixNote \| null } |
-| `INSPECTION` | Lần kiểm | `/inspections/:inspectionId` | QLDA W+M (PROJECT); ĐPV W+M (PROJECT); QC W+M (PROJECT); TT M (CREW_OF_TASK) | FR-38, FR-39, FR-48 | inspectionId | { inspection, criteria[{ content, result, defectDescription }], photos[{ url, criterionId, takenAt }], previousInspectionId, linkedIssues[] } |
+| `INSPECTION` | Lần kiểm | `/inspections/:inspectionId` | QLDA W+M (PROJECT); ĐPV W+M (PROJECT); QC W+M (PROJECT); TT M (CREW_OF_TASK) | FR-38, FR-39, FR-48 | inspectionId | { inspection (kèm isSupplementary để phân biệt kiểm bổ sung với kiểm lại), criteria[{ content, result, defectDescription }], photos[{ url, criterionId, takenAt }], previousInspectionId, linkedIssues[] } |
 | `PHOTO` | Tệp ảnh kiểm | `/photos/:fileKey` | QLDA W+M (PROJECT); ĐPV W+M (PROJECT); QC W+M (PROJECT); TT M (CREW_OF_TASK) | FR-38 | fileKey | Tệp ảnh (image/*); kiểm quyền theo Công việc của lần kiểm |
 | `ISSUES` | Vướng mắc | `/projects/:projectId/issues` | QLDA W+M (PROJECT); ĐPV W+M (PROJECT); QC M (PROJECT); TT M (PROJECT) | FR-29, FR-30, FR-31 | page?, pageSize?, projectId, mine?, status?, level?, category?, taskId?, ids? | issueSchema[] + total (Tổ trưởng: chỉ vướng mắc của Công việc Tổ mình hoặc do mình ghi, mình xử lý) |
 | `ISSUE` | Chi tiết vướng mắc | `/issues/:issueId` | QLDA W+M (PROJECT); ĐPV W+M (PROJECT); QC M (PROJECT); TT M (PROJECT) | FR-30, FR-31 | issueId | issueSchema + history[] (audit_log của vướng mắc) |
@@ -298,5 +298,6 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 | `AUDIT_LOG` | Lịch sử thay đổi | `/audit-log` | QTV W (COMPANY); QLDA W (PROJECT); ĐPV W (PROJECT) | FR-49 | page?, pageSize?, projectId?, objectType?, objectId?, actorId?, action?, from?, to? | { occurredAt, deviceTime, actorName, actorRole, action, objectType, objectId, changes[{ field, old, new }], reason }[] – Quản trị viên chỉ đối tượng cấp công ty (projectId rỗng) |
 | `EXPORT_EXCEL` | Xuất Excel | `/projects/:projectId/exports/:report` | QLDA W (PROJECT); ĐPV W (PROJECT); QC W (PROJECT) | FR-50 | projectId, report | Tệp .xlsx, đúng bộ lọc đang xem; dòng đầu ghi người xuất, thời điểm xuất |
 | `EXPORT_INSPECTION_PDF` | Xuất phiếu PDF của một lần kiểm | `/inspections/:inspectionId/pdf` | QLDA W (PROJECT); ĐPV W (PROJECT); QC W (PROJECT) | FR-50 | inspectionId | Tệp .pdf (không ghi chữ "nghiệm thu", RL-12) |
+| `EXPORT_TASK_FORM_PDF` | Xuất PDF biểu mẫu Công việc | `/tasks/:taskId/forms/:form/pdf` | QLDA W (PROJECT); ĐPV W (PROJECT); QC W (PROJECT) | FR-50 | taskId, form | Tệp PDF theo mẫu biểu; dữ liệu lấy từ hồ sơ Công việc và lần thao tác gần nhất |
 
 <!-- SINH TỰ ĐỘNG: KẾT THÚC -->

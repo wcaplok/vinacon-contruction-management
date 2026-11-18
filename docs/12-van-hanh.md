@@ -104,6 +104,7 @@ pnpm dev:app                            # w: Web; a: Android
 
 - Web (Vercel): https://vinacon-web.vercel.app
 - API (Render): https://vinacon-api.onrender.com; kiểm tra sức khỏe tại `/health`. `WEB_ORIGIN` được đặt theo origin của Web. Gói Render Free có thể cold-start sau thời gian nhàn rỗi.
+- Ảnh kiểm trên Render: hệ tệp của service API là tạm thời, mỗi lần deploy lại hoặc khởi động lại sẽ xóa ảnh trong `STORAGE_DIR`, còn bản ghi `inspection_photo` trong CSDL vẫn giữ nên ảnh hiện "Không tải được ảnh kiểm tra". Cần gói trả phí có Persistent Disk (Render Free không có): tạo Disk gắn tại `/var/data`, đặt biến môi trường `STORAGE_DIR=/var/data/storage` cho service API rồi deploy lại. Chỉ ảnh chụp sau khi gắn Disk mới được giữ; ảnh đã mất không khôi phục được.
 - CSDL (Render PostgreSQL 16): dịch vụ `vinacon-db`, database `vinacon_db`; ứng dụng kết nối bằng `DATABASE_URL` lưu trong biến môi trường của service API. Không đưa connection string hoặc credential vào GitHub.
 - Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`, version `1.0.0`; APK cài nội bộ được đính kèm ở [GitHub Release v1.0.0](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.0).
 

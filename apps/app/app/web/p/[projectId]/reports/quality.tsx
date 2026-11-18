@@ -1,10 +1,9 @@
 // MH-W23 Báo cáo chất lượng (Web)
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SCREENS } from '@vinacon/shared';
 import {
   ActivityIndicator,
-  Image,
   Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -18,10 +17,11 @@ import {
 } from 'react-native';
 import { z } from 'zod';
 import { useQ } from '../../../../../src/api/hooks';
-import { downloadExcelExport, downloadInspectionPdf, getApiUrl } from '../../../../../src/api/client';
+import { downloadExcelExport, downloadInspectionPdf } from '../../../../../src/api/client';
 import { fmtDate, fmtDateTime, fmtNumber } from '../../../../../src/format';
 import { getStoredToken } from '../../../../../src/session-storage';
 import { useSession } from '../../../../../src/session';
+import { AuthImage } from '../../../../../src/ui/AuthImage';
 import { DataTable, type DataColumn } from '../../../../../src/ui/DataTable';
 import { ExcelExportDialog } from '../../../../../src/ui/ExcelExportDialog';
 import { SelectField, type SelectOption } from '../../../../../src/ui/SelectField';
@@ -427,6 +427,13 @@ function FailurePhotoModal({
   onClose(): void;
 }) {
   const slotWidth = Math.max(240, Math.min(592, width - 80));
+  const scrollRef = useRef<ScrollView>(null);
+  const photoCount = failure?.photos.length ?? 0;
+  function goTo(index: number) {
+    const next = Math.max(0, Math.min(photoCount - 1, index));
+    scrollRef.current?.scrollTo({ x: next * slotWidth, animated: true });
+    onIndexChange(next);
+  }
   function handleScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
     onIndexChange(Math.round(event.nativeEvent.contentOffset.x / slotWidth));
   }
@@ -440,11 +447,13 @@ function FailurePhotoModal({
               <Text style={styles.modalMeta}>Tiêu chí: {failure.criteria.map((item) => item.content).join('; ') || 'Chưa có'}</Text>
               <Text style={styles.modalMeta}>Mô tả lỗi: {failure.criteria.map((item) => item.defectDescription).filter(Boolean).join('; ') || 'Chưa có'}</Text>
             </View>
-            <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={handleScroll} style={styles.photoScroller}>
+            <ScrollView ref={scrollRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={handleScroll} style={styles.photoScroller}>
               {failure.photos.map((photo, index) => (
                 <View key={`${photo.fileKey}-${index}`} style={[styles.photoSlot, { width: slotWidth }]}>
-                  {token ? <Image
-                    source={{ uri: getApiUrl(photo.url), headers: { Authorization: `Bearer ${token}`, 'X-Channel': 'WEB' } }}
+                  {token ? <AuthImage
+                    path={photo.url}
+                    token={token}
+                    channel="WEB"
                     resizeMode="contain"
                     style={styles.photoImage}
                     accessibilityLabel={`Ảnh kiểm ${index + 1} của ${failure.taskCode}`}
@@ -457,6 +466,10 @@ function FailurePhotoModal({
               {failure.photos.length > 1 ? <Text style={styles.modalMeta}>{activeIndex + 1}/{failure.photos.length}</Text> : null}
             </View>
             <View style={styles.modalFooter}>
+              {photoCount > 1 ? <>
+                <Pressable accessibilityRole="button" accessibilityLabel="Ảnh trước" disabled={activeIndex <= 0} accessibilityState={{ disabled: activeIndex <= 0 }} onPress={() => goTo(activeIndex - 1)} style={[styles.closeButton, activeIndex <= 0 && { opacity: 0.45 }]}><Text style={styles.closeButtonText}>‹ Ảnh trước</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Ảnh sau" disabled={activeIndex >= photoCount - 1} accessibilityState={{ disabled: activeIndex >= photoCount - 1 }} onPress={() => goTo(activeIndex + 1)} style={[styles.closeButton, activeIndex >= photoCount - 1 && { opacity: 0.45 }]}><Text style={styles.closeButtonText}>Ảnh sau ›</Text></Pressable>
+              </> : null}
               <Pressable accessibilityRole="button" onPress={onClose} style={styles.closeButton}><Text style={styles.closeButtonText}>Đóng</Text></Pressable>
             </View>
           </> : null}
@@ -540,7 +553,7 @@ const styles = StyleSheet.create({
   photoSlot: { height: 360, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F4F6' },
   photoImage: { width: '100%', height: '100%' },
   modalImageMeta: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 8 },
-  modalFooter: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 16 },
+  modalFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 16 },
   closeButton: { minWidth: 84, height: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF' },
   closeButtonText: { color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
 });

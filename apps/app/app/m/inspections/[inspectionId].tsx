@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useQueryClient } from '@tanstack/react-query';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   APPLY_STATUSES,
@@ -18,7 +18,6 @@ import {
   taskDetailSchema,
 } from '@vinacon/shared';
 import { z } from 'zod';
-import { getApiUrl } from '../../../src/api/client';
 import { useCmd, useQ } from '../../../src/api/hooks';
 import { flushOutbox } from '../../../src/offline/sync';
 import { queueTaskReportFixed } from '../../../src/offline/task-report-fixed';
@@ -27,6 +26,7 @@ import { useSession } from '../../../src/session';
 import { Button } from '../../../src/ui/Button';
 import { ConfirmDialog } from '../../../src/ui/ConfirmDialog';
 import { NetworkStrip } from '../../../src/ui/NetworkStrip';
+import { AuthImage } from '../../../src/ui/AuthImage';
 import { StatusChip } from '../../../src/ui/StatusChip';
 import { color, font } from '../../../src/ui/theme';
 
@@ -245,9 +245,10 @@ export default function InspectionDefectScreen() {
                       style={styles.photoWrap}
                     >
                   {failedPhotos[photo.fileKey] ? <Text style={styles.photoFallback}>Không tải được ảnh kiểm tra.</Text> : (
-                    <Image
+                    <AuthImage
                       accessibilityLabel={`Ảnh kiểm tra tiêu chí ${criterion.content}`}
-                      source={{ uri: getApiUrl(photo.url), headers: { Authorization: token ? `Bearer ${token}` : '', 'X-Channel': 'MOBILE' } }}
+                      path={photo.url}
+                      token={token}
                       onError={() => setFailedPhotos((current) => ({ ...current, [photo.fileKey]: true }))}
                       resizeMode="cover"
                       style={styles.photo}
@@ -276,9 +277,10 @@ export default function InspectionDefectScreen() {
                 style={styles.photoWrap}
               >
                 {failedPhotos[photo.fileKey] ? <Text style={styles.photoFallback}>Không tải được ảnh kiểm tra.</Text> : (
-                  <Image
+                  <AuthImage
                     accessibilityLabel="Ảnh kiểm chung"
-                    source={{ uri: getApiUrl(photo.url), headers: { Authorization: token ? `Bearer ${token}` : '', 'X-Channel': 'MOBILE' } }}
+                    path={photo.url}
+                    token={token}
                     onError={() => setFailedPhotos((current) => ({ ...current, [photo.fileKey]: true }))}
                     resizeMode="cover"
                     style={styles.photo}
@@ -356,9 +358,10 @@ export default function InspectionDefectScreen() {
               </Pressable>
             </View>
             {selectedPhoto ? <View style={styles.lightboxBody}>
-              {lightboxFailed ? <Text style={styles.lightboxFallback}>Không tải được ảnh kiểm tra.</Text> : <Image
+              {lightboxFailed ? <Text style={styles.lightboxFallback}>Không tải được ảnh kiểm tra.</Text> : <AuthImage
                 accessibilityLabel={`Ảnh kiểm tra ${selectedPhoto.criterion}`}
-                source={{ uri: getApiUrl(selectedPhoto.url), headers: { Authorization: token ? `Bearer ${token}` : '', 'X-Channel': 'MOBILE' } }}
+                path={selectedPhoto.url}
+                token={token}
                 onError={() => setLightboxFailed(true)}
                 resizeMode="contain"
                 style={styles.lightboxImage}

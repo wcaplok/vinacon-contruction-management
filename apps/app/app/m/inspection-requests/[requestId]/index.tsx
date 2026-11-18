@@ -26,7 +26,7 @@ import { Button } from '../../../../src/ui/Button';
 import { Field } from '../../../../src/ui/Field';
 import { ConfirmDialog } from '../../../../src/ui/ConfirmDialog';
 import { color, font } from '../../../../src/ui/theme';
-import { getApiUrl } from '../../../../src/api/client';
+import { AuthImage } from '../../../../src/ui/AuthImage';
 import { useQ } from '../../../../src/api/hooks';
 
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M14')!;
@@ -274,7 +274,7 @@ export default function InspectionRequestScreen() {
           {detail.previousInspection.photos.length > 0 ? <ScrollView horizontal contentContainerStyle={styles.photoRow}>
             {detail.previousInspection.photos.map((photo) => (
               <View key={photo.fileKey} style={styles.photoItem}>
-                <Image source={{ uri: getApiUrl(photo.url), headers: { Authorization: `Bearer ${token ?? ''}`, 'X-Channel': 'MOBILE' } }} style={styles.previousImage} />
+                <AuthImage path={photo.url} token={token} style={styles.previousImage} />
                 <Text style={styles.photoTime}>{fmtDateTime(photo.takenAt)}</Text>
               </View>
             ))}

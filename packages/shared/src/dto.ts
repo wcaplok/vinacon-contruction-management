@@ -128,6 +128,8 @@ export const inspectionSummarySchema = z.object({
   recordedAt: dateTime,
   receivedAt: dateTime,
   previousInspectionId: z.number().nullable(),
+  /** Số ảnh kiểm của lần kiểm (FR-38); 0 khi lần kiểm không có ảnh. */
+  photoCount: z.number(),
 });
 
 export const pointRowSchema = z.object({

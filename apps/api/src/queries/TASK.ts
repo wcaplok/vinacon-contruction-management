@@ -155,6 +155,10 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
         'inspection.recorded_at as recordedAt',
         'inspection.received_at as receivedAt',
         'inspection.previous_inspection_id as previousInspectionId',
+        sql<number>`(
+          SELECT COUNT(*)::int FROM inspection_photo photo
+          WHERE photo.inspection_id = inspection.id
+        )`.as('photoCount'),
       ])
       .where('inspection.task_id', '=', taskId)
       .orderBy('inspection.recorded_at', 'desc')
@@ -399,6 +403,7 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
         recordedAt: formatDateTime(inspection.recordedAt),
         receivedAt: formatDateTime(inspection.receivedAt),
         previousInspectionId: inspection.previousInspectionId === null ? null : Number(inspection.previousInspectionId),
+        photoCount: Number(inspection.photoCount),
       })),
     };
   });

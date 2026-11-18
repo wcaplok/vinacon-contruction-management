@@ -37,9 +37,26 @@ import { TaskStatusChip } from '../../../../src/ui/TaskStatusChip';
 import { TaskActionSheet } from '../../../../src/ui/TaskActionSheet';
 import { SelectField } from '../../../../src/ui/SelectField';
 import { WarningChips } from '../../../../src/ui/WarningChips';
+import { InspectionPhotoViewer, type InspectionPhotoEntry } from '../../../../src/ui/InspectionPhotoViewer';
 import { color, font } from '../../../../src/ui/theme';
 
 const issuePageSchema = z.object({ items: z.array(issueSchema), total: z.number() });
+
+/** Phần ảnh của truy vấn INSPECTION dùng cho hộp xem ảnh kiểm. */
+const inspectionPhotosSchema = z.object({
+  inspection: z.object({ remark: z.string().nullable() }),
+  criteria: z.array(z.object({
+    criterionId: z.number(),
+    content: z.string(),
+    defectDescription: z.string().nullable(),
+  })),
+  photos: z.array(z.object({
+    url: z.string(),
+    fileKey: z.string(),
+    criterionId: z.number().nullable(),
+    takenAt: z.string(),
+  })),
+});
 
 export default function TaskDetailScreen() {
   const { taskId: rawTaskId } = useLocalSearchParams<{ taskId: string }>();
@@ -61,8 +78,9 @@ export default function TaskDetailScreen() {
   const [supplementaryNote, setSupplementaryNote] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<'INFO' | 'INSPECTION' | 'ISSUES' | 'TIMELINE'>('INFO');
+  const [photoViewer, setPhotoViewer] = useState<{ inspectionId: number; index: number } | null>(null);
   const netInfo = useNetInfo();
-  const { me } = useSession();
+  const { me, token } = useSession();
   const queryClient = useQueryClient();
   const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
   const taskQuery = useQ('TASK', { taskId }, { enabled: validTaskId });
@@ -76,6 +94,7 @@ export default function TaskDetailScreen() {
   const canReadTimeline = me?.channel === 'WEB' || isTaskCrewLeader;
   const timelineQuery = useQ('TASK_TIMELINE', { taskId }, { enabled: validTaskId && task !== null && canReadTimeline });
   const issuesQuery = useQ('ISSUES', { projectId: task?.projectId ?? 0, taskId, page: 1, pageSize: 5 }, { enabled: validTaskId && task !== null });
+  const photoQuery = useQ('INSPECTION', { inspectionId: photoViewer?.inspectionId ?? 0 }, { enabled: photoViewer !== null });
   const accept = useCmd('TASK_ACCEPT', { invalidate: ['TASK', 'MY_CREW_TASKS'] });
   const start = useCmd('TASK_START', { invalidate: ['TASK', 'MY_CREW_TASKS', 'TASK_START_BLOCKERS'] });
   const withdrawDone = useCmd('TASK_WITHDRAW_DONE', { invalidate: ['TASK', 'MY_CREW_TASKS'] });
@@ -148,6 +167,28 @@ export default function TaskDetailScreen() {
   const resumeAction = task?.allowedActions.find((action) => action.action === 'RESUME');
   const crewReportAction = task?.allowedActions.find((action) => action.action === 'SUBMIT_REPORT' || action.action === 'SUBMIT_REPORT_PROXY');
   const showStartAction = Boolean(startAction && (startAction.enabled || startAction.blockers.length > 0));
+  const parsedPhotoDetail = inspectionPhotosSchema.safeParse(photoQuery.data);
+  const viewerPhotos: InspectionPhotoEntry[] = parsedPhotoDetail.success
+    ? parsedPhotoDetail.data.photos.map((photo) => {
+      const criterion = photo.criterionId === null
+        ? null
+        : parsedPhotoDetail.data.criteria.find((row) => row.criterionId === photo.criterionId) ?? null;
+      return {
+        fileKey: photo.fileKey,
+        url: photo.url,
+        takenAt: photo.takenAt,
+        criterion: criterion ? criterion.content : 'Ảnh kiểm chung',
+        defect: criterion ? criterion.defectDescription : parsedPhotoDetail.data.inspection.remark,
+      };
+    })
+    : [];
+  const viewerInspection = photoViewer === null
+    ? null
+    : task?.points.flatMap((point) => point.inspections).find((inspection) => inspection.id === photoViewer.inspectionId) ?? null;
+
+  function openInspectionPhotos(inspectionId: number, index = 0): void {
+    setPhotoViewer({ inspectionId, index });
+  }
 
   async function confirmAcceptance() {
     if (!task) return;
@@ -451,6 +492,14 @@ export default function TaskDetailScreen() {
                     <View style={styles.summaryInspectionCopy}>
                       <Text style={styles.itemTitle}>{`Lần ${inspectionNo} · ${inspection.previousInspectionId !== null ? 'Kiểm lại' : POINT_TIMING_LABEL[point.timing]}`}</Text>
                       <Text style={styles.meta}>{`${point.name} · ${inspection.inspectorName} · ${fmtDate(inspection.recordedAt)}`}</Text>
+                      {inspection.photoCount > 0 ? <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Mở ${inspection.photoCount} ảnh của lần kiểm ${inspectionNo}`}
+                        onPress={() => openInspectionPhotos(inspection.id)}
+                        style={styles.photoCountButton}
+                      >
+                        <Text style={styles.link}>{`${inspection.photoCount} ảnh`}</Text>
+                      </Pressable> : null}
                     </View>
                     <StatusChip label={CONCLUSION_LABEL[inspection.conclusion]} colorName={inspection.conclusion === 'PASS' ? 'green' : 'red'} />
                   </>;
@@ -531,6 +580,14 @@ export default function TaskDetailScreen() {
                 </View>)}
                   {point.inspections.filter((inspection) => APPLY_STATUS_LABEL[inspection.applyStatus] !== null && (inspection.applyStatus !== 'HELD' || task.status === 'SUSPENDED')).map((inspection) => <View key={inspection.id} style={styles.inspectionSummary}>
                   <Text style={styles.note}>{APPLY_STATUS_LABEL[inspection.applyStatus]}</Text>
+                  {inspection.photoCount > 0 ? <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Mở ${inspection.photoCount} ảnh của lần kiểm ${inspection.inspectorName}`}
+                    onPress={() => openInspectionPhotos(inspection.id)}
+                    style={styles.photoCountButton}
+                  >
+                    <Text style={styles.link}>{`${inspection.photoCount} ảnh`}</Text>
+                  </Pressable> : null}
                   {inspection.conclusion === 'FAIL' && isTaskCrewLeader ? <Pressable accessibilityRole="link" onPress={() => router.push(`/m/inspections/${inspection.id}` as never)}><Text style={styles.link}>Xem lỗi ›</Text></Pressable> : null}
                 </View>)}
               </View>)}
@@ -553,10 +610,21 @@ export default function TaskDetailScreen() {
             {canReadTimeline && timelineQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{timelineQuery.error instanceof Error ? timelineQuery.error.message : 'Không tải được dòng thời gian.'}</Text> : null}
               {(!canReadTimeline || !timelineQuery.isLoading) && timelineItems.length === 0 ? <Text style={styles.meta}>Chưa có hoạt động được ghi nhận.</Text> : timelineItems.map((item, index) => {
                 const roleLabel = item.actorRole === 'SYSTEM' ? 'Hệ thống' : item.actorRole ? ROLE_LABEL[item.actorRole as keyof typeof ROLE_LABEL] ?? item.actorRole : null;
+                const inspection = item.kind === 'INSPECTION' && item.refId !== null
+                  ? task.points.flatMap((point) => point.inspections).find((row) => row.id === item.refId) ?? null
+                  : null;
                 const content = <>
                   <Text style={styles.itemTitle}>{item.title}</Text>
                   <Text style={styles.meta}>{fmtDateTime(item.at)} · {item.actorName}{roleLabel ? ` · ${roleLabel}` : ''}</Text>
                   {item.reason ? <Text style={styles.body}>{item.reason}</Text> : null}
+                  {inspection && inspection.photoCount > 0 ? <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Mở ${inspection.photoCount} ảnh của lần kiểm`}
+                    onPress={() => openInspectionPhotos(inspection.id)}
+                    style={styles.photoCountButton}
+                  >
+                    <Text style={styles.link}>{`${inspection.photoCount} ảnh`}</Text>
+                  </Pressable> : null}
                 </>;
                 return item.kind === 'INSPECTION' && item.refId !== null && isTaskCrewLeader
                   ? <Pressable key={`${item.kind}-${item.refId}-${item.at}-${index}`} accessibilityRole="link" onPress={() => router.push(`/m/inspections/${item.refId}` as never)} style={styles.timelineRow}>{content}</Pressable>
@@ -790,6 +858,17 @@ export default function TaskDetailScreen() {
               </View>
             </View>
           </Modal>
+        <InspectionPhotoViewer
+          visible={photoViewer !== null}
+          title={`Ảnh kiểm · ${task.code}`}
+          photos={viewerPhotos}
+          initialIndex={photoViewer?.index ?? 0}
+          inspectorName={viewerInspection?.inspectorName ?? 'Chưa có'}
+          token={token}
+          loading={photoQuery.isLoading}
+          errorMessage={photoQuery.error instanceof Error ? photoQuery.error.message : null}
+          onClose={() => setPhotoViewer(null)}
+        />
     </View>
   );
 }
@@ -841,6 +920,7 @@ const styles = StyleSheet.create({
     summaryContent: { gap: 8 },
     summaryInspectionRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderColor: color.border },
     summaryInspectionCopy: { flex: 1, gap: 3 },
+    photoCountButton: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignSelf: 'flex-start' },
     summaryIssueRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingTop: 10, borderTopWidth: 1, borderColor: color.border },
     summaryIssueText: { flex: 1 },
     warningNote: { color: '#9A3412', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },

@@ -27,6 +27,7 @@ import { Field } from '../../../../src/ui/Field';
 import { ConfirmDialog } from '../../../../src/ui/ConfirmDialog';
 import { color, font } from '../../../../src/ui/theme';
 import { AuthImage } from '../../../../src/ui/AuthImage';
+import { InspectionPhotoViewer, type InspectionPhotoEntry } from '../../../../src/ui/InspectionPhotoViewer';
 import { useQ } from '../../../../src/api/hooks';
 
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M14')!;
@@ -72,6 +73,7 @@ export default function InspectionRequestScreen() {
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<{ photos: InspectionPhotoEntry[]; index: number } | null>(null);
 
   useEffect(() => { draftRef.current = draft; }, [draft]);
 
@@ -220,6 +222,18 @@ export default function InspectionRequestScreen() {
   const typeLabel = detail.request.isSupplementary
     ? INSPECTION_REQUEST_TYPE_LABEL.SUPPLEMENTARY
     : INSPECTION_REQUEST_TYPE_LABEL[detail.request.requestType];
+  const previousPhotos: InspectionPhotoEntry[] = (detail.previousInspection?.photos ?? []).map((photo) => {
+    const criterion = photo.criterionId === null
+      ? null
+      : detail.previousInspection?.criteria.find((row) => row.criterionId === photo.criterionId) ?? null;
+    return {
+      fileKey: photo.fileKey,
+      url: photo.url,
+      takenAt: photo.takenAt,
+      criterion: criterion ? criterion.content : 'Ảnh kiểm chung',
+      defect: criterion ? criterion.defectDescription : detail.previousInspection?.remark ?? null,
+    };
+  });
   const statusEffect = conclusion === 'FAIL' && detail.point.timing === 'AFTER'
     ? 'Công việc sẽ chuyển sang Yêu cầu làm lại.'
     : conclusion === 'PASS' && detail.point.timing === 'BEFORE'
@@ -271,12 +285,19 @@ export default function InspectionRequestScreen() {
               <Text style={styles.previousDescription}>{row.defectDescription ?? 'Chưa có mô tả lỗi'}</Text>
             </View>
           ))}
-          {detail.previousInspection.photos.length > 0 ? <ScrollView horizontal contentContainerStyle={styles.photoRow}>
-            {detail.previousInspection.photos.map((photo) => (
-              <View key={photo.fileKey} style={styles.photoItem}>
+          {previousPhotos.length > 0 ? <ScrollView horizontal contentContainerStyle={styles.photoRow}>
+            {previousPhotos.map((photo, index) => (
+              <Pressable
+                key={photo.fileKey}
+                accessibilityRole="button"
+                accessibilityLabel={`Mở ảnh kiểm ${index + 1} của lần kiểm trước`}
+                onPress={() => setViewer({ photos: previousPhotos, index })}
+                style={styles.photoItem}
+              >
                 <AuthImage path={photo.url} token={token} style={styles.previousImage} />
                 <Text style={styles.photoTime}>{fmtDateTime(photo.takenAt)}</Text>
-              </View>
+                <Text style={styles.photoOpen}>Xem ảnh lớn</Text>
+              </Pressable>
             ))}
           </ScrollView> : null}
           {detail.previousInspection.remark ? <Text style={styles.previousDescription}>Nhận xét: {detail.previousInspection.remark}</Text> : null}
@@ -362,6 +383,15 @@ export default function InspectionRequestScreen() {
       <ConfirmDialog visible={confirmVisible} title="Xác nhận ghi kết quả"
         message={`${conclusion ? CONCLUSION_LABEL[conclusion] : 'Chưa có kết luận'} · ${passCount} tiêu chí Đạt, ${failCount} tiêu chí Không đạt · ${draft.photos.length} ảnh.\n\n${statusEffect}\nLần kiểm sau khi ghi không thể sửa hoặc xóa.`}
         confirmLabel={saving ? 'Đang gửi…' : 'Ghi kết quả'} onCancel={() => setConfirmVisible(false)} onConfirm={() => void submit()} />
+      <InspectionPhotoViewer
+        visible={viewer !== null}
+        title={`Ảnh kiểm lần trước · ${detail.task.code}`}
+        photos={viewer?.photos ?? []}
+        initialIndex={viewer?.index ?? 0}
+        inspectorName={detail.previousInspection?.inspectorName ?? 'Chưa có'}
+        token={token}
+        onClose={() => setViewer(null)}
+      />
     </View>
   );
 }
@@ -427,6 +457,7 @@ const styles = StyleSheet.create({
   draftImage: { width: 112, height: 84, borderRadius: 8, backgroundColor: '#E5E7EB' },
   previousImage: { width: 112, height: 84, borderRadius: 8, backgroundColor: '#E5E7EB' },
   photoTime: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
+  photoOpen: { color: color.primary, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   removePhoto: { alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 },
   removePhotoText: { color: '#B91C1C', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   resultCard: { backgroundColor: color.bg, borderRadius: 12, borderWidth: 1, borderColor: color.border, padding: 14, gap: 12 },

@@ -274,8 +274,6 @@ export default function TraceTaskScreen() {
               {inspections.length === 0 ? <Text style={styles.meta}>Chưa ghi nhận lần kiểm.</Text> : inspections.map((item) => {
                 const conclusion = CONCLUSION_LABEL[item.conclusion];
                 const applyLabel = APPLY_STATUS_LABEL[item.applyStatus];
-                const timelineItem = timeline.find((entry) => entry.kind === 'INSPECTION' && entry.refId === item.id);
-                const photoCount = photoCountFromTitle(timelineItem?.title);
                 return <Pressable key={item.id} accessibilityRole="button" onPress={() => openInspection(item.id)} style={styles.inspectionRow}>
                   <View style={styles.inspectionHeading}>
                     <Text style={styles.inspectionTitle}>{`${item.pointName} · ${formatTimelineDateTime(item.recordedAt)}`}</Text>
@@ -284,7 +282,7 @@ export default function TraceTaskScreen() {
                   <Text style={styles.meta}>{`Người kiểm: ${item.inspectorName} · ${POINT_TIMING_LABEL[item.timing]}`}</Text>
                   {applyLabel ? <Text style={styles.meta}>{applyLabel}</Text> : null}
                   <View style={styles.inspectionFooter}>
-                    <Text style={styles.linkText}>{`${photoCount} ảnh · Xem chi tiết`}</Text>
+                    <Text style={styles.linkText}>{item.photoCount > 0 ? `${item.photoCount} ảnh · Xem chi tiết` : 'Xem chi tiết'}</Text>
                     <View style={styles.pdfButton} accessibilityLabel="Phiếu PDF, chức năng chưa được triển khai"><Text style={styles.pdfButtonText}>Phiếu PDF</Text></View>
                   </View>
                 </Pressable>;
@@ -390,6 +388,7 @@ function InspectionModal({ visible, detail, isLoading, error, token, width, acti
             <View style={styles.photoMetaRow}>
               <Text style={styles.meta}>{`Ảnh ${activePhotoIndex + 1}/${detail.photos.length} · ${detail.photos[activePhotoIndex] ? formatTimelineDateTime(detail.photos[activePhotoIndex]!.takenAt) : ''}`}</Text>
             </View>
+            <PhotoCriterionNote detail={detail} photoIndex={activePhotoIndex} />
           </> : <Text style={styles.emptyPhoto}>Lần kiểm này chưa có ảnh.</Text>}
           {detail.linkedIssues.length > 0 ? <View style={styles.linkedIssues}>
             <Text style={styles.fieldLabel}>Vướng mắc liên quan</Text>
@@ -446,6 +445,28 @@ function firstParam(value: SearchParam): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+/**
+ * Chú thích ảnh đang xem: ảnh gắn tiêu chí thì hiện nội dung tiêu chí và mô tả lỗi của tiêu chí đó;
+ * ảnh chung (criterionId null) thì hiện ghi chú của lần kiểm.
+ */
+function PhotoCriterionNote({ detail, photoIndex }: { detail: InspectionDetail; photoIndex: number }) {
+  const photo = detail.photos[photoIndex];
+  if (!photo) return null;
+  const criterion = photo.criterionId === null
+    ? undefined
+    : detail.criteria.find((item) => item.criterionId === photo.criterionId);
+  if (!criterion) {
+    return <View style={styles.photoNote}>
+      <Text style={styles.photoNoteTitle}>Ảnh kiểm chung</Text>
+      {detail.inspection.remark ? <Text style={styles.meta}>{detail.inspection.remark}</Text> : null}
+    </View>;
+  }
+  return <View style={styles.photoNote}>
+    <Text style={styles.photoNoteTitle}>{criterion.content}</Text>
+    {criterion.defectDescription ? <Text style={styles.photoNoteDefect}>{`Mô tả lỗi: ${criterion.defectDescription}`}</Text> : null}
+  </View>;
+}
+
 function formatTimelineDateTime(value: string): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -468,11 +489,6 @@ function numberParam(value: SearchParam): number | null {
 function enumParam<const T extends readonly string[]>(value: SearchParam, allowed: T): T[number] | undefined {
   const selected = firstParam(value);
   return selected && allowed.includes(selected) ? selected : undefined;
-}
-
-function photoCountFromTitle(title: string | undefined): number {
-  const match = title ? /·\s*(\d+) ảnh(?:\s|$)/.exec(title) : null;
-  return match ? Number(match[1]) : 0;
 }
 
 const styles = StyleSheet.create({
@@ -535,6 +551,9 @@ const styles = StyleSheet.create({
   photoSlot: { height: 330, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F4F6' },
   photoImage: { width: '100%', height: '100%' },
   photoMetaRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  photoNote: { gap: 3, padding: 10, borderRadius: 8, backgroundColor: '#F9FAFB' },
+  photoNoteTitle: { color: '#1A1A1A', fontFamily: font.family, fontSize: 13, lineHeight: 19, fontWeight: '600' },
+  photoNoteDefect: { color: '#991B1B', fontFamily: font.family, fontSize: 13, lineHeight: 19 },
   linkedIssues: { gap: 4 },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end' },
   headingReport: { minHeight: 36 },

@@ -38,6 +38,7 @@ import { ApiClientError, downloadInspectionPdf } from '../../../../../src/api/cl
 import { useSession } from '../../../../../src/session';
 import { fmtDate, fmtDateTime, fmtDue, fmtNumber, fmtQty } from '../../../../../src/format';
 import { Button } from '../../../../../src/ui/Button';
+import { InspectionPhotoViewer, type InspectionPhotoEntry } from '../../../../../src/ui/InspectionPhotoViewer';
 import { DataTable, type DataColumn } from '../../../../../src/ui/DataTable';
 import { DateField } from '../../../../../src/ui/DateField';
 import { Field } from '../../../../../src/ui/Field';
@@ -69,6 +70,28 @@ const crewReportPrefillSchema = z.object({
   })),
   lastRevisionReason: z.string().nullable(),
 });
+const inspectionDetailSchema = z.object({
+  inspection: z.object({
+    id: z.number(),
+    taskCode: z.string(),
+    inspectorName: z.string(),
+    recordedAt: z.string(),
+    remark: z.string().nullable(),
+  }),
+  criteria: z.array(z.object({
+    criterionId: z.number(),
+    content: z.string(),
+    result: z.string(),
+    defectDescription: z.string().nullable(),
+  })),
+  photos: z.array(z.object({
+    url: z.string(),
+    fileKey: z.string(),
+    criterionId: z.number().nullable(),
+    takenAt: z.string(),
+  })),
+});
+type InspectionDetail = z.infer<typeof inspectionDetailSchema>;
 const dependentsSchema = z.array(z.object({
   id: z.number(),
   code: z.string(),
@@ -102,7 +125,7 @@ export default function WebTaskDetailScreen() {
   const taskId = Number(rawTaskId);
   const { width } = useWindowDimensions();
   const narrow = width < 1200;
-  const { me } = useSession();
+  const { me, token } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const canCoordinate = Boolean(project?.roles.includes('COORDINATOR')) && me?.channel === 'WEB';
   const [revokeOpen, setRevokeOpen] = useState(false);
@@ -149,12 +172,14 @@ export default function WebTaskDetailScreen() {
   const [crewReportMessage, setCrewReportMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'INFO' | 'PROGRESS' | 'INSPECTION' | 'ISSUES' | 'REVIEW' | 'HISTORY'>('INFO');
     const [pdfExportError, setPdfExportError] = useState<string | null>(null);
+    const [photoViewerInspectionId, setPhotoViewerInspectionId] = useState<number | null>(null);
     const [page, setPage] = useState(1);
     const pageSize = 20;
     const trackingQuery = useQ('TASK_TRACKING', { projectId, page, pageSize }, { enabled: projectId > 0 });
   const taskQuery = useQ('TASK', { taskId }, { enabled: taskId > 0 });
     const crewReportPrefillQuery = useQ('CREW_REPORT_PREFILL', { taskId }, { enabled: taskId > 0 && canCoordinate });
   const timelineQuery = useQ('TASK_TIMELINE', { taskId }, { enabled: taskId > 0 });
+  const photoViewerQuery = useQ('INSPECTION', { inspectionId: photoViewerInspectionId ?? 0 }, { enabled: photoViewerInspectionId !== null });
   const parsedTask = taskDetailSchema.safeParse(taskQuery.data);
   const task = parsedTask.success ? parsedTask.data : null;
     async function exportInspectionPdf(inspectionId: number): Promise<void> {
@@ -180,6 +205,24 @@ export default function WebTaskDetailScreen() {
   const taskTotal = parsedTaskRows.success ? parsedTaskRows.data.total : 0;
   const parsedTimeline = timelineItemSchema.array().safeParse(timelineQuery.data);
   const timelineItems = parsedTimeline.success ? parsedTimeline.data : [];
+  const parsedPhotoViewer = inspectionDetailSchema.safeParse(photoViewerQuery.data);
+  const photoViewerDetail: InspectionDetail | null = parsedPhotoViewer.success ? parsedPhotoViewer.data : null;
+  const photoViewerEntries: InspectionPhotoEntry[] = photoViewerDetail === null
+    ? []
+    : photoViewerDetail.photos.map((photo) => {
+      const criterion = photo.criterionId === null
+        ? undefined
+        : photoViewerDetail.criteria.find((item) => item.criterionId === photo.criterionId);
+      return {
+        fileKey: photo.fileKey,
+        url: photo.url,
+        takenAt: photo.takenAt,
+        criterion: photo.criterionId === null ? null : criterion?.content ?? null,
+        defect: photo.criterionId === null
+          ? photoViewerDetail.inspection.remark
+          : criterion?.defectDescription ?? null,
+      };
+    });
     const issuesQuery = useQ('ISSUES', { projectId, taskId, page: 1, pageSize: 5 }, { enabled: projectId > 0 && taskId > 0 });
     const parsedIssues = issuePageSchema.safeParse(issuesQuery.data);
     const issueRows = parsedIssues.success ? parsedIssues.data.items : [];
@@ -647,7 +690,16 @@ export default function WebTaskDetailScreen() {
                 <View style={styles.summaryCard}>
                   <Text style={styles.sectionTitle}>Kiểm tra</Text>
                   {summaryInspections.length === 0 ? <Text style={styles.meta}>Chưa có lần kiểm được ghi nhận.</Text> : summaryInspections.map(({ point, inspection, inspectionNo }) => <View key={inspection.id} style={styles.summaryInspectionRow}>
-                      <Text style={[styles.body, styles.summaryInspectionText]}>{`Lần ${inspectionNo} · ${inspection.previousInspectionId !== null ? 'Kiểm lại' : POINT_TIMING_LABEL[point.timing]} · ${inspection.inspectorName} · ${fmtDateTime(inspection.recordedAt)}`}</Text>
+                      <Pressable
+                        accessibilityRole={inspection.photoCount > 0 ? 'button' : undefined}
+                        accessibilityLabel={inspection.photoCount > 0 ? `Xem ${inspection.photoCount} ảnh của lần kiểm ${inspectionNo}` : undefined}
+                        disabled={inspection.photoCount === 0}
+                        onPress={() => setPhotoViewerInspectionId(inspection.id)}
+                        style={styles.summaryInspectionText}
+                      >
+                        <Text style={styles.body}>{`Lần ${inspectionNo} · ${inspection.previousInspectionId !== null ? 'Kiểm lại' : POINT_TIMING_LABEL[point.timing]} · ${inspection.inspectorName} · ${fmtDateTime(inspection.recordedAt)}`}</Text>
+                        {inspection.photoCount > 0 ? <Text style={styles.photoCountLabel}>{`${inspection.photoCount} ảnh`}</Text> : null}
+                      </Pressable>
                     <Text style={[styles.result, inspection.conclusion === 'PASS' ? styles.pass : styles.notPass]}>{CONCLUSION_LABEL[inspection.conclusion]}</Text>
                       {inspection.applyStatus === 'HELD' && task.status === 'SUSPENDED' ? <Text style={styles.meta}>{APPLY_STATUS_LABEL.HELD}</Text> : null}
                       <Pressable accessibilityRole="button" onPress={() => void exportInspectionPdf(inspection.id)}>
@@ -1209,6 +1261,27 @@ export default function WebTaskDetailScreen() {
               </View>
             </View>
           </Modal>
+      <InspectionPhotoViewer
+        visible={photoViewerInspectionId !== null}
+        title={photoViewerDetail ? `Ảnh kiểm · ${photoViewerDetail.inspection.taskCode}` : 'Ảnh kiểm'}
+        photos={photoViewerEntries}
+        inspectorName={photoViewerDetail?.inspection.inspectorName ?? ''}
+        token={token}
+        channel="WEB"
+        loading={photoViewerQuery.isLoading}
+        onClose={() => setPhotoViewerInspectionId(null)}
+      />
+      {photoViewerQuery.error ? <Modal transparent visible animationType="fade" onRequestClose={() => setPhotoViewerInspectionId(null)}>
+        <View style={styles.overlay}>
+          <View style={styles.dialog}>
+            <Text style={styles.dialogTitle}>Không xem được ảnh kiểm</Text>
+            <Text accessibilityRole="alert" style={styles.error}>{photoViewerQuery.error instanceof Error ? photoViewerQuery.error.message : 'Không tải được ảnh kiểm của lần kiểm này.'}</Text>
+            <View style={styles.dialogActions}>
+              <Button size="compact" label="Đóng" onPress={() => setPhotoViewerInspectionId(null)} />
+            </View>
+          </View>
+        </View>
+      </Modal> : null}
     </ScrollView>
   );
 }
@@ -1343,7 +1416,8 @@ const styles = StyleSheet.create({
     issueSummary: { gap: 6, paddingVertical: 10, borderTopWidth: 1, borderColor: color.border },
     issueBlocking: { color: '#991B1B', fontFamily: font.family, fontSize: 12, lineHeight: 18, fontWeight: '700' },
     summaryInspectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-    summaryInspectionText: { flex: 1 },
+    summaryInspectionText: { flex: 1, gap: 2 },
+    photoCountLabel: { color: color.primary, fontFamily: font.family, fontSize: 13, lineHeight: 19, fontWeight: '600' },
     exportLabel: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
     summaryIssueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   tableTitle: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },

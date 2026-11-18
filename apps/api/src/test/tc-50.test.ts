@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { TASK_FORM_PDF_TYPES } from '@vinacon/shared';
 import ExcelJS from 'exceljs';
+import { createInspectionPdf, type InspectionPdfInput } from '../services/pdf';
 import { db } from '../db/kysely';
 import { withAction } from '../db/withAction';
 import { createApp } from '../app';
@@ -18,7 +19,10 @@ interface Setup {
   projectId: number;
   taskId: number;
   manager: Session;
+  coordinator: Session;
   qc: Session;
+  admin: Session;
+  crewLeader: Session;
   outsider: Session;
   inspectionId: number;
 }
@@ -29,6 +33,38 @@ const pngBytes = Uint8Array.from(Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN7sAAAAASUVORK5CYII=',
   'base64',
 ));
+
+function createPdfInput(overrides: Partial<InspectionPdfInput> = {}): InspectionPdfInput {
+  return {
+    projectCode: 'TC64',
+    projectName: 'Dự án kiểm tra biểu mẫu',
+    projectLocation: 'Hà Nội',
+    taskCode: 'K1-064',
+    taskName: 'Công việc kiểm tra PDF',
+    areaLabel: 'K1 · Khu vực 1',
+    sectionLabel: 'HM01 · Hạng mục 1',
+    workTypeLabel: 'CT01 · Công tác bê tông',
+    crewLabel: 'T01 · Tổ bê tông',
+    inspectionId: 64,
+    pointName: 'Kiểm tra trước thi công',
+    timing: 'BEFORE',
+    isSupplementary: false,
+    previousInspectionId: null,
+    attemptNo: 0,
+    conclusion: 'PASS',
+    applyStatus: 'NOT_APPLIED',
+    taskStatus: 'IN_PROGRESS',
+    inspectorName: 'Nguyễn Văn Bình',
+    recordedAt: new Date('2026-11-18T09:15:00+07:00'),
+    receivedAt: new Date('2026-11-18T09:16:00+07:00'),
+    remark: null,
+    criteria: [],
+    photos: [],
+    exporterName: 'Trần Minh Anh',
+    exportedAt: new Date('2026-11-18T10:00:00+07:00'),
+    ...overrides,
+  };
+}
 
 describe('TC-50: Xuất báo cáo (FR-50)', () => {
   beforeAll(async () => {
@@ -62,7 +98,7 @@ describe('TC-50: Xuất báo cáo (FR-50)', () => {
     expect(outsider.status).toBe(403);
   });
 
-  it('xuất phiếu kiểm PDF có mã lần kiểm, phông tiếng Việt và từ chối người chưa đăng nhập', async () => {
+  it('xuất phiếu kiểm PDF có font/ảnh nhúng và giữ quyền PM, ĐPV, QC trên Web', async () => {
     const response = await fileRequest(`/api/v1/inspections/${setup.inspectionId}/pdf`, setup.manager);
     expect(response.status, await response.clone().text()).toBe(200);
     expect(response.headers.get('content-type')).toBe('application/pdf');
@@ -74,10 +110,22 @@ describe('TC-50: Xuất báo cáo (FR-50)', () => {
     expect(pdfText).toContain('/FontFile2');
     expect(pdfText).toContain('/Subtype /Image');
 
-    const anonymous = await fileRequest(`/api/v1/inspections/${setup.inspectionId}/pdf`);
+    const pdfPath = `/api/v1/inspections/${setup.inspectionId}/pdf`;
+    for (const session of [setup.coordinator, setup.qc]) {
+      const allowed = await fileRequest(pdfPath, session);
+      expect(allowed.status, await allowed.clone().text()).toBe(200);
+      expect(allowed.headers.get('content-type')).toBe('application/pdf');
+    }
+    const anonymous = await fileRequest(pdfPath);
     expect(anonymous.status).toBe(401);
-    const outsider = await fileRequest(`/api/v1/inspections/${setup.inspectionId}/pdf`, setup.outsider);
+    const outsider = await fileRequest(pdfPath, setup.outsider);
     expect(outsider.status).toBe(403);
+    const administrator = await fileRequest(pdfPath, setup.admin);
+    expect(administrator.status).toBe(403);
+    const crewLeader = await fileRequest(pdfPath, setup.crewLeader);
+    expect(crewLeader.status).toBe(403);
+    const wrongChannel = await fileRequest(pdfPath, setup.manager, 'MOBILE');
+    expect(wrongChannel.status).toBe(403);
   });
 
   it('xuất đủ 11 biểu mẫu PDF từ Công việc và kiểm quyền theo dự án', async () => {
@@ -98,6 +146,48 @@ describe('TC-50: Xuất báo cáo (FR-50)', () => {
     expect(anonymous.status).toBe(401);
     const outsider = await fileRequest(`/api/v1/tasks/${setup.taskId}/forms/TASK_ASSIGNMENT/pdf`, setup.outsider);
     expect(outsider.status).toBe(403);
+  });
+
+  it('TC-50: dựng PDF không ảnh và PDF nhiều trang với tiêu chí/ảnh dài', async () => {
+    const noPhotoPdf = await createInspectionPdf(createPdfInput({
+      applyStatus: 'NOT_APPLIED',
+      attemptNo: 0,
+      photos: [],
+      criteria: [],
+    }));
+    const noPhotoText = new TextDecoder('latin1').decode(noPhotoPdf.bytes);
+    expect(noPhotoText).toContain('/FontFile2');
+    expect(noPhotoText).not.toContain('/Subtype /Image');
+    expect(noPhotoPdf.fileName).toContain('_lan-64.pdf');
+
+    const multiPagePdf = await createInspectionPdf(createPdfInput({
+      timing: 'AFTER',
+      isSupplementary: false,
+      previousInspectionId: 63,
+      attemptNo: 2,
+      conclusion: 'FAIL',
+      applyStatus: 'HELD',
+      taskStatus: 'SUSPENDED',
+      criteria: Array.from({ length: 36 }, (_, index) => ({
+        criterionId: index + 1,
+        content: `Tiêu chí ${index + 1}: ${'Kiểm tra nội dung và đối chiếu tại hiện trường. '.repeat(3)}`,
+        methodTolerance: 'Đối chiếu bản vẽ hiệu lực; dung sai theo hồ sơ kỹ thuật.',
+        result: index % 2 === 0 ? 'FAIL' : 'PASS',
+        defectDescription: index % 2 === 0 ? 'Mô tả lỗi dài: '.concat('Cần kiểm tra lại kích thước tại vị trí đã đánh dấu. '.repeat(4)) : null,
+      })),
+      photos: Array.from({ length: 3 }, (_, index) => ({
+        bytes: pngBytes,
+        mimeType: 'image/png',
+        caption: `Tiêu chí ${index + 1} · ${'Ảnh minh chứng hiện trường có chú thích dài. '.repeat(8)}`,
+        takenAt: new Date('2026-11-18T10:15:00+07:00'),
+        criterionId: index === 2 ? null : index + 1,
+      })),
+      remark: 'Nhận xét dài để kiểm tra phân trang: '.concat('đối chiếu kết quả và hồ sơ tại hiện trường. '.repeat(100)),
+    }));
+    const multiPageText = new TextDecoder('latin1').decode(multiPagePdf.bytes);
+    expect(multiPageText).toContain('/FontFile2');
+    expect(multiPageText).toContain('/Subtype /Image');
+    expect(Array.from(multiPageText.matchAll(/\/Type\s*\/Page\b/g)).length).toBeGreaterThan(1);
   });
 });
 
@@ -123,7 +213,8 @@ async function prepare(): Promise<Setup> {
     confirmPassword: 'StrongPass8',
   })).response.status).toBe(200);
   const outsider = await login(outsiderPhone, 'StrongPass8');
-  const leader = await login('0900000011', 'Vinacon2026', 'MOBILE');
+  const crewLeader = await login('0900000011', 'Vinacon2026', 'MOBILE');
+  const leader = crewLeader;
   const area = await db.selectFrom('area').select('id')
     .where('project_id', '=', String(projectId)).where('code', '=', 'K1').executeTakeFirstOrThrow();
   const crew = await db.selectFrom('project_crew as projectCrew')
@@ -198,14 +289,24 @@ async function prepare(): Promise<Setup> {
     deviceTime: photoTakenAt,
   });
   expect(recorded.response.status).toBe(200);
-  return { projectId, taskId: task.body.id, manager, qc, outsider, inspectionId: recorded.body.id };
+  return {
+    projectId,
+    taskId: task.body.id,
+    manager,
+    coordinator,
+    qc,
+    admin,
+    crewLeader,
+    outsider,
+    inspectionId: recorded.body.id,
+  };
 }
 
-async function fileRequest(path: string, session?: Session): Promise<Response> {
+async function fileRequest(path: string, session?: Session, channelOverride?: string): Promise<Response> {
   const headers = new Headers({ 'X-Forwarded-For': '198.51.100.250' });
   if (session) {
     headers.set('Authorization', `Bearer ${session.token}`);
-    headers.set('X-Channel', session.channel);
+    headers.set('X-Channel', channelOverride ?? session.channel);
   }
   return await app.request(new Request(new URL(path, 'http://localhost'), { headers }));
 }

@@ -111,7 +111,7 @@ export function registerRoutes(app: Hono): void {
             'X-Content-Type-Options': 'nosniff',
           });
         }
-          if (code === 'EXPORT_EXCEL' || code === 'EXPORT_INSPECTION_PDF') {
+          if (code === 'EXPORT_EXCEL' || code === 'EXPORT_INSPECTION_PDF' || code === 'EXPORT_TASK_FORM_PDF') {
             if (!isBinaryFileResult(result)) throw new Error(`Bộ xử lý ${code} không trả về tệp hợp lệ`);
             const expectedMimeType = code === 'EXPORT_EXCEL'
               ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

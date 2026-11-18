@@ -1,4 +1,5 @@
 import { sql } from 'kysely';
+import type { ApplyStatus, Conclusion, PointTiming, TaskStatus } from '@vinacon/shared';
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
 import { createInspectionPdf, type InspectionPdfInput } from '../services/pdf';
@@ -7,6 +8,7 @@ import type { QueryHandler } from './types';
 
 export const EXPORT_INSPECTION_PDF: QueryHandler<'EXPORT_INSPECTION_PDF'> = async (ctx, params) => {
   const row = await db.selectFrom('inspection as inspection')
+    .innerJoin('inspection_request as request', 'request.id', 'inspection.request_id')
     .innerJoin('task as task', 'task.id', 'inspection.task_id')
     .innerJoin('project as project', 'project.id', 'task.project_id')
     .innerJoin('area as area', 'area.id', 'task.area_id')
@@ -18,7 +20,10 @@ export const EXPORT_INSPECTION_PDF: QueryHandler<'EXPORT_INSPECTION_PDF'> = asyn
     .select([
       'inspection.id as inspectionId', 'inspection.conclusion as conclusion', 'inspection.apply_status as applyStatus',
       'inspection.recorded_at as recordedAt', 'inspection.received_at as receivedAt', 'inspection.remark as remark',
-      'project.code as projectCode', 'project.name as projectName',
+      'inspection.previous_inspection_id as previousInspectionId',
+      'request.is_supplementary as isSupplementary',
+      'task.status as taskStatus',
+      'project.code as projectCode', 'project.name as projectName', 'project.location as projectLocation',
       'task.code as taskCode', 'task.name as taskName',
       'area.code as areaCode', 'area.name as areaName',
       'section.code as sectionCode', 'section.name as sectionName',
@@ -26,6 +31,12 @@ export const EXPORT_INSPECTION_PDF: QueryHandler<'EXPORT_INSPECTION_PDF'> = asyn
       'crew.code as crewCode', 'crew.name as crewName',
       'point.name as pointName', 'point.timing as timing',
       'inspector.full_name as inspectorName',
+      // Bản ghi HELD đã được áp dụng khi có dòng lịch sử trạng thái trỏ tới nó; sau Tiếp tục thì
+      // không còn là "chờ áp dụng" dù giá trị lưu trong CSDL vẫn là HELD (issue 64 mục 2).
+      sql<boolean>`EXISTS (
+        SELECT 1 FROM task_status_history history
+        WHERE history.inspection_id = inspection.id
+      )`.as('wasApplied'),
       sql<number>`(
         SELECT COUNT(*)::int FROM inspection AS earlier
         WHERE earlier.task_id = inspection.task_id
@@ -42,7 +53,11 @@ export const EXPORT_INSPECTION_PDF: QueryHandler<'EXPORT_INSPECTION_PDF'> = asyn
     db.selectFrom('criterion_result as result')
       .innerJoin('inspection_criterion as criterion', 'criterion.id', 'result.criterion_id')
       .select([
-        'criterion.content as content', 'result.result as result', 'result.defect_description as defectDescription',
+        'criterion.id as criterionId',
+        'criterion.content as content',
+        'criterion.method_tolerance as methodTolerance',
+        'result.result as result',
+        'result.defect_description as defectDescription',
       ])
       .where('result.inspection_id', '=', String(params.inspectionId))
       .orderBy('criterion.sort_order', 'asc')
@@ -51,7 +66,11 @@ export const EXPORT_INSPECTION_PDF: QueryHandler<'EXPORT_INSPECTION_PDF'> = asyn
       .leftJoin('criterion_result as result', 'result.id', 'photo.criterion_result_id')
       .leftJoin('inspection_criterion as criterion', 'criterion.id', 'result.criterion_id')
       .select([
-        'photo.file_key as fileKey', 'photo.taken_at as takenAt', 'criterion.content as criterionContent',
+        'photo.file_key as fileKey',
+        'photo.taken_at as takenAt',
+        'photo.mime_type as mimeType',
+        'result.criterion_id as criterionId',
+        'criterion.content as criterionContent',
       ])
       .where('photo.inspection_id', '=', String(params.inspectionId))
       .orderBy('photo.taken_at', 'asc')
@@ -65,32 +84,41 @@ export const EXPORT_INSPECTION_PDF: QueryHandler<'EXPORT_INSPECTION_PDF'> = asyn
     return {
       bytes: file.bytes,
       mimeType: file.mimeType,
-      caption: photo.criterionContent ?? 'Ảnh kiểm',
+      caption: photo.criterionContent ?? 'Ảnh kiểm chung',
       takenAt: toDate(photo.takenAt),
+      criterionId: photo.criterionId === null ? null : Number(photo.criterionId),
     };
   }));
+
+  const applyStatus = effectiveApplyStatus(row.applyStatus, row.wasApplied);
   const input: InspectionPdfInput = {
     projectCode: row.projectCode,
     projectName: row.projectName,
+    projectLocation: row.projectLocation,
     taskCode: row.taskCode,
     taskName: row.taskName,
     areaLabel: `${row.areaCode} · ${row.areaName}`,
     sectionLabel: `${row.sectionCode} · ${row.sectionName}`,
     workTypeLabel: `${row.workTypeCode} · ${row.workTypeName}`,
-    crewLabel: row.crewCode && row.crewName ? `${row.crewCode} · ${row.crewName}` : 'Chưa gán Tổ',
+    crewLabel: row.crewCode && row.crewName ? `${row.crewCode} · ${row.crewName}` : 'Chưa có',
     inspectionId: Number(row.inspectionId),
     pointName: row.pointName,
-    timing: row.timing,
+    timing: row.timing as PointTiming,
+    isSupplementary: row.isSupplementary,
+    previousInspectionId: row.previousInspectionId === null ? null : Number(row.previousInspectionId),
     attemptNo: Number(row.attemptNo),
-    conclusion: row.conclusion as 'PASS' | 'FAIL',
-    applyStatus: row.applyStatus,
+    conclusion: row.conclusion as Conclusion,
+    applyStatus,
+    taskStatus: row.taskStatus as TaskStatus,
     inspectorName: row.inspectorName,
     recordedAt: toDate(row.recordedAt),
     receivedAt: row.receivedAt === null ? null : toDate(row.receivedAt),
     remark: row.remark,
     criteria: criteriaRows.map((criterion) => ({
+      criterionId: Number(criterion.criterionId),
       content: criterion.content,
-      result: criterion.result as 'PASS' | 'FAIL',
+      methodTolerance: criterion.methodTolerance,
+      result: criterion.result as Conclusion,
       defectDescription: criterion.defectDescription,
     })),
     photos,
@@ -99,6 +127,15 @@ export const EXPORT_INSPECTION_PDF: QueryHandler<'EXPORT_INSPECTION_PDF'> = asyn
   };
   return createInspectionPdf(input);
 };
+
+/**
+ * HELD chỉ còn là "chờ áp dụng" khi bản ghi chưa từng được áp dụng. Sau khi Tiếp tục, dòng lịch sử
+ * trạng thái đã trỏ tới bản ghi nên giá trị HELD còn lại trong CSDL không còn ý nghĩa chờ.
+ */
+function effectiveApplyStatus(value: string, wasApplied: boolean): ApplyStatus {
+  if (value === 'HELD' && wasApplied) return 'APPLIED';
+  return value as ApplyStatus;
+}
 
 function isPhotoContent(value: unknown): value is { bytes: Uint8Array; mimeType: string } {
   if (typeof value !== 'object' || value === null) return false;

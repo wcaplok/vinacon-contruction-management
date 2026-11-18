@@ -27,11 +27,23 @@ describe('Issue 63: thẻ Kiểm tra ở MH-W16 hiện đủ chi tiết mọi l�
     expect(source).toContain('inspectionDetails');
   });
 
+  it('để tóm tắt ở tab Thông tin và chi tiết đầy đủ ở tab Kiểm tra như Figma MH-W16', async () => {
+    const source = await read(taskDetailScreen);
+    const infoStart = source.indexOf("{activeTab === 'INFO' ? <>");
+    const infoEnd = source.indexOf("</> : null}", infoStart);
+    const infoTab = source.slice(infoStart, infoEnd);
+    expect(infoTab).toContain('{inspectionSummary}');
+    expect(infoTab).not.toContain('{inspectionHistory}');
+    expect(source).toContain("{activeTab === 'INSPECTION' ? inspectionHistory : null}");
+    expect(source).not.toContain('Rà điều kiện bắt đầu');
+    expect(source).not.toContain('Mốc kiểm và tiêu chí');
+  });
+
   it('phân biệt kiểm lần đầu, kiểm lại và kiểm bổ sung', async () => {
     const source = await read(taskDetailScreen);
     expect(source).toContain('Kiểm bổ sung');
     expect(source).toContain('Kiểm lại');
-    expect(source).toContain('Kiểm lần đầu');
+    expect(source).toContain(': POINT_TIMING_LABEL[point.timing]');
     expect(source).toContain('isSupplementary');
   });
 

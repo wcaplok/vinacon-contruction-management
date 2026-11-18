@@ -4,8 +4,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useQueries } from '@tanstack/react-query';
 import {
   APPLY_STATUS_LABEL,
-  CHECKLIST_GROUP_LABEL,
-  CHECKLIST_RESULT_LABEL,
   CONCLUSION_LABEL,
   EXCEPTION_STATUSES,
   EXCEPTION_STATUS_LABEL,
@@ -564,6 +562,83 @@ export default function WebTaskDetailScreen() {
       .sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt))
       .map((inspection, index) => ({ point, inspection, inspectionNo: index + 1 })))
       .sort((a, b) => Date.parse(b.inspection.recordedAt) - Date.parse(a.inspection.recordedAt));
+    const inspectionSummary = <View style={styles.summaryCard}>
+      <Text style={styles.sectionTitle}>Kiểm tra</Text>
+      {summaryInspections.length === 0 ? <Text style={styles.meta}>Chưa có lần kiểm được ghi nhận.</Text> : summaryInspections.map(({ point, inspection, inspectionNo }) => {
+        const detail = inspectionDetails.get(inspection.id) ?? null;
+        const inspectionForm = detail?.inspection.isSupplementary
+          ? 'Kiểm bổ sung'
+          : inspection.previousInspectionId !== null ? 'Kiểm lại' : POINT_TIMING_LABEL[point.timing];
+        return <View key={inspection.id} style={styles.summaryInspectionRow}>
+          <View style={styles.summaryInspectionText}>
+            <Text style={styles.body}>{`Lần ${inspectionNo} · ${inspectionForm} · ${inspection.inspectorName} · ${fmtDate(inspection.recordedAt)}`}</Text>
+          </View>
+          <Text style={[styles.result, inspection.conclusion === 'PASS' ? styles.pass : styles.notPass]}>{CONCLUSION_LABEL[inspection.conclusion]}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void exportInspectionPdf(inspection.id)}>
+            <Text style={styles.exportLabel}>Xuất phiếu PDF</Text>
+          </Pressable>
+        </View>;
+      })}
+      {pdfExportError ? <Text accessibilityRole="alert" style={styles.error}>{pdfExportError}</Text> : null}
+    </View>;
+    const inspectionHistory = summaryInspections.length === 0
+      ? <Text style={styles.meta}>Chưa có lần kiểm được ghi nhận.</Text>
+      : <>
+        {summaryInspections.map(({ point, inspection, inspectionNo }) => {
+          const detail = inspectionDetails.get(inspection.id) ?? null;
+          const inspectionForm = detail?.inspection.isSupplementary
+            ? 'Kiểm bổ sung'
+          : inspection.previousInspectionId !== null ? 'Kiểm lại' : POINT_TIMING_LABEL[point.timing];
+          const applyLabel = inspection.applyStatus === 'HELD' && task.status === 'SUSPENDED'
+            ? APPLY_STATUS_LABEL.HELD
+            : inspection.applyStatus === 'NOT_APPLIED' ? APPLY_STATUS_LABEL.NOT_APPLIED : null;
+          const defectCriteria = detail === null
+            ? []
+            : detail.criteria.filter((criterion) => criterion.result === 'FAIL' || criterion.defectDescription);
+          return <View key={inspection.id} style={styles.inspectionBlock}>
+            <View style={styles.inspectionHeader}>
+              <View style={styles.summaryInspectionText}>
+                <Text style={styles.itemTitle}>{`Lần ${inspectionNo} · ${inspectionForm}`}</Text>
+                <Text style={styles.meta}>{`${point.name} · ${POINT_TIMING_LABEL[point.timing]}`}</Text>
+                <Text style={styles.meta}>{`${inspection.inspectorName} · ${fmtDateTime(inspection.recordedAt)}`}</Text>
+              </View>
+              <Text style={[styles.result, inspection.conclusion === 'PASS' ? styles.pass : styles.notPass]}>{CONCLUSION_LABEL[inspection.conclusion]}</Text>
+            </View>
+            {applyLabel ? <Text style={styles.meta}>{applyLabel}</Text> : null}
+            {detail === null ? <Text style={styles.meta}>Đang tải chi tiết lần kiểm…</Text> : null}
+            {detail !== null && detail.criteria.length === 0 ? <Text style={styles.meta}>Lần kiểm không ghi tiêu chí.</Text> : null}
+            {detail !== null && detail.criteria.length > 0 ? <View style={styles.criteriaTable}>
+              {detail.criteria.map((criterion) => <View key={criterion.criterionId} style={styles.criteriaRow}>
+                <Text style={styles.criteriaContent}>{criterion.content}</Text>
+                <Text style={[styles.result, criterion.result === 'PASS' ? styles.pass : styles.notPass]}>{CONCLUSION_LABEL[criterion.result === 'PASS' ? 'PASS' : 'FAIL']}</Text>
+                {criterion.defectDescription ? <Pressable
+                  accessibilityRole={inspection.photoCount > 0 ? 'button' : undefined}
+                  accessibilityLabel={inspection.photoCount > 0 ? `Xem ${inspection.photoCount} ảnh của lần kiểm ${inspectionNo}` : undefined}
+                  disabled={inspection.photoCount === 0}
+                  onPress={() => setPhotoViewerInspectionId(inspection.id)}
+                >
+                  <Text style={styles.defectText}>{`Mô tả lỗi: ${criterion.defectDescription}`}</Text>
+                </Pressable> : null}
+              </View>)}
+            </View> : null}
+            {detail?.inspection.remark ? <Text style={styles.meta}>{`Ghi chú: ${detail.inspection.remark}`}</Text> : null}
+            {defectCriteria.length > 0 && inspection.photoCount === 0 ? <Text style={styles.meta}>Lần kiểm Không đạt chưa có ảnh minh chứng.</Text> : null}
+            <View style={styles.inspectionFooter}>
+              {inspection.photoCount > 0 ? <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Xem ${inspection.photoCount} ảnh của lần kiểm ${inspectionNo}`}
+                onPress={() => setPhotoViewerInspectionId(inspection.id)}
+              >
+                <Text style={styles.photoCountLabel}>{`${inspection.photoCount} ảnh`}</Text>
+              </Pressable> : <Text style={styles.meta}>Không có ảnh</Text>}
+              <Pressable accessibilityRole="button" onPress={() => void exportInspectionPdf(inspection.id)}>
+                <Text style={styles.exportLabel}>Xuất phiếu PDF</Text>
+              </Pressable>
+            </View>
+          </View>;
+        })}
+        {pdfExportError ? <Text accessibilityRole="alert" style={styles.error}>{pdfExportError}</Text> : null}
+      </>;
       const supplementaryPoints = task.points.filter((point) => point.timing === 'AFTER');
     const latestIssue = issueRows[0];
       const hasOtherActions = Boolean(createIssueAction || writeLogAction || reviewAction || revokeAction || changePlanAction || suspendAction || resumeAction || cancelAction || editDraftAction);
@@ -707,63 +782,7 @@ export default function WebTaskDetailScreen() {
                     </View> : <Text style={styles.meta}>Chưa có báo cáo cấp tổ.</Text>}
                     {crewReportPrefillQuery.error && canCoordinate ? <Text style={styles.error}>Không tải được các lần gửi trước.</Text> : null}
                 </View>
-                <View style={styles.summaryCard}>
-                  <Text style={styles.sectionTitle}>Kiểm tra</Text>
-                  {summaryInspections.length === 0 ? <Text style={styles.meta}>Chưa có lần kiểm được ghi nhận.</Text> : summaryInspections.map(({ point, inspection, inspectionNo }) => {
-                    const detail = inspectionDetails.get(inspection.id) ?? null;
-                    const inspectionForm = detail?.inspection.isSupplementary
-                      ? 'Kiểm bổ sung'
-                      : inspection.previousInspectionId !== null ? 'Kiểm lại' : 'Kiểm lần đầu';
-                    const applyLabel = inspection.applyStatus === 'HELD' && task.status === 'SUSPENDED'
-                      ? APPLY_STATUS_LABEL.HELD
-                      : inspection.applyStatus === 'NOT_APPLIED' ? APPLY_STATUS_LABEL.NOT_APPLIED : null;
-                    const defectCriteria = detail === null
-                      ? []
-                      : detail.criteria.filter((criterion) => criterion.result === 'FAIL' || criterion.defectDescription);
-                    return <View key={inspection.id} style={styles.inspectionBlock}>
-                      <View style={styles.inspectionHeader}>
-                        <View style={styles.summaryInspectionText}>
-                          <Text style={styles.itemTitle}>{`Lần ${inspectionNo} · ${inspectionForm}`}</Text>
-                          <Text style={styles.meta}>{`${point.name} · ${POINT_TIMING_LABEL[point.timing]}`}</Text>
-                          <Text style={styles.meta}>{`${inspection.inspectorName} · ${fmtDateTime(inspection.recordedAt)}`}</Text>
-                        </View>
-                        <Text style={[styles.result, inspection.conclusion === 'PASS' ? styles.pass : styles.notPass]}>{CONCLUSION_LABEL[inspection.conclusion]}</Text>
-                      </View>
-                      {applyLabel ? <Text style={styles.meta}>{applyLabel}</Text> : null}
-                      {detail === null ? <Text style={styles.meta}>Đang tải chi tiết lần kiểm…</Text> : null}
-                      {detail !== null && detail.criteria.length === 0 ? <Text style={styles.meta}>Lần kiểm không ghi tiêu chí.</Text> : null}
-                      {detail !== null && detail.criteria.length > 0 ? <View style={styles.criteriaTable}>
-                        {detail.criteria.map((criterion) => <View key={criterion.criterionId} style={styles.criteriaRow}>
-                          <Text style={styles.criteriaContent}>{criterion.content}</Text>
-                          <Text style={[styles.result, criterion.result === 'PASS' ? styles.pass : styles.notPass]}>{CONCLUSION_LABEL[criterion.result === 'PASS' ? 'PASS' : 'FAIL']}</Text>
-                          {criterion.defectDescription ? <Pressable
-                            accessibilityRole={inspection.photoCount > 0 ? 'button' : undefined}
-                            accessibilityLabel={inspection.photoCount > 0 ? `Xem ${inspection.photoCount} ảnh của lần kiểm ${inspectionNo}` : undefined}
-                            disabled={inspection.photoCount === 0}
-                            onPress={() => setPhotoViewerInspectionId(inspection.id)}
-                          >
-                            <Text style={styles.defectText}>{`Mô tả lỗi: ${criterion.defectDescription}`}</Text>
-                          </Pressable> : null}
-                        </View>)}
-                      </View> : null}
-                      {detail?.inspection.remark ? <Text style={styles.meta}>{`Ghi chú: ${detail.inspection.remark}`}</Text> : null}
-                      {defectCriteria.length > 0 && inspection.photoCount === 0 ? <Text style={styles.meta}>Lần kiểm Không đạt chưa có ảnh minh chứng.</Text> : null}
-                      <View style={styles.inspectionFooter}>
-                        {inspection.photoCount > 0 ? <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Xem ${inspection.photoCount} ảnh của lần kiểm ${inspectionNo}`}
-                          onPress={() => setPhotoViewerInspectionId(inspection.id)}
-                        >
-                          <Text style={styles.photoCountLabel}>{`${inspection.photoCount} ảnh`}</Text>
-                        </Pressable> : <Text style={styles.meta}>Không có ảnh</Text>}
-                        <Pressable accessibilityRole="button" onPress={() => void exportInspectionPdf(inspection.id)}>
-                          <Text style={styles.exportLabel}>Xuất phiếu PDF</Text>
-                        </Pressable>
-                      </View>
-                    </View>;
-                  })}
-                    {pdfExportError ? <Text accessibilityRole="alert" style={styles.error}>{pdfExportError}</Text> : null}
-                </View>
+                {inspectionSummary}
                 <View style={styles.summaryCard}>
                   <Text style={styles.sectionTitle}>Vướng mắc</Text>
                   {issuesQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
@@ -781,33 +800,7 @@ export default function WebTaskDetailScreen() {
                 </View>
               </> : null}
 
-            {activeTab === 'INSPECTION' ? <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Rà điều kiện bắt đầu</Text>
-            {task.checklist.length === 0 ? <Text style={styles.meta}>Danh mục chưa có mục checklist.</Text> : task.checklist.map((item) => (
-              <View key={item.itemId} style={styles.listRow}>
-                <View style={styles.rowCopy}>
-                  <Text style={styles.meta}>{CHECKLIST_GROUP_LABEL[item.group]}{item.isMandatory ? ' · Bắt buộc' : ''}</Text>
-                  <Text style={styles.itemTitle}>{item.content}</Text>
-                </View>
-                <Text style={[styles.result, item.waived ? styles.waived : item.result === 'PASS' ? styles.pass : styles.notPass]}>{CHECKLIST_RESULT_LABEL[item.waived ? 'WAIVED' : item.result ?? 'NOT_PASS']}</Text>
-              </View>
-            ))}
-            </View> : null}
-
-            {activeTab === 'INSPECTION' ? <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Mốc kiểm và tiêu chí</Text>
-            {task.points.length === 0 ? <Text style={styles.meta}>Danh mục chưa có mốc kiểm.</Text> : task.points.map((point) => (
-              <View key={point.id} style={styles.pointCard}>
-                <View style={styles.rowBetween}>
-                  <Text style={styles.itemTitle}>{point.name}</Text>
-                  {point.latestConclusion ? <Text style={[styles.result, point.latestConclusion === 'PASS' ? styles.pass : styles.notPass]}>{CONCLUSION_LABEL[point.latestConclusion]}</Text> : null}
-                </View>
-                <Text style={styles.meta}>{POINT_TIMING_LABEL[point.timing]}</Text>
-                {point.waitingRequest ? <Text style={styles.meta}>Yêu cầu kiểm: {fmtDateTime(point.waitingRequest.queuedAt)}</Text> : null}
-                {point.criteria.map((criterion) => <Text key={criterion.id} style={styles.meta}>• {criterion.content}{criterion.methodTolerance ? ` · ${criterion.methodTolerance}` : ''}</Text>)}
-              </View>
-            ))}
-            </View> : null}
+            {activeTab === 'INSPECTION' ? inspectionHistory : null}
         </View>
 
             <View style={styles.sideColumn}>

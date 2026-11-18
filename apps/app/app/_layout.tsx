@@ -8,6 +8,7 @@ import { OfflineSyncService } from '../src/offline/OfflineSyncService';
 import { PushNotificationService } from '../src/notifications/PushNotificationService';
 import { QueryActivityService } from '../src/api/QueryActivityService';
 import { RealtimeQueryService } from '../src/api/RealtimeQueryService';
+import { KeyboardInset } from '../src/ui/KeyboardInset';
 
 export default function RootLayout() {
   const [queryClient] = useState(() => new QueryClient());
@@ -52,7 +53,7 @@ function AppNavigator() {
   const authenticated = Boolean(token && me);
 
   return (
-    <View style={styles.root}>
+    <KeyboardInset style={styles.root}>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={!isReady || !authenticated}>
           <Stack.Screen name="login" />
@@ -67,7 +68,7 @@ function AppNavigator() {
         </Stack.Protected>
       </Stack>
       {!isReady ? <View style={styles.loadingOverlay}><ActivityIndicator size="large" color="#1D4ED8" /></View> : null}
-    </View>
+    </KeyboardInset>
   );
 }
 

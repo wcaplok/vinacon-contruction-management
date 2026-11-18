@@ -513,6 +513,7 @@ export default function WebTaskDetailScreen() {
   if (taskQuery.error || !task) return <Text accessibilityRole="alert" style={styles.error}>{taskQuery.error instanceof Error ? taskQuery.error.message : 'Không tải được chi tiết Công việc.'}</Text>;
 
   const assignAction = task.allowedActions.find((action) => action.action === 'ASSIGN');
+  const editDraftAction = task.allowedActions.find((action) => action.action === 'EDIT_DRAFT');
   const revokeAction = task.allowedActions.find((action) => action.action === 'REVOKE');
     const cancelAction = task.allowedActions.find((action) => action.action === 'CANCEL');
     const reopenAction = task.allowedActions.find((action) => action.action === 'REOPEN');
@@ -550,7 +551,7 @@ export default function WebTaskDetailScreen() {
       .slice(0, 2);
       const supplementaryPoints = task.points.filter((point) => point.timing === 'AFTER');
     const latestIssue = issueRows[0];
-      const hasOtherActions = Boolean(createIssueAction || writeLogAction || reviewAction || revokeAction || changePlanAction || suspendAction || resumeAction || cancelAction);
+      const hasOtherActions = Boolean(createIssueAction || writeLogAction || reviewAction || revokeAction || changePlanAction || suspendAction || resumeAction || cancelAction || editDraftAction);
     const taskColumns: DataColumn<TaskCardDto>[] = [
         { key: 'code', label: 'Mã', width: 80, render: (row) => <Text style={styles.cellStrong}>{row.code}</Text> },
         { key: 'name', label: 'Tên Công việc', width: 190, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.name}</Text> },
@@ -610,6 +611,10 @@ export default function WebTaskDetailScreen() {
                     {task.status === 'CANCELLED' ? <Text style={styles.cancelledNotice}>{`Công việc ${TASK_STATUS_LABEL.CANCELLED} không làm tiếp được và không có nút ${cancelActionLabel}.`}</Text> : null}
                 {task.status !== 'CANCELLED' ? <WarningChips warnings={task.warnings} /> : null}
                 <View style={[styles.headerActions, narrow && styles.headerActionsNarrow]}>
+                    {editDraftAction ? <View style={styles.reopenActionGroup}>
+                      <Button size="compact" kind="secondary" label={editDraftAction.label} disabled={!editDraftAction.enabled} onPress={() => router.push(`/web/p/${projectId}/tasks/edit?taskId=${task.id}` as never)} />
+                      {!editDraftAction.enabled && editDraftAction.disabledReason ? <Text style={styles.reopenWarning}>{editDraftAction.disabledReason}</Text> : null}
+                    </View> : null}
                     {assignAction ? <View style={styles.reopenActionGroup}>
                       <Button size="compact" label={assignAction.label} disabled={!assignAction.enabled} onPress={() => router.push(`/web/p/${projectId}/assign?taskId=${task.id}` as never)} />
                       {!assignAction.enabled && assignAction.disabledReason ? <Text style={styles.reopenWarning}>{assignAction.disabledReason}</Text> : null}

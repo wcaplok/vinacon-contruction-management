@@ -185,6 +185,8 @@ export default function InspectionDefectScreen() {
   const isBeforePoint = point.timing === POINT_TIMINGS[0];
   const failedCriteria = detail.criteria.filter((criterion) => criterion.result === CONCLUSIONS[1]);
   const passingCriteria = detail.criteria.filter((criterion) => criterion.result === CONCLUSIONS[0]);
+  const failedCriterionIds = new Set(failedCriteria.map((criterion) => criterion.criterionId));
+  const generalPhotos = detail.photos.filter((photo) => photo.criterionId === null || !failedCriterionIds.has(photo.criterionId));
   const requestAction = detail.requestAction;
     const reportFixedAction = taskDetail?.allowedActions.find((action) => action.action === 'REPORT_FIXED');
 
@@ -259,6 +261,34 @@ export default function InspectionDefectScreen() {
             </View>
           ))}
         </Section>
+
+            {generalPhotos.length > 0 ? <Section title={`Ảnh kiểm chung (${generalPhotos.length})`}>
+          <View style={styles.photoRow}>
+            {generalPhotos.map((photo) => (
+              <Pressable
+                key={photo.fileKey}
+                accessibilityRole="button"
+                accessibilityLabel="Phóng to ảnh kiểm"
+                onPress={() => {
+                  setLightboxFailed(false);
+                  setSelectedPhoto({ ...photo, criterion: 'Ảnh kiểm chung', defect: inspection.remark || '' });
+                }}
+                style={styles.photoWrap}
+              >
+                {failedPhotos[photo.fileKey] ? <Text style={styles.photoFallback}>Không tải được ảnh kiểm tra.</Text> : (
+                  <Image
+                    accessibilityLabel="Ảnh kiểm chung"
+                    source={{ uri: getApiUrl(photo.url), headers: { Authorization: token ? `Bearer ${token}` : '', 'X-Channel': 'MOBILE' } }}
+                    onError={() => setFailedPhotos((current) => ({ ...current, [photo.fileKey]: true }))}
+                    resizeMode="cover"
+                    style={styles.photo}
+                  />
+                )}
+                <Text style={styles.photoCaption}>Chạm ảnh để phóng to</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Section> : null}
 
             {passingCriteria.length > 0 ? <Section title={`Tiêu chí Đạt (${passingCriteria.length})`}>
           {passingCriteria.map((criterion) => (

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { TASK_FORM_PDF_TYPES } from '@vinacon/shared';
 import ExcelJS from 'exceljs';
 import { db } from '../db/kysely';
 import { withAction } from '../db/withAction';
@@ -15,6 +16,7 @@ interface Created {
 
 interface Setup {
   projectId: number;
+  taskId: number;
   manager: Session;
   qc: Session;
   outsider: Session;
@@ -75,6 +77,26 @@ describe('TC-50: Xuất báo cáo (FR-50)', () => {
     const anonymous = await fileRequest(`/api/v1/inspections/${setup.inspectionId}/pdf`);
     expect(anonymous.status).toBe(401);
     const outsider = await fileRequest(`/api/v1/inspections/${setup.inspectionId}/pdf`, setup.outsider);
+    expect(outsider.status).toBe(403);
+  });
+
+  it('xuất đủ 11 biểu mẫu PDF từ Công việc và kiểm quyền theo dự án', async () => {
+    for (const form of TASK_FORM_PDF_TYPES) {
+      const response = await fileRequest(`/api/v1/tasks/${setup.taskId}/forms/${form}/pdf`, setup.manager);
+      expect(response.status, `${form}: ${await response.clone().text()}`).toBe(200);
+      expect(response.headers.get('content-type')).toBe('application/pdf');
+      expect(response.headers.get('content-disposition')).toContain('.pdf');
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      expect(new TextDecoder('latin1').decode(bytes.slice(0, 8))).toContain('%PDF-');
+      expect(bytes.length).toBeGreaterThan(1_000);
+      expect(new TextDecoder('latin1').decode(bytes)).toContain('/FontFile2');
+    }
+
+    const qcResponse = await fileRequest(`/api/v1/tasks/${setup.taskId}/forms/TASK_ASSIGNMENT/pdf`, setup.qc);
+    expect(qcResponse.status).toBe(200);
+    const anonymous = await fileRequest(`/api/v1/tasks/${setup.taskId}/forms/TASK_ASSIGNMENT/pdf`);
+    expect(anonymous.status).toBe(401);
+    const outsider = await fileRequest(`/api/v1/tasks/${setup.taskId}/forms/TASK_ASSIGNMENT/pdf`, setup.outsider);
     expect(outsider.status).toBe(403);
   });
 });
@@ -176,7 +198,7 @@ async function prepare(): Promise<Setup> {
     deviceTime: photoTakenAt,
   });
   expect(recorded.response.status).toBe(200);
-  return { projectId, manager, qc, outsider, inspectionId: recorded.body.id };
+  return { projectId, taskId: task.body.id, manager, qc, outsider, inspectionId: recorded.body.id };
 }
 
 async function fileRequest(path: string, session?: Session): Promise<Response> {

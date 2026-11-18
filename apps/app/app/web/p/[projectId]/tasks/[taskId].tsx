@@ -42,6 +42,7 @@ import { DataTable, type DataColumn } from '../../../../../src/ui/DataTable';
 import { DateField } from '../../../../../src/ui/DateField';
 import { Field } from '../../../../../src/ui/Field';
 import { TaskStatusChip } from '../../../../../src/ui/TaskStatusChip';
+import { TaskFormPdfMenu } from '../../../../../src/ui/TaskFormPdfMenu';
 import { SelectField, type SelectOption } from '../../../../../src/ui/SelectField';
 import { WarningChips } from '../../../../../src/ui/WarningChips';
 import { color, font } from '../../../../../src/ui/theme';
@@ -583,6 +584,7 @@ export default function WebTaskDetailScreen() {
                   {revisionAction ? <Button size="compact" kind="secondary" label={revisionAction.label} disabled={!revisionAction.enabled} onPress={() => { setRevisionReason(''); setRevisionOpen(true); }} /> : null}
                     {supplementaryAction ? <Button size="compact" kind="secondary" label={supplementaryAction.label} disabled={!supplementaryAction.enabled || supplementaryPoints.length === 0} onPress={() => { setSupplementaryPointId(String(supplementaryPoints[0]?.id ?? '')); setSupplementaryNote(''); setSupplementaryOpen(true); }} /> : null}
                     {hasOtherActions ? <Button size="compact" kind="secondary" label="Thao tác khác" onPress={() => setOtherActionsOpen(true)} /> : null}
+                  <TaskFormPdfMenu taskId={task.id} />
                 </View>
             </View>
             <View style={styles.tabs} accessibilityRole="tablist">

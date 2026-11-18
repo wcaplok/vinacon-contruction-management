@@ -134,6 +134,13 @@ export async function downloadInspectionPdf(params: QueryParams<'EXPORT_INSPECTI
   await requestDownload(fillPath(def.path, parsed), 'phieu-kiem.pdf');
 }
 
+export async function downloadTaskFormPdf(params: QueryParams<'EXPORT_TASK_FORM_PDF'>): Promise<void> {
+  if (Platform.OS !== 'web') throw new Error('Chỉ hỗ trợ tải tệp trên Web');
+  const def = QUERIES.EXPORT_TASK_FORM_PDF;
+  const parsed = def.params.parse(params) as Record<string, unknown>;
+  await requestDownload(fillPath(def.path, parsed), 'phieu-bieu-mau.pdf');
+}
+
 function fillPath(path: string, values: Record<string, unknown>): string {
   return path.replace(/:([^/]+)/g, (_match, key: string) => {
     const value = values[key];

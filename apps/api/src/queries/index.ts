@@ -43,6 +43,7 @@ import { REPORT_ISSUES } from './REPORT_ISSUES';
 import { AUDIT_LOG } from './AUDIT_LOG';
 import { EXPORT_EXCEL } from './EXPORT_EXCEL';
 import { EXPORT_INSPECTION_PDF } from './EXPORT_INSPECTION_PDF';
+import { EXPORT_TASK_FORM_PDF } from './EXPORT_TASK_FORM_PDF';
 
 export const queryHandlers: QueryHandlerTable = {
   ME,
@@ -89,4 +90,5 @@ export const queryHandlers: QueryHandlerTable = {
   AUDIT_LOG,
     EXPORT_EXCEL,
     EXPORT_INSPECTION_PDF,
+    EXPORT_TASK_FORM_PDF,
 };

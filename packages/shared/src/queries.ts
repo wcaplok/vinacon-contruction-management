@@ -55,6 +55,21 @@ const TT_TASK: QueryActor = { role: 'CREW_LEADER', channels: M, scope: 'CREW_OF_
 const TT_CREW: QueryActor = { role: 'CREW_LEADER', channels: M, scope: 'OWN_CREW' };
 const STAFF = [PM, CO, QC];
 
+export const TASK_FORM_PDF_TYPES = [
+  'TASK_ASSIGNMENT',
+  'PRESTART_CHECKLIST',
+  'TASK_REOPEN',
+  'CREW_REPORT',
+  'CORRECTION_REQUEST',
+  'QUALITY_INSPECTION',
+  'TASK_ADJUSTMENT',
+  'ISSUE_REPORT',
+  'PROGRESS_LOG',
+  'START_EXCEPTION',
+  'REVIEW_REQUEST',
+] as const;
+export type TaskFormPdfType = (typeof TASK_FORM_PDF_TYPES)[number];
+
 const reportFilters = {
   projectId: id,
   from: isoDate,
@@ -209,6 +224,15 @@ export const QUERIES = {
     returns: 'Tệp .xlsx, đúng bộ lọc đang xem; dòng đầu ghi người xuất, thời điểm xuất',
   }),
   EXPORT_INSPECTION_PDF: def({ title: 'Xuất phiếu PDF của một lần kiểm', fr: ['FR-50'], path: '/inspections/:inspectionId/pdf', actors: [{ ...PM, channels: W }, CO_W, QC_W], params: z.object({ inspectionId: id }), returns: 'Tệp .pdf (không ghi chữ "nghiệm thu", RL-12)' }),
+  EXPORT_TASK_FORM_PDF: def({
+    title: 'Xuất PDF biểu mẫu Công việc',
+    fr: ['FR-50'],
+    path: '/tasks/:taskId/forms/:form/pdf',
+    actors: [PM_W, CO_W, QC_W],
+    params: z.object({ taskId: id, form: z.enum(TASK_FORM_PDF_TYPES) }),
+    returns: 'Tệp PDF theo mẫu biểu; dữ liệu lấy từ hồ sơ Công việc và lần thao tác gần nhất',
+    source: 'task, task_status_history, crew_assignment, checklist_result, crew_report, inspection, issue, progress_update, daily_log, start_exception, review_request',
+  }),
 } as const;
 
 export type QueryCode = keyof typeof QUERIES;

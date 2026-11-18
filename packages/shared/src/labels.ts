@@ -32,6 +32,7 @@ import type {
   TaskTransitionAction,
   ThresholdKey,
 } from './enums';
+import type { TaskFormPdfType } from './queries';
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   UNASSIGNED: 'Chưa phân tổ',
@@ -70,6 +71,26 @@ export const ROLE_LABEL: Record<Role, string> = {
   QC: 'QC',
   CREW_LEADER: 'Tổ trưởng',
 };
+
+export const TASK_FORM_PDF_LABEL: Record<TaskFormPdfType, string> = {
+  TASK_ASSIGNMENT: 'Phiếu giao Công việc thi công',
+  PRESTART_CHECKLIST: 'Phiếu kiểm tra điều kiện trước khi thi công',
+  TASK_REOPEN: 'Phiếu mở lại Công việc đã Hoàn tất',
+  CREW_REPORT: 'Phiếu báo cáo cấp Tổ và xác nhận Hoàn tất',
+  CORRECTION_REQUEST: 'Phiếu yêu cầu khắc phục',
+  QUALITY_INSPECTION: 'Phiếu kiểm tra chất lượng Công việc',
+  TASK_ADJUSTMENT: 'Phiếu điều chỉnh Công việc',
+  ISSUE_REPORT: 'Phiếu báo vướng mắc',
+  PROGRESS_LOG: 'Phiếu cập nhật tiến độ và nhật ký hiện trường',
+  START_EXCEPTION: 'Phiếu đề nghị ngoại lệ điều kiện bắt đầu',
+  REVIEW_REQUEST: 'Phiếu yêu cầu xem xét',
+};
+export const TASK_FORM_PDF_MENU_LABEL = 'Xuất biểu mẫu';
+export const TASK_FORM_PDF_MENU_TITLE = 'Chọn biểu mẫu PDF';
+export const TASK_FORM_PDF_MENU_DESCRIPTION = 'Nội dung lấy từ hồ sơ Công việc và lần ghi gần nhất.';
+export const TASK_FORM_PDF_MENU_BUSY = 'Đang tạo PDF…';
+export const TASK_FORM_PDF_MENU_CLOSE = 'Đóng';
+export const TASK_FORM_PDF_ERROR = 'Không tải được biểu mẫu PDF.';
 
 export const PROGRESS_STEP_LABEL: Record<ProgressStep, string> = {
   P25: '25%',

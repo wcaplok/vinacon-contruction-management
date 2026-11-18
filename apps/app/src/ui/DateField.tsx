@@ -105,7 +105,7 @@ export function DateField({
     if (isWeb) {
       anchorRef.current?.measureInWindow((x, y, _anchorWidth, anchorHeight) => {
         const popupWidth = 280;
-        const popupHeight = 340;
+        const popupHeight = 440;
         const left = Math.max(12, Math.min(x, screenWidth - popupWidth - 12));
         const below = y + anchorHeight + 4;
         const top = below + popupHeight <= screenHeight - 12 ? below : Math.max(12, y - popupHeight - 4);
@@ -304,7 +304,7 @@ export function DateField({
                   accessibilityRole="button"
                   accessibilityLabel="Năm trước"
                   onPress={() => setViewYear((y) => y - 1)}
-                  style={styles.navBtn}
+                  style={[styles.navBtn, isWeb && styles.webNavBtn]}
                   hitSlop={6}
                 >
                   <Text style={styles.navBtnText}>«</Text>
@@ -320,7 +320,7 @@ export function DateField({
                       setViewMonth((m) => m - 1);
                     }
                   }}
-                  style={styles.navBtn}
+                  style={[styles.navBtn, isWeb && styles.webNavBtn]}
                   hitSlop={6}
                 >
                   <Text style={styles.navBtnText}>‹</Text>
@@ -341,7 +341,7 @@ export function DateField({
                       setViewMonth((m) => m + 1);
                     }
                   }}
-                  style={styles.navBtn}
+                  style={[styles.navBtn, isWeb && styles.webNavBtn]}
                   hitSlop={6}
                 >
                   <Text style={styles.navBtnText}>›</Text>
@@ -350,7 +350,7 @@ export function DateField({
                   accessibilityRole="button"
                   accessibilityLabel="Năm sau"
                   onPress={() => setViewYear((y) => y + 1)}
-                  style={styles.navBtn}
+                  style={[styles.navBtn, isWeb && styles.webNavBtn]}
                   hitSlop={6}
                 >
                   <Text style={styles.navBtnText}>»</Text>
@@ -370,7 +370,7 @@ export function DateField({
                   }}
                   placeholder="dd/mm/yyyy"
                   placeholderTextColor="#8A8A8A"
-                  style={styles.quickInput}
+                  style={[styles.quickInput, isWeb && styles.webQuickInput]}
                   maxLength={10}
                 />
                 {parseToYMD(quickInput) ? (
@@ -382,7 +382,7 @@ export function DateField({
                         handleSelectDate(parsed.year, parsed.month, parsed.day);
                       }
                     }}
-                    style={styles.quickApplyBtn}
+                    style={[styles.quickApplyBtn, isWeb && styles.webQuickApplyBtn]}
                   >
                     <Text style={styles.quickApplyText}>Chọn</Text>
                   </Pressable>
@@ -391,7 +391,7 @@ export function DateField({
 
               <View style={styles.weekRow}>
                 {WEEK_DAYS.map((wd) => (
-                  <View key={wd} style={styles.weekCell}>
+                  <View key={wd} style={[styles.weekCell, isWeb && styles.webWeekCell]}>
                     <Text style={styles.weekText}>{wd}</Text>
                   </View>
                 ))}
@@ -406,6 +406,7 @@ export function DateField({
                     onPress={() => handleSelectDate(d.year, d.month, d.day)}
                     style={[
                       styles.dayCell,
+                      isWeb && styles.webDayCell,
                       d.isToday && !d.isSelected && styles.dayCellToday,
                       d.isSelected && styles.dayCellSelected,
                     ]}
@@ -428,7 +429,7 @@ export function DateField({
                 <Pressable
                   accessibilityRole="button"
                   onPress={handleSelectToday}
-                  style={styles.footerBtn}
+                  style={[styles.footerBtn, isWeb && styles.webFooterBtn]}
                 >
                   <Text style={styles.footerBtnTextPrimary}>Hôm nay</Text>
                 </Pressable>
@@ -438,7 +439,7 @@ export function DateField({
                     <Pressable
                       accessibilityRole="button"
                       onPress={handleClear}
-                      style={styles.footerBtn}
+                      style={[styles.footerBtn, isWeb && styles.webFooterBtn]}
                     >
                       <Text style={styles.footerBtnTextSecondary}>Xóa</Text>
                     </Pressable>
@@ -446,7 +447,7 @@ export function DateField({
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => setVisible(false)}
-                    style={styles.footerBtn}
+                    style={[styles.footerBtn, isWeb && styles.webFooterBtn]}
                   >
                     <Text style={styles.footerBtnTextSecondary}>Đóng</Text>
                   </Pressable>
@@ -607,6 +608,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 4,
   },
+  webNavBtn: { minWidth: 32, minHeight: 36 },
   navBtnText: {
     fontFamily: font.family,
     fontSize: 16,
@@ -632,6 +634,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     outlineWidth: 0,
   },
+  webQuickInput: { height: 40 },
   quickApplyBtn: {
     minHeight: 48,
     paddingHorizontal: 12,
@@ -640,6 +643,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: color.primary,
   },
+  webQuickApplyBtn: { minHeight: 40 },
   quickApplyText: {
     fontFamily: font.family,
     fontSize: 16,
@@ -657,6 +661,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  webWeekCell: { width: '14.2857%' },
   weekText: {
     fontFamily: font.family,
     fontSize: 16,
@@ -677,6 +682,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 6,
   },
+  webDayCell: { width: '14.2857%', height: 36 },
   dayCellToday: {
     backgroundColor: '#DBEAFE',
   },
@@ -721,6 +727,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 4,
   },
+  webFooterBtn: { minHeight: 40, paddingVertical: 8 },
   footerBtnTextPrimary: {
     fontFamily: font.family,
     fontSize: 16,

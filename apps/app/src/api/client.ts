@@ -14,6 +14,7 @@ import { getStoredToken } from '../session-storage';
 import { File as ExpoFile } from 'expo-file-system';
 
 const apiRoot = (process.env.EXPO_PUBLIC_API_URL ?? defaultApiRoot()).replace(/\/$/, '');
+const productionApiRoot = 'https://vinacon-api.onrender.com/api/v1';
 type SessionInvalidCode = 'SESSION_EXPIRED' | 'UNAUTHENTICATED';
 let sessionInvalidHandler: ((code: SessionInvalidCode) => void) | null = null;
 
@@ -29,7 +30,9 @@ export function getApiUrl(path: string): string {
 }
 
 function defaultApiRoot(): string {
-  if (Platform.OS === 'web') return 'http://localhost:3000/api/v1';
+  if (Platform.OS === 'web') {
+    return __DEV__ ? 'http://localhost:3000/api/v1' : productionApiRoot;
+  }
 
   const hostUri = Constants.expoConfig?.hostUri;
   if (!hostUri) return 'http://localhost:3000/api/v1';

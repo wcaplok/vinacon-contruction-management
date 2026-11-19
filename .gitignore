@@ -6,3 +6,6 @@ backup/
 .expo/
 web-dist/
 .maestro/
+.vercel
+.env*
+.openidea/

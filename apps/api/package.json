@@ -21,7 +21,8 @@
     "expo-server-sdk": "^3",
     "exceljs": "^4",
     "pdfkit": "*",
-    "pino": "^9"
+    "pino": "^9",
+    "sharp": "^0.35"
   },
   "devDependencies": {
     "typescript": "^5",

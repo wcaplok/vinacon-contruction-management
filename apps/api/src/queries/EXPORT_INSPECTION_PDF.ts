@@ -78,12 +78,14 @@ export const EXPORT_INSPECTION_PDF: QueryHandler<'EXPORT_INSPECTION_PDF'> = asyn
       .execute(),
   ]);
 
+  // Một tệp ảnh mất trên đĩa (đổi máy chủ, khôi phục sao lưu thiếu thư mục storage) không được làm
+  // hỏng cả phiếu: bản ghi inspection_photo vẫn còn nên phiếu vẫn phải xuất, chỗ ảnh mất ghi chú
+  // "xem bản gốc trong hồ sơ điện tử" thay vì ném lỗi cho toàn bộ yêu cầu.
   const photos = await Promise.all(photoRows.map(async (photo) => {
-    const file = await PHOTO(ctx, { fileKey: photo.fileKey });
-    if (!isPhotoContent(file)) throw new ApiError('NOT_FOUND', 'Không tìm thấy tệp ảnh kiểm');
+    const file = await readPhotoBytes(ctx, photo.fileKey);
     return {
-      bytes: file.bytes,
-      mimeType: file.mimeType,
+      bytes: file?.bytes ?? null,
+      mimeType: file?.mimeType ?? photo.mimeType,
       caption: photo.criterionContent ?? 'Ảnh kiểm chung',
       takenAt: toDate(photo.takenAt),
       criterionId: photo.criterionId === null ? null : Number(photo.criterionId),
@@ -137,10 +139,19 @@ function effectiveApplyStatus(value: string, wasApplied: boolean): ApplyStatus {
   return value as ApplyStatus;
 }
 
-function isPhotoContent(value: unknown): value is { bytes: Uint8Array; mimeType: string } {
-  if (typeof value !== 'object' || value === null) return false;
-  const photo = value as { bytes?: unknown; mimeType?: unknown };
-  return photo.bytes instanceof Uint8Array && typeof photo.mimeType === 'string';
+async function readPhotoBytes(
+  ctx: Parameters<QueryHandler<'EXPORT_INSPECTION_PDF'>>[0],
+  fileKey: string,
+): Promise<{ bytes: Uint8Array; mimeType: string } | null> {
+  try {
+    const file = await PHOTO(ctx, { fileKey });
+    if (typeof file !== 'object' || file === null) return null;
+    const photo = file as { bytes?: unknown; mimeType?: unknown };
+    if (!(photo.bytes instanceof Uint8Array) || typeof photo.mimeType !== 'string') return null;
+    return { bytes: photo.bytes, mimeType: photo.mimeType };
+  } catch {
+    return null;
+  }
 }
 
 function toDate(value: Date | string): Date {

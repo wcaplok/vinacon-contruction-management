@@ -131,7 +131,25 @@ function toCellValue(value: unknown): ExcelJS.CellValue {
     return value;
   }
   if (typeof value === 'number' || typeof value === 'boolean' || value instanceof Date) return value;
+  // Mảng đối tượng (ảnh kiểm, tiêu chí lỗi) không được đổ nguyên JSON vào một ô: chuỗi dài quá
+  // 32.767 ký tự làm ExcelJS hỏng cả tệp, và nội dung cũng không đọc được. Ghi số lượng kèm
+  // đường dẫn ảnh để người đọc mở lại trong hồ sơ điện tử.
+  if (Array.isArray(value)) return summarizeArray(value);
   return JSON.stringify(value);
+}
+
+function summarizeArray(value: unknown[]): string {
+  if (value.length === 0) return '';
+  const photos = value.filter((item) => isRecord(item) && typeof item.url === 'string');
+  if (photos.length === value.length) {
+    return photos.map((item) => String((item as Record<string, unknown>).url)).join('; ');
+  }
+  const labels = value.map((item) => {
+    if (!isRecord(item)) return String(item);
+    const content = item.content ?? item.name ?? item.code ?? item.fileKey;
+    return content === undefined ? JSON.stringify(item) : String(content);
+  });
+  return labels.join('; ');
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

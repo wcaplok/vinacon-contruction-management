@@ -1,0 +1,43 @@
+# Cấu hình Render cho service API (docs/12 mục 6).
+#
+# Vì sao có tệp này: ảnh kiểm chỉ nằm trên đĩa, bản ghi `inspection_photo` nằm trong CSDL. Hệ tệp
+# của service Render là tạm thời — mỗi lần deploy hoặc khởi động lại là mất sạch — nên ảnh hiện
+# "Không tải được ảnh kiểm tra" dù CSDL vẫn còn dòng. Disk dưới đây gắn một ổ ngoài vào /var/data
+# và STORAGE_DIR trỏ vào đó, nên ảnh sống qua các lần deploy.
+#
+# Lưu ý: Disk của Render là tính năng trả phí, gói Free không có. Không gắn được Disk thì phải chấp
+# nhận ảnh mất sau mỗi lần deploy, hoặc chuyển sang lưu ảnh ngoài (S3/MinIO) — việc đổi Q12 phải
+# sửa docs/00 trước.
+services:
+  - type: web
+    name: vinacon-api
+    runtime: node
+    plan: starter
+    region: singapore
+    branch: main
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @vinacon/api build
+    startCommand: node apps/api/dist/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      - key: RUN_JOBS
+        value: 'true'
+      - key: ALLOW_MISSING_HANDLERS
+        value: 'false'
+      # Ảnh kiểm nằm trên Disk, không nằm trong thư mục triển khai.
+      - key: STORAGE_DIR
+        value: /var/data/storage
+      # Đặt trong Dashboard Render, không đưa connection string vào kho mã.
+      - key: DATABASE_URL
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: EXPO_ACCESS_TOKEN
+        sync: false
+    disk:
+      name: vinacon-storage
+      mountPath: /var/data
+      sizeGB: 1

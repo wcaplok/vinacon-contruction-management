@@ -46,7 +46,8 @@ Thông báo không đổi trạng thái của đối tượng nào (BR-16, FR-51
 
 - Tác vụ `push-sender` chạy mỗi 30 giây (tách khỏi chu kỳ 5 phút để đạt ≤ 1 phút): lấy `notification` có `needs_push AND pushed_at IS NULL AND push_error IS NULL`, tạo trong 24 giờ qua; với mỗi dòng lấy `push_token` của mọi phiên Mobile đang mở của người nhận; gửi qua Expo Push (`expo-server-sdk`, gom 100 tin một lượt).
 - Gửi được: `pushed_at = now()`. Không có phiên Mobile có `push_token` hoặc Expo báo lỗi vĩnh viễn (`DeviceNotRegistered`): `push_error` = lý do (thông báo vẫn ở trong ứng dụng, FR-51 (4)). Lỗi tạm thời: để lần sau, quá 3 lần thì ghi `push_error`.
-- Dữ liệu gửi kèm: `{ notificationId, objectType, objectId, projectId }` để app mở thẳng đối tượng (GD-11). Tiêu đề: tên dự án; nội dung: `content`.
+- Dữ liệu gửi kèm: `{ notificationId, objectType, objectId, projectId }` để app mở thẳng đối tượng (GD-11). Tiêu đề: tên dự án; phụ đề: nhãn loại việc theo `event_code` (`eventSubtitles` trong `push-sender.ts`); nội dung: `content`.
+- Trường bắt buộc để thông báo hiện trên thanh thông báo của điện thoại: `channelId: 'default'` (Android 8+ chặn im lặng nếu tin nhắn không trỏ tới kênh đã tạo trong app), `sound: 'default'`, `priority: 'high'` (Android chỉ bật heads-up khi ưu tiên cao). Phía app: `setNotificationHandler` đặt ở phạm vi module trong `PushNotificationService.tsx` (không trong `useEffect`, để kịp khi app khởi động từ thông báo) với `priority: MAX`; kênh Android tạo trong effect riêng, không phụ thuộc việc đăng ký token thành công; `app.json` khai `defaultChannel: "default"` cho plugin `expo-notifications`.
 
 ## 4. Tác vụ định kỳ
 

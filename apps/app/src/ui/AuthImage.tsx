@@ -40,7 +40,9 @@ export function AuthImage({
           if (!cancelled) setUri(objectUrl);
           return;
         }
-        const name = path.split('/').slice(-1)[0] ?? 'photo.jpg';
+        // Tên tệp cache phải giữ cả đường dẫn: hai ảnh khác thư mục có thể trùng tên tệp, lấy
+        // basename là ảnh này ghi đè ảnh kia và hộp xem ảnh hiện sai ảnh.
+        const name = path.split('/').filter(Boolean).map((segment) => segment.replace(/[^A-Za-z0-9._-]/g, '_')).join('-');
         const target = new File(Paths.cache, `photo-${name}`);
         if (!target.exists) {
           await File.downloadFileAsync(getApiUrl(path), target, { headers, idempotent: true });

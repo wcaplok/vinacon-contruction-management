@@ -16,6 +16,7 @@ Node 22 LTS, pnpm 9+ (`corepack enable`), Docker Desktop (PostgreSQL), Android S
 | `expo-server-sdk` | api | 3.x |
 | `exceljs` | api | 4.x |
 | `pdfkit` | api | 0.x mới nhất |
+| `sharp` | api | 0.35.x (giải mã WebP sang PNG khi nhúng ảnh vào phiếu PDF; kèm libvips, không cần gói hệ thống) |
 | `pino` | api (log) | 9.x |
 | `vitest`, `tsx`, `typescript` | mọi gói | 3.x, 4.x, 5.x |
 | Expo SDK và thư viện `expo-*` | app | bản ổn định mới nhất lúc khởi tạo, cài bằng `npx expo install` |
@@ -104,7 +105,9 @@ pnpm dev:app                            # w: Web; a: Android
 
 - Web (Vercel): https://vinacon-web.vercel.app
 - API (Render): https://vinacon-api.onrender.com; kiểm tra sức khỏe tại `/health`. `WEB_ORIGIN` được đặt theo origin của Web. Gói Render Free có thể cold-start sau thời gian nhàn rỗi.
-- Ảnh kiểm trên Render: hệ tệp của service API là tạm thời, mỗi lần deploy lại hoặc khởi động lại sẽ xóa ảnh trong `STORAGE_DIR`, còn bản ghi `inspection_photo` trong CSDL vẫn giữ nên ảnh hiện "Không tải được ảnh kiểm tra". Cần gói trả phí có Persistent Disk (Render Free không có): tạo Disk gắn tại `/var/data`, đặt biến môi trường `STORAGE_DIR=/var/data/storage` cho service API rồi deploy lại. Chỉ ảnh chụp sau khi gắn Disk mới được giữ; ảnh đã mất không khôi phục được.
+- Ảnh kiểm trên Render: hệ tệp của service API là tạm thời, mỗi lần deploy lại hoặc khởi động lại sẽ xóa ảnh trong `STORAGE_DIR`, còn bản ghi `inspection_photo` trong CSDL vẫn giữ nên ảnh hiện "Không tải được ảnh kiểm tra". Cách chặn: `render.yaml` ở gốc kho mã khai báo Disk `vinacon-storage` gắn tại `/var/data` và đặt `STORAGE_DIR=/var/data/storage`; Disk là tính năng trả phí, gói Free không có. Chỉ ảnh chụp sau khi gắn Disk mới được giữ; ảnh đã mất chỉ khôi phục được từ `backup/` (mục 7).
+- Kiểm chứng sau khi deploy: log khởi động của service API phải có dòng `[storage] Thư mục ảnh kiểm: /var/data/storage`. Nếu thấy `[storage] STORAGE_DIR="..." là đường dẫn tương đối` thì Disk chưa gắn và ảnh vẫn sẽ mất sau lần deploy kế tiếp. Nếu thấy `[storage] Không ghi được thư mục ảnh kiểm` thì ổ đã gắn nhưng service không có quyền ghi.
+- `ensureStorage()` trong `apps/api/src/config.ts` chạy trước khi mở cổng: tạo thư mục, ghi thử rồi đọc lại, in đường dẫn tuyệt đối và cảnh báo khi `STORAGE_DIR` là đường dẫn tương đối. Cấu hình sai hiện ra lúc khởi động thay vì đợi tới lúc QC mở ảnh.
 - CSDL (Render PostgreSQL 16): dịch vụ `vinacon-db`, database `vinacon_db`; ứng dụng kết nối bằng `DATABASE_URL` lưu trong biến môi trường của service API. Không đưa connection string hoặc credential vào GitHub.
 - Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`, version `1.0.0`; APK cài nội bộ được đính kèm ở [GitHub Release v1.0.0](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.0).
 

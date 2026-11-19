@@ -74,6 +74,7 @@ export default function InspectionRequestScreen() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ photos: InspectionPhotoEntry[]; index: number } | null>(null);
+  const [failedPhotos, setFailedPhotos] = useState<Record<string, boolean>>({});
 
   useEffect(() => { draftRef.current = draft; }, [draft]);
 
@@ -294,7 +295,12 @@ export default function InspectionRequestScreen() {
                 onPress={() => setViewer({ photos: previousPhotos, index })}
                 style={styles.photoItem}
               >
-                <AuthImage path={photo.url} token={token} style={styles.previousImage} />
+                {failedPhotos[photo.fileKey] ? <Text style={styles.photoFallback}>Không tải được ảnh kiểm.</Text> : <AuthImage
+                  path={photo.url}
+                  token={token}
+                  style={styles.previousImage}
+                  onError={() => setFailedPhotos((current) => ({ ...current, [photo.fileKey]: true }))}
+                />}
                 <Text style={styles.photoTime}>{fmtDateTime(photo.takenAt)}</Text>
                 <Text style={styles.photoOpen}>Xem ảnh lớn</Text>
               </Pressable>
@@ -456,6 +462,7 @@ const styles = StyleSheet.create({
   photoItem: { width: 112, gap: 4 },
   draftImage: { width: 112, height: 84, borderRadius: 8, backgroundColor: '#E5E7EB' },
   previousImage: { width: 112, height: 84, borderRadius: 8, backgroundColor: '#E5E7EB' },
+  photoFallback: { width: 112, height: 84, borderRadius: 8, backgroundColor: '#E5E7EB', color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24, textAlign: 'center', textAlignVertical: 'center' },
   photoTime: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   photoOpen: { color: color.primary, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   removePhoto: { alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 },

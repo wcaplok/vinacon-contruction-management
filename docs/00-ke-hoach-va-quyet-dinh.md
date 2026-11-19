@@ -30,7 +30,7 @@ Bộ thiết kế này không thêm nghiệp vụ. Chỗ tài liệu đã khóa 
 | Q10 | Tác vụ định kỳ | `node-cron` chạy trong tiến trình máy chủ, chu kỳ 5 phút | NFR-02 (≤ 15 phút); không cần hàng đợi riêng | Redis + BullMQ: thêm hạ tầng |
 | Q11 | Thông báo đẩy | Expo Push Service (`expo-server-sdk`) | Một API cho Android và iOS (DP-01) | FCM/APNs trực tiếp: hai cấu hình |
 | Q12 | Lưu ảnh kiểm | Thư mục `storage/` trên máy chủ, tên tệp = `file_key` trong `inspection_photo` | Đơn giản, sao lưu cùng CSDL (NFR-11) | S3/MinIO: thêm dịch vụ |
-| Q13 | Xuất file | Excel: `exceljs`; PDF: `pdfkit`, nhúng phông theo mẫu (Noto Sans hoặc serif Times New Roman-compatible, đủ dấu tiếng Việt) | Chạy thuần Node | Puppeteer: nặng |
+| Q13 | Xuất file | Excel: `exceljs`; PDF: `pdfkit`, nhúng phông theo mẫu (Noto Sans hoặc serif Times New Roman-compatible, đủ dấu tiếng Việt); giải mã ảnh WebP sang PNG khi nhúng phiếu: `sharp` | Chạy thuần Node; `pdfkit` chỉ đọc JPEG/PNG nên ảnh WebP phải chuyển trước khi vẽ, `sharp` có libvips sẵn nên không cần cài thêm gói hệ thống | Puppeteer: nặng; `jimp`: thuần JS, chậm hơn nhiều với ảnh 1 MB |
 | Q14 | Giao diện app | Thành phần tự viết theo TP-01–TP-11 bằng `StyleSheet` của React Native, bảng màu ở `theme.ts` | Đúng đặc tả giao diện, không phụ thuộc thư viện UI | React Native Paper, NativeWind: kéo theo quy ước riêng, dễ lệch Figma |
 | Q15 | Gọi API, bộ nhớ đệm | TanStack Query | Phổ biến, tự làm mới dữ liệu sau lệnh | Redux: nhiều mã khuôn |
 | Q16 | Biểu mẫu | react-hook-form + zod resolver | Dùng lại lược đồ của Q6 | — |

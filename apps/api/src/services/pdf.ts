@@ -56,7 +56,8 @@ export interface InspectionPdfInput {
     defectDescription: string | null;
   }>;
   photos: Array<{
-    bytes: Uint8Array;
+    /** null khi tệp ảnh không còn trên đĩa; phiếu vẫn xuất và ghi chú thay ảnh. */
+    bytes: Uint8Array | null;
     mimeType: string;
     caption: string;
     takenAt: Date;
@@ -68,6 +69,9 @@ export interface InspectionPdfInput {
 
 export async function createInspectionPdf(input: InspectionPdfInput): Promise<ExportFile> {
   const [regularFont, boldFont] = await resolveSerifFonts();
+  // pdfkit chỉ giải mã JPEG/PNG, mà ảnh kiểm có thể là WebP (trình duyệt và một số máy Android
+  // chụp ra WebP). Chuyển sẵn sang PNG ở đây để phần vẽ ảnh vẫn chạy đồng bộ.
+  const photos = await preparePhotos(input.photos);
   const doc = new PDFDocument({
     size: 'A4',
     margin: 0,
@@ -86,9 +90,9 @@ export async function createInspectionPdf(input: InspectionPdfInput): Promise<Ex
 
   drawPageHeading(doc, input, false);
   drawMetadata(doc, input);
-  drawConclusion(doc, input);
-  drawCriteriaTable(doc, input);
-  drawPhotos(doc, input);
+  drawConclusion(doc, { ...input, photos });
+  drawCriteriaTable(doc, { ...input, photos });
+  drawPhotos(doc, { ...input, photos });
   if (input.remark?.trim()) {
     drawSectionTitle(doc, input, 'Nhận xét');
     drawParagraph(doc, input, input.remark);
@@ -375,6 +379,10 @@ function drawPhotoCard(
   const imageY = y + 15;
   const imageWidth = width - 12;
   const usableImageHeight = imageHeight - 20;
+  if (photo.bytes === null) {
+    drawPhotoNotice(doc, imageX, imageY, imageWidth, usableImageHeight, 'Không tìm thấy tệp ảnh; xem bản gốc trong hồ sơ điện tử');
+    return;
+  }
   if (photo.mimeType === 'image/jpeg' || photo.mimeType === 'image/png') {
     try {
       doc.image(Buffer.from(photo.bytes), imageX, imageY, {
@@ -386,7 +394,7 @@ function drawPhotoCard(
       drawPhotoNotice(doc, imageX, imageY, imageWidth, usableImageHeight, 'Không thể đọc ảnh; xem bản gốc trong hồ sơ điện tử');
     }
   } else {
-    // Cần xác thực khi khảo sát thực tế: ảnh WebP có cần chuyển đổi để nhúng trực tiếp vào PDF không?
+    // docs/09 mục 7: WebP không nhúng vào PDF, ghi chú mở bản gốc trong hồ sơ điện tử.
     drawPhotoNotice(doc, imageX, imageY, imageWidth, usableImageHeight, 'Ảnh WebP · mở trong hồ sơ điện tử');
   }
 }
@@ -404,6 +412,30 @@ function drawPhotoCaption(
     doc.font(regularFace).fontSize(8).fillColor(ink)
       .text(line, leftMargin, doc.y, { width: contentWidth, lineBreak: false });
     doc.y += 10;
+  }
+}
+
+/**
+ * Chuẩn hóa ảnh trước khi vẽ: pdfkit chỉ giải mã JPEG/PNG nên ảnh WebP được chuyển sang PNG.
+ * Ảnh không chuyển được giữ `bytes: null` để phiếu ghi chú thay vì hỏng cả phiếu.
+ */
+async function preparePhotos(
+  photos: InspectionPdfInput['photos'],
+): Promise<InspectionPdfInput['photos']> {
+  return Promise.all(photos.map(async (photo) => {
+    if (photo.bytes === null || photo.mimeType !== 'image/webp') return photo;
+    const png = await webpToPng(photo.bytes);
+    return png === null ? { ...photo, bytes: null } : { ...photo, bytes: png, mimeType: 'image/png' };
+  }));
+}
+
+async function webpToPng(bytes: Uint8Array): Promise<Uint8Array | null> {
+  try {
+    const { default: sharp } = await import('sharp');
+    const png = await sharp(Buffer.from(bytes)).png().toBuffer();
+    return new Uint8Array(png);
+  } catch {
+    return null;
   }
 }
 

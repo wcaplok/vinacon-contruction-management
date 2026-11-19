@@ -13,6 +13,29 @@ const easProjectId = Constants.expoConfig?.extra?.eas?.projectId
   ?? Constants.easConfig?.projectId
   ?? process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 
+/** Kênh thông báo Android; trùng `channelId` máy chủ gửi kèm (apps/api/src/jobs/push-sender.ts). */
+const androidChannelId = 'default';
+
+/**
+ * Đặt handler ở phạm vi module, không trong `useEffect`: thông báo có thể tới lúc app còn đang khởi
+ * động (chạm thông báo để mở app), khi đó effect chưa chạy và handler chưa có nên hệ thống không
+ * hiện banner. Chạy ngay khi module được nạp là luôn kịp.
+ */
+if (Platform.OS !== 'web' && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient) {
+  void import('expo-notifications').then((module) => {
+    module.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+        shouldShowBanner: true,
+        shouldShowList: true,
+        // Android chỉ bật heads-up (banner nổi trên thanh trạng thái) khi độ ưu tiên là MAX.
+        priority: module.AndroidNotificationPriority.MAX,
+      }),
+    });
+  }).catch(() => undefined);
+}
+
 export function PushNotificationService() {
   const { token, me } = useSession();
   const router = useRouter();
@@ -24,14 +47,6 @@ export function PushNotificationService() {
     if (Platform.OS === 'web' || Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return;
     let active = true;
     void import('expo-notifications').then((module) => {
-      module.setNotificationHandler({
-        handleNotification: async () => ({
-          shouldPlaySound: true,
-          shouldSetBadge: false,
-          shouldShowBanner: true,
-          shouldShowList: true,
-        }),
-      });
       if (active) setNotifications(module);
     }).catch(() => undefined);
     return () => {
@@ -61,6 +76,22 @@ export function PushNotificationService() {
     return () => subscription.remove();
   }, [notifications, openNotification]);
 
+  // Kênh Android phải tồn tại trước khi có thông báo nào tới, không phụ thuộc việc đăng ký token
+  // thành công: máy chủ luôn gửi kèm channelId 'default', thiếu kênh là Android 8+ chặn im lặng.
+  useEffect(() => {
+    if (!notifications || Platform.OS !== 'android') return;
+    void notifications.setNotificationChannelAsync(androidChannelId, {
+      name: 'Thông báo',
+      description: 'Thông báo công việc, kiểm tra chất lượng và vướng mắc',
+      importance: notifications.AndroidImportance.MAX,
+      sound: 'default',
+      vibrationPattern: [0, 250, 250, 250],
+      enableVibrate: true,
+      showBadge: true,
+      lockscreenVisibility: notifications.AndroidNotificationVisibility.PUBLIC,
+    }).catch(() => undefined);
+  }, [notifications]);
+
   useEffect(() => {
     if (!notifications || !token || me?.channel !== 'MOBILE' || !easProjectId) return;
     const devicePlatform = Platform.OS === 'ios' ? 'IOS' : 'ANDROID';
@@ -70,13 +101,6 @@ export function PushNotificationService() {
 
     void (async () => {
       try {
-        if (Platform.OS === 'android') {
-          await notifications.setNotificationChannelAsync('default', {
-            name: 'Thông báo',
-            importance: notifications.AndroidImportance.HIGH,
-          });
-        }
-
         let permission = await notifications.getPermissionsAsync();
         if (permission.status !== 'granted') permission = await notifications.requestPermissionsAsync();
         if (!active || permission.status !== 'granted') return;

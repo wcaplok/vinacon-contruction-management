@@ -195,7 +195,9 @@ async function requestDownload(path: string, fallbackName: string): Promise<void
   document.body.append(link);
   link.click();
   link.remove();
-  globalThis.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  // Thu hồi blob ngay ở nhịp kế tiếp là trình duyệt chưa kịp đọc xong nội dung và tệp không xuống.
+  // Giữ lại đủ lâu cho lượt tải bắt đầu rồi mới giải phóng bộ nhớ.
+  globalThis.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
 }
 
 function downloadFileName(disposition: string | null): string | null {

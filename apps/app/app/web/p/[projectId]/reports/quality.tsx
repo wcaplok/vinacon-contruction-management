@@ -429,6 +429,8 @@ function FailurePhotoModal({
   const slotWidth = Math.max(240, Math.min(592, width - 80));
   const scrollRef = useRef<ScrollView>(null);
   const photoCount = failure?.photos.length ?? 0;
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
+  useEffect(() => { setFailed({}); }, [failure]);
   function goTo(index: number) {
     const next = Math.max(0, Math.min(photoCount - 1, index));
     scrollRef.current?.scrollTo({ x: next * slotWidth, animated: true });
@@ -450,14 +452,15 @@ function FailurePhotoModal({
             <ScrollView ref={scrollRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={handleScroll} style={styles.photoScroller}>
               {failure.photos.map((photo, index) => (
                 <View key={`${photo.fileKey}-${index}`} style={[styles.photoSlot, { width: slotWidth }]}>
-                  {token ? <AuthImage
+                  {failed[photo.fileKey] ? <Text style={styles.photoFallback}>Không tải được ảnh kiểm.</Text> : <AuthImage
                     path={photo.url}
                     token={token}
                     channel="WEB"
                     resizeMode="contain"
                     style={styles.photoImage}
                     accessibilityLabel={`Ảnh kiểm ${index + 1} của ${failure.taskCode}`}
-                  /> : <ActivityIndicator color={color.primary} />}
+                    onError={() => setFailed((current) => ({ ...current, [photo.fileKey]: true }))}
+                  />}
                 </View>
               ))}
             </ScrollView>
@@ -552,6 +555,7 @@ const styles = StyleSheet.create({
   photoScroller: { flexGrow: 0, width: '100%', height: 360, backgroundColor: '#F3F4F6' },
   photoSlot: { height: 360, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F4F6' },
   photoImage: { width: '100%', height: '100%' },
+  photoFallback: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20, textAlign: 'center' },
   modalImageMeta: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 8 },
   modalFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 16 },
   closeButton: { minWidth: 84, height: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF' },

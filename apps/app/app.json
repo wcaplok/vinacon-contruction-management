@@ -4,7 +4,7 @@
     "icon": "./assets/vinacon-icon.png",
     "slug": "vinacon",
     "scheme": "vinacon",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "plugins": [
       "expo-router",
@@ -30,7 +30,7 @@
     },
     "android": {
       "package": "vn.vinacon.app",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/vinacon-icon.png",
         "backgroundColor": "#FFFFFF"

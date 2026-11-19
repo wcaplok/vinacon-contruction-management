@@ -1,4 +1,4 @@
-import type { Blocker, TaskDetailDto } from '@vinacon/shared';
+import type { Blocker, NotificationDto, TaskDetailDto } from '@vinacon/shared';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
@@ -239,6 +239,50 @@ describe('TC-42: Xác nhận Hoàn tất hoặc yêu cầu xem lại (FR-42)', (
     expect(readyNotice).toMatchObject({ eventCode: 'PREDECESSORS_READY', objectId: String(dependentId), needsPush: true });
     expect((await cmd(setup.leader, 'TASK_START', { taskId: dependentId })).response.status).toBe(200);
   });
+
+  it('42.7 báo đúng Tổ trưởng của Công việc chờ Tiếp nhận khi đủ việc tiền nhiệm', async () => {
+    const firstId = await createReportedTask('TC-42.7 Cốt thép móng M3');
+    const lastId = await createReportedTask('TC-42.7 Bu lông neo móng M3');
+    const dependentLeader = await login('0900000012', 'Vinacon2026', 'MOBILE');
+    const { id: crewId } = await db.selectFrom('crew').select('id').where('code', '=', 'TCP-01').executeTakeFirstOrThrow();
+    const dependentName = 'TC-42.7 Cốp pha móng M3';
+    const dependentId = await createAssignedTask(dependentName, [firstId, lastId], Number(crewId));
+    const readyNotices = db.selectFrom('notification')
+      .select(['id', 'recipient_id as recipientId', 'needs_push as needsPush'])
+      .where('event_code', '=', 'PREDECESSORS_READY').where('object_id', '=', String(dependentId));
+
+    expect((await cmd(setup.coordinator, 'TASK_CONFIRM_COMPLETE', { taskId: firstId })).response.status).toBe(200);
+    expect(await readyNotices.execute()).toEqual([]);
+
+    expect((await cmd(setup.coordinator, 'TASK_CONFIRM_COMPLETE', { taskId: lastId })).response.status).toBe(200);
+    expect((await db.selectFrom('task').select('status').where('id', '=', String(dependentId)).executeTakeFirstOrThrow()).status)
+      .toBe('AWAITING_ACCEPTANCE');
+    const notices = await readyNotices.execute();
+    expect(notices).toEqual([
+      { id: expect.any(String), recipientId: String(dependentLeader.accountId), needsPush: true },
+    ]);
+
+    const inbox = await q<{ items: NotificationDto[] }>(dependentLeader, 'NOTIFICATIONS', { pageSize: 20 });
+    expect(inbox.response.status).toBe(200);
+    expect(inbox.body.items.find((notice) => notice.id === Number(notices[0]?.id))).toMatchObject({
+      content: expect.stringContaining(`${dependentName} đã Hoàn tất đủ`),
+      target: { screen: 'MH-M02', params: { taskId: dependentId } },
+    });
+  });
+
+  it('42.8 báo một lần khi hai việc tiền nhiệm được xác nhận Hoàn tất đồng thời', async () => {
+    const firstId = await createReportedTask('TC-42.8 Cốt thép móng M4');
+    const secondId = await createReportedTask('TC-42.8 Bu lông neo móng M4');
+    const dependentId = await createAssignedTask('TC-42.8 Cốp pha móng M4', [firstId, secondId], setup.crewId);
+
+    const confirmations = await Promise.all([firstId, secondId].map((taskId) =>
+      cmd(setup.coordinator, 'TASK_CONFIRM_COMPLETE', { taskId })));
+    expect(confirmations.map(({ response }) => response.status)).toEqual([200, 200]);
+
+    const recipients = await db.selectFrom('notification').select('recipient_id as recipientId')
+      .where('event_code', '=', 'PREDECESSORS_READY').where('object_id', '=', String(dependentId)).execute();
+    expect(recipients).toEqual([{ recipientId: String(setup.leader.accountId) }]);
+  });
 });
 
 async function prepare(suffix: string): Promise<Setup> {
@@ -341,7 +385,7 @@ async function createReportedTask(name: string, predecessorIds: number[] = []): 
   return taskId;
 }
 
-async function createAcceptedTask(name: string, predecessorIds: number[] = []): Promise<number> {
+async function createAssignedTask(name: string, predecessorIds: number[], crewId: number): Promise<number> {
   const created = await cmd<Created>(setup.coordinator, 'TASK_CREATE', {
     projectId: setup.projectId,
     areaId: setup.areaId,
@@ -355,7 +399,12 @@ async function createAcceptedTask(name: string, predecessorIds: number[] = []): 
   });
   expect(created.response.status).toBe(200);
   const taskId = created.body.id;
-  expect((await cmd(setup.coordinator, 'TASK_ASSIGN', { taskIds: [taskId], crewId: setup.crewId })).response.status).toBe(200);
+  expect((await cmd(setup.coordinator, 'TASK_ASSIGN', { taskIds: [taskId], crewId })).response.status).toBe(200);
+  return taskId;
+}
+
+async function createAcceptedTask(name: string, predecessorIds: number[] = []): Promise<number> {
+  const taskId = await createAssignedTask(name, predecessorIds, setup.crewId);
   expect((await cmd(setup.leader, 'TASK_ACCEPT', { taskId })).response.status).toBe(200);
 
   for (const pointId of setup.beforePointIds) {

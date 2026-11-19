@@ -198,7 +198,10 @@ export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promis
         'dependent.name as taskName',
       ])
       .where('predecessor.predecessor_id', '=', String(ref.taskId))
-      .where('dependent.status', '=', 'ACCEPTED')
+      .where('dependent.status', 'in', ['AWAITING_ACCEPTANCE', 'ACCEPTED'])
+      // Khóa theo cùng thứ tự để lần xác nhận chờ khóa thấy các việc tiền nhiệm vừa Hoàn tất.
+      .orderBy('dependent.id')
+      .forNoKeyUpdate('dependent')
       .execute();
     for (const dependent of dependents) {
       const unfinishedPredecessor = await trx.selectFrom('task_predecessor as predecessor')

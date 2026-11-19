@@ -1,5 +1,5 @@
 // MH-W25 Truy vết Công việc
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   APPLY_STATUS_LABEL,
@@ -15,7 +15,7 @@ import {
   type TaskStatus,
   type TimelineItem,
 } from '@vinacon/shared';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { z } from 'zod';
 import { useQ } from '../../../../src/api/hooks';
 import { downloadInspectionPdf, getApiUrl } from '../../../../src/api/client';
@@ -26,6 +26,7 @@ import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
 import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
 import { StatusChip } from '../../../../src/ui/StatusChip';
 import { TaskStatusChip } from '../../../../src/ui/TaskStatusChip';
+import { clampPhotoIndex } from '../../../../src/ui/photo-navigation';
 import { color, font } from '../../../../src/ui/theme';
 
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W25')!;
@@ -335,8 +336,22 @@ function InspectionModal({ visible, detail, isLoading, error, token, width, acti
   onClose(): void;
 }) {
   const slotWidth = Math.max(240, Math.min(640, width - 96));
+  const photoScrollRef = useRef<ScrollView>(null);
     const [pdfExportError, setPdfExportError] = useState<string | null>(null);
     const [exportingPdf, setExportingPdf] = useState(false);
+
+  function handlePhotoScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
+    const photoCount = detail?.photos.length ?? 0;
+    const nextIndex = Math.round(event.nativeEvent.contentOffset.x / slotWidth);
+    onPhotoIndexChange(clampPhotoIndex(nextIndex, photoCount));
+  }
+
+  function navigateToPhoto(index: number): void {
+    if (!detail) return;
+    const nextIndex = clampPhotoIndex(index, detail.photos.length);
+    onPhotoIndexChange(nextIndex);
+    photoScrollRef.current?.scrollTo({ x: nextIndex * slotWidth, animated: true });
+  }
 
     async function exportPdf(): Promise<void> {
       if (!detail || exportingPdf) return;
@@ -380,13 +395,46 @@ function InspectionModal({ visible, detail, isLoading, error, token, width, acti
             </View>)}
           </View> : null}
           {detail.photos.length > 0 ? <>
-            <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(event) => onPhotoIndexChange(Math.round(event.nativeEvent.contentOffset.x / slotWidth))} style={styles.photoScroller}>
-              {detail.photos.map((photo, index) => <View key={`${photo.fileKey}-${index}`} style={[styles.photoSlot, { width: slotWidth }]}>
-                  <AuthorizedPhoto photo={photo} token={token} index={index} />
-              </View>)}
-            </ScrollView>
+            <View style={styles.photoStage}>
+              <ScrollView
+                ref={photoScrollRef}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                onScroll={handlePhotoScroll}
+                scrollEventThrottle={16}
+                onMomentumScrollEnd={handlePhotoScroll}
+                style={styles.photoScroller}
+              >
+                {detail.photos.map((photo, index) => <View key={`${photo.fileKey}-${index}`} style={[styles.photoSlot, { width: slotWidth }]}>
+                    <AuthorizedPhoto photo={photo} token={token} index={index} />
+                </View>)}
+              </ScrollView>
+              {detail.photos.length > 1 ? <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Ảnh trước"
+                  accessibilityState={{ disabled: activePhotoIndex === 0 }}
+                  disabled={activePhotoIndex === 0}
+                  onPress={() => navigateToPhoto(activePhotoIndex - 1)}
+                  style={[styles.photoArrowButton, styles.photoPreviousButton, activePhotoIndex === 0 && styles.photoArrowDisabled]}
+                >
+                  <Text style={styles.photoArrowText}>‹</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Ảnh sau"
+                  accessibilityState={{ disabled: activePhotoIndex >= detail.photos.length - 1 }}
+                  disabled={activePhotoIndex >= detail.photos.length - 1}
+                  onPress={() => navigateToPhoto(activePhotoIndex + 1)}
+                  style={[styles.photoArrowButton, styles.photoNextButton, activePhotoIndex >= detail.photos.length - 1 && styles.photoArrowDisabled]}
+                >
+                  <Text style={styles.photoArrowText}>›</Text>
+                </Pressable>
+              </> : null}
+            </View>
             <View style={styles.photoMetaRow}>
-              <Text style={styles.meta}>{`Ảnh ${activePhotoIndex + 1}/${detail.photos.length} · ${detail.photos[activePhotoIndex] ? formatTimelineDateTime(detail.photos[activePhotoIndex]!.takenAt) : ''}`}</Text>
+              <Text style={styles.meta}>{`Ảnh ${activePhotoIndex + 1}/${detail.photos.length} · ${detail.photos[activePhotoIndex] ? formatTimelineDateTime(detail.photos[activePhotoIndex]!.takenAt) : ''}${detail.photos.length > 1 ? ' · dùng mũi tên hoặc vuốt ngang để chuyển ảnh' : ''}`}</Text>
             </View>
             <PhotoCriterionNote detail={detail} photoIndex={activePhotoIndex} />
           </> : <Text style={styles.emptyPhoto}>Lần kiểm này chưa có ảnh.</Text>}
@@ -547,8 +595,14 @@ const styles = StyleSheet.create({
   criterionRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   criterionCopy: { flex: 1, gap: 3, minWidth: 0 },
   criterionTitle: { color: '#1A1A1A', fontFamily: font.family, fontSize: 13, lineHeight: 19, fontWeight: '600' },
+  photoStage: { position: 'relative', width: '100%' },
   photoScroller: { flexGrow: 0, width: '100%', height: 330, backgroundColor: '#F3F4F6' },
   photoSlot: { height: 330, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F4F6' },
+  photoArrowButton: { position: 'absolute', top: '50%', width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: 'rgba(17, 24, 39, 0.76)', zIndex: 2, transform: [{ translateY: -22 }] },
+  photoPreviousButton: { left: 12 },
+  photoNextButton: { right: 12 },
+  photoArrowDisabled: { opacity: 0.4 },
+  photoArrowText: { color: '#FFFFFF', fontFamily: font.family, fontSize: 34, lineHeight: 40, fontWeight: '700' },
   photoImage: { width: '100%', height: '100%' },
   photoMetaRow: { flexDirection: 'row', justifyContent: 'space-between' },
   photoNote: { gap: 3, padding: 10, borderRadius: 8, backgroundColor: '#F9FAFB' },

@@ -1,0 +1,5 @@
+.runtime/
+.avd/
+apps/app/android/
+apps/api/storage/
+Design/

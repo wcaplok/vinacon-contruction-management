@@ -33,4 +33,10 @@ describe('Issue 62: điều hướng ảnh kiểm', () => {
     expect(traceScreen).toContain('onScroll={handlePhotoScroll}');
     expect(traceScreen).toContain('dùng mũi tên hoặc vuốt ngang để chuyển ảnh');
   });
+
+  it('căn mỗi ảnh khớp chiều rộng khung và tạo khoảng cách giữa các nút hộp thoại', async () => {
+    const traceScreen = await readFile(join(repositoryRoot, 'apps/app/app/web/p/[projectId]/trace.tsx'), 'utf8');
+    expect(traceScreen).toContain('Math.min(712, width - 88)');
+    expect(traceScreen).toContain("modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12 }");
+  });
 });

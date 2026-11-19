@@ -335,7 +335,7 @@ function InspectionModal({ visible, detail, isLoading, error, token, width, acti
   onPhotoIndexChange(index: number): void;
   onClose(): void;
 }) {
-  const slotWidth = Math.max(240, Math.min(640, width - 96));
+  const slotWidth = Math.max(0, Math.min(712, width - 88));
   const photoScrollRef = useRef<ScrollView>(null);
     const [pdfExportError, setPdfExportError] = useState<string | null>(null);
     const [exportingPdf, setExportingPdf] = useState(false);
@@ -609,7 +609,7 @@ const styles = StyleSheet.create({
   photoNoteTitle: { color: '#1A1A1A', fontFamily: font.family, fontSize: 13, lineHeight: 19, fontWeight: '600' },
   photoNoteDefect: { color: '#991B1B', fontFamily: font.family, fontSize: 13, lineHeight: 19 },
   linkedIssues: { gap: 4 },
-  modalActions: { flexDirection: 'row', justifyContent: 'flex-end' },
+  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12 },
   headingReport: { minHeight: 36 },
   reportSubtitle: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   reportColumns: { width: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 24 },

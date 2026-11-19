@@ -4,6 +4,7 @@ import { ROLE_LABEL, ROLE_PRIORITY, SCREENS, WEB_MENU, type Role } from '@vinaco
 import { useSession } from '../session';
 import { ProjectPicker } from './ProjectPicker';
 import { NotificationBell } from './NotificationBell';
+import { matchesNavigationRoute } from './navigation-route';
 import { font } from './theme';
 
 export function WebShell() {
@@ -53,7 +54,7 @@ export function WebShell() {
             const traceSource = Array.isArray(traceFromScreen) ? traceFromScreen[0] : traceFromScreen;
             const active = pathname.endsWith('/trace') && traceSource
               ? item.screen === traceSource
-              : pathname === route || isProjectSetup;
+              : matchesNavigationRoute(pathname, route) || isProjectSetup;
             return <Text key={item.screen} onPress={() => router.push(route as never)} style={[styles.link, compactNavigation && styles.linkCompact, active && styles.active]}>{item.label}</Text>;
           })}
         </ScrollView>

@@ -521,6 +521,12 @@ export default function WebTaskDetailScreen() {
         setReopenMessage(error instanceof Error ? error.message : 'Không thể mở lại Công việc.');
       }
     }
+
+    function closeTaskDetail() {
+      if (router.canGoBack()) router.back();
+      else router.replace(`/web/p/${projectId}/tasks` as never);
+    }
+
   if (!Number.isSafeInteger(taskId) || taskId <= 0) return <Text style={styles.state}>Không tìm thấy Công việc.</Text>;
   if (taskQuery.isLoading) return <ActivityIndicator style={styles.loading} color={color.primary} />;
   if (taskQuery.error || !task) return <Text accessibilityRole="alert" style={styles.error}>{taskQuery.error instanceof Error ? taskQuery.error.message : 'Không tải được chi tiết Công việc.'}</Text>;
@@ -687,7 +693,10 @@ export default function WebTaskDetailScreen() {
             <View style={styles.detailSummary}>
               <View style={styles.detailTitleRow}>
                 <Text numberOfLines={2} style={styles.detailTaskTitle}>{task.code} {task.name}</Text>
-                <TaskStatusChip status={task.status} />
+                <View style={styles.detailTitleActions}>
+                  <TaskStatusChip status={task.status} />
+                  <Button size="compact" kind="secondary" label="Đóng" accessibilityLabel="Đóng chi tiết Công việc" onPress={closeTaskDetail} />
+                </View>
               </View>
               <Text style={styles.meta}>
                       {task.areaName} · {task.assignment?.crewName ?? 'Chưa giao Tổ'} · {fmtDue(task)}
@@ -1429,8 +1438,9 @@ const styles = StyleSheet.create({
     detailPanel: { width: '50%', minWidth: 0, gap: 16, paddingLeft: 24, borderLeftWidth: 1, borderColor: color.border },
     detailPanelNarrow: { width: '100%', paddingLeft: 0, paddingTop: 16, marginTop: 16, borderLeftWidth: 0, borderTopWidth: 1 },
     detailSummary: { gap: 16 },
-    detailTitleRow: { minHeight: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    detailTitleRow: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     detailTaskTitle: { flex: 1, minWidth: 0, color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+    detailTitleActions: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
       tabs: { minHeight: 64, flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, columnGap: 12, borderBottomWidth: 1, borderColor: color.border },
     tab: { minHeight: 28, justifyContent: 'flex-start', paddingHorizontal: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' },
     tabSelected: { borderBottomColor: color.primary },

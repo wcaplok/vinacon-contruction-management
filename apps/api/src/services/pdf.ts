@@ -88,7 +88,7 @@ export async function createInspectionPdf(input: InspectionPdfInput): Promise<Ex
     doc.on('error', rejectBuffer);
   });
 
-  drawPageHeading(doc, input, false);
+  drawPageHeading(doc, input);
   drawMetadata(doc, input);
   drawConclusion(doc, { ...input, photos });
   drawCriteriaTable(doc, { ...input, photos });
@@ -109,7 +109,7 @@ export async function createInspectionPdf(input: InspectionPdfInput): Promise<Ex
   };
 }
 
-function drawPageHeading(doc: PDFKit.PDFDocument, input: InspectionPdfInput, continued: boolean): void {
+function drawPageHeading(doc: PDFKit.PDFDocument, input: InspectionPdfInput): void {
   const x = leftMargin;
   const columnGap = 14;
   const columnWidth = (contentWidth - columnGap) / 2;
@@ -138,23 +138,6 @@ function drawPageHeading(doc: PDFKit.PDFDocument, input: InspectionPdfInput, con
   doc.moveTo(rightX + (columnWidth - mottoWidth) / 2, y + 23)
     .lineTo(rightX + (columnWidth + mottoWidth) / 2, y + 23)
     .lineWidth(0.45).strokeColor(ink).stroke();
-
-  if (continued) {
-    doc.font(regularFace).fontSize(7.8).fillColor(ink)
-      .text(`${input.projectCode} · ${input.taskCode}`, x, y + 32, {
-        width: contentWidth,
-        align: 'center',
-        lineBreak: false,
-      });
-    doc.font(boldFace).fontSize(10.5).fillColor(ink)
-      .text('Phiếu kết quả kiểm (tiếp theo)', x, y + 46, {
-        width: contentWidth,
-        align: 'center',
-        lineBreak: false,
-      });
-    doc.y = y + 68;
-    return;
-  }
 
   const locationLines = wrapText(doc, `Địa điểm: ${valueOrMissing(input.projectLocation)}`, columnWidth, 7.4, regularFace);
   locationLines.forEach((line, index) => {
@@ -233,7 +216,7 @@ function drawInfoGrid(doc: PDFKit.PDFDocument, input: InspectionPdfInput, rows: 
     ));
     const lineCount = Math.max(1, ...wrapped.map((lines) => lines.length));
     const height = Math.max(23, lineCount * 9.2 + 7);
-    ensureSpace(doc, input, height);
+    ensureSpace(doc, height);
     const y = doc.y;
     doc.rect(leftMargin, y, contentWidth, height).lineWidth(0.55).strokeColor(grid).stroke();
     let cellX = leftMargin;
@@ -268,7 +251,7 @@ function drawCriteriaTable(doc: PDFKit.PDFDocument, input: InspectionPdfInput): 
   const headerHeight = Math.max(24, ...headerLines.map((lines) => lines.length * 9.3 + 8));
 
   const drawHeader = () => drawTableRow(doc, headers, widths, headerLines, headerHeight, true);
-  ensureSpace(doc, input, headerHeight);
+  ensureSpace(doc, headerHeight);
   drawHeader();
 
   const rows = input.criteria.length > 0
@@ -288,7 +271,7 @@ function drawCriteriaTable(doc: PDFKit.PDFDocument, input: InspectionPdfInput): 
     let lineOffset = 0;
     while (lineOffset < lineCount) {
       if (doc.y + 22 > bodyBottom) {
-        addContinuationPage(doc, input);
+        addContinuationPage(doc);
         drawHeader();
       }
       const maxLines = Math.max(1, Math.floor((bodyBottom - doc.y - 7) / 9.3));
@@ -296,14 +279,14 @@ function drawCriteriaTable(doc: PDFKit.PDFDocument, input: InspectionPdfInput): 
       const segment = wrapped.map((lines) => lines.slice(lineOffset, lineOffset + segmentLineCount));
       const rowHeight = Math.max(22, segmentLineCount * 9.3 + 7);
       if (doc.y + rowHeight > bodyBottom) {
-        addContinuationPage(doc, input);
+        addContinuationPage(doc);
         drawHeader();
         continue;
       }
       drawTableRow(doc, cells, widths, segment, rowHeight, false);
       lineOffset += segmentLineCount;
       if (lineOffset < lineCount) {
-        addContinuationPage(doc, input);
+        addContinuationPage(doc);
         drawHeader();
       }
     }
@@ -347,7 +330,7 @@ function drawPhotos(doc: PDFKit.PDFDocument, input: InspectionPdfInput): void {
   const cardWidth = (contentWidth - gap) / 2;
   const imageHeight = 112;
   for (let index = 0; index < input.photos.length; index += 2) {
-    ensureSpace(doc, input, imageHeight + 16);
+    ensureSpace(doc, imageHeight + 16);
     const y = doc.y;
     const rowPhotos = input.photos.slice(index, index + 2);
     rowPhotos.forEach((photo, column) => {
@@ -408,7 +391,7 @@ function drawPhotoCaption(
   const caption = `Ảnh ${photoNumber}: ${valueOrMissing(photo.caption)} · chụp lúc ${formatDateTime(photo.takenAt)}`;
   const lines = wrapText(doc, caption, contentWidth, 8, regularFace);
   for (const line of lines) {
-    ensureSpace(doc, input, 11);
+    ensureSpace(doc, 11);
     doc.font(regularFace).fontSize(8).fillColor(ink)
       .text(line, leftMargin, doc.y, { width: contentWidth, lineBreak: false });
     doc.y += 10;
@@ -453,7 +436,7 @@ function drawPhotoNotice(doc: PDFKit.PDFDocument, x: number, y: number, width: n
 function drawParagraph(doc: PDFKit.PDFDocument, input: InspectionPdfInput, value: string): void {
   const lines = wrapText(doc, value, contentWidth, 9, regularFace);
   for (const line of lines) {
-    ensureSpace(doc, input, 13);
+    ensureSpace(doc, 13);
     doc.font(regularFace).fontSize(9).fillColor(ink)
       .text(line, leftMargin, doc.y, { width: contentWidth, lineBreak: false });
     doc.y += 12;
@@ -466,7 +449,7 @@ function drawSignatures(doc: PDFKit.PDFDocument, input: InspectionPdfInput): voi
   const gap = 18;
   const cellWidth = (contentWidth - gap) / 2;
   const rowHeight = 62;
-  ensureSpace(doc, input, rowHeight + 22);
+  ensureSpace(doc, rowHeight + 22);
   drawSectionTitle(doc, input, 'Xác nhận tại công trường');
   const y = doc.y + 2;
   roles.forEach((role, index) => {
@@ -482,7 +465,7 @@ function drawSignatures(doc: PDFKit.PDFDocument, input: InspectionPdfInput): voi
 }
 
 function drawSectionTitle(doc: PDFKit.PDFDocument, input: InspectionPdfInput, title: string): void {
-  ensureSpace(doc, input, 24);
+  ensureSpace(doc, 24);
   const y = doc.y;
   doc.font(boldFace).fontSize(9.5).fillColor(ink)
     .text(title, leftMargin, y, { width: contentWidth, lineBreak: false });
@@ -491,14 +474,14 @@ function drawSectionTitle(doc: PDFKit.PDFDocument, input: InspectionPdfInput, ti
   doc.y = y + 20;
 }
 
-function ensureSpace(doc: PDFKit.PDFDocument, input: InspectionPdfInput, needed: number): void {
+function ensureSpace(doc: PDFKit.PDFDocument, needed: number): void {
   if (doc.y + needed <= bodyBottom) return;
-  addContinuationPage(doc, input);
+  addContinuationPage(doc);
 }
 
-function addContinuationPage(doc: PDFKit.PDFDocument, input: InspectionPdfInput): void {
+function addContinuationPage(doc: PDFKit.PDFDocument): void {
   doc.addPage({ size: 'A4', margin: 0 });
-  drawPageHeading(doc, input, true);
+  doc.y = topMargin;
 }
 
 function drawFooters(doc: PDFKit.PDFDocument, input: InspectionPdfInput): void {

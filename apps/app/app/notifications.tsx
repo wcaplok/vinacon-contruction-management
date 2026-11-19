@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiClientError, runQuery } from '../src/api/client';
 import { useCmd, useQ } from '../src/api/hooks';
 import { notificationFeedSchema } from '../src/notifications';
-import { fmtDateTime } from '../src/format';
+import { fmtDateTime, fmtRelativeTime } from '../src/format';
 import { useSession } from '../src/session';
 import { color, font } from '../src/ui/theme';
 
@@ -19,6 +19,7 @@ export default function NotificationsScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const mobile = me?.channel === 'MOBILE';
+  const [now, setNow] = useState(() => new Date());
   const [page, setPage] = useState(1);
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [unavailableId, setUnavailableId] = useState<number | null>(null);
@@ -28,6 +29,11 @@ export default function NotificationsScreen() {
   const feed = parsed.success ? parsed.data : null;
   const markRead = useCmd('NOTIFICATION_MARK_READ', { invalidate: ['NOTIFICATIONS'] });
   const current = feed?.items.find((item) => item.id === unavailableId) ?? null;
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const openNotification = useCallback(async (notificationId: number) => {
     if (!feed || openingId !== null || !me) return;
@@ -226,7 +232,7 @@ export default function NotificationsScreen() {
                   ) : null}
                   {feed?.items.map((item) => {
                     const unread = item.readAt === null;
-                    const itemDate = fmtNotificationDate(item.createdAt);
+                    const itemDate = fmtRelativeTime(item.createdAt, now);
                     return (
                       <Pressable
                         key={item.id}
@@ -405,13 +411,3 @@ const styles = StyleSheet.create({
   dialogButtonText: { color: color.bg, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
 });
 
-function fmtNotificationDate(value: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return '';
-  return new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(date);
-}

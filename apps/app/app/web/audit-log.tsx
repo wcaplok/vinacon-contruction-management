@@ -4,7 +4,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, Text
 import { SCREENS } from '@vinacon/shared';
 import { z } from 'zod';
 import { useQ } from '../../src/api/hooks';
-import { fmtDate, fmtDateTime } from '../../src/format';
+import { fmtDateTime } from '../../src/format';
 import { useSession } from '../../src/session';
 import { DataTable, type DataColumn } from '../../src/ui/DataTable';
 import { DateField } from '../../src/ui/DateField';
@@ -110,8 +110,12 @@ export default function AuditLogScreen() {
 
   const columns: DataColumn<AuditRow>[] = [
     {
-      key: 'occurredAt', label: 'Thời điểm', width: 100,
-      render: (row) => <Text numberOfLines={1} accessibilityLabel={fullTimeLabel(row)} style={styles.cellText}>{fmtDate(row.occurredAt)}</Text>,
+      key: 'occurredAt', label: 'Thời điểm', width: 156,
+      render: (row) => (
+        <Text numberOfLines={1} accessibilityLabel={fullTimeLabel(row)} style={styles.cellText}>
+          {fmtDateTime(row.occurredAt)}
+        </Text>
+      ),
     },
     {
       key: 'actor', label: 'Người', width: 170,

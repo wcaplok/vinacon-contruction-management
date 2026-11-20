@@ -10,7 +10,6 @@ import { color } from './theme';
 
 /**
  * Câu hướng dẫn cố định của màn hình chưa được phân công (issue 54).
- * Tài khoản chưa gán dự án chỉ còn hai lối: liên hệ người phân công, hoặc đăng xuất.
  */
 const CONTACT_HINT = 'Vui lòng liên hệ Quản trị viên hoặc Quản lý dự án để được phân công vào dự án.';
 
@@ -44,6 +43,7 @@ export function NoProjectScreen() {
         <Text accessibilityRole="header" style={styles.title}>{MESSAGES.NO_PROJECT}</Text>
         <Text style={styles.hint}>{CONTACT_HINT}</Text>
         {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
+        <Button label="Tài khoản của tôi" kind="secondary" disabled={busy} onPress={() => router.push('/account')} style={styles.action} />
         <Button
           label={SESSION_END_REASON_LABEL.LOGOUT}
           kind="secondary"

@@ -1,6 +1,7 @@
 import { ApiClientError, runCommand, uploadInspectionPhoto } from '../api/client';
 import type { CommandInput } from '@vinacon/shared';
 import { File as ExpoFile } from 'expo-file-system';
+import { getStoredToken } from '../session-storage';
 import { removeInspectionDraft } from './inspection-draft';
 import {
   readOutbox,
@@ -10,18 +11,19 @@ import {
 
 const activeFlushes = new Map<number, Promise<void>>();
 
-export function flushOutbox(accountId: number): Promise<void> {
+export function flushOutbox(accountId: number, token: string | null): Promise<void> {
+  if (!token) return Promise.resolve();
   const current = activeFlushes.get(accountId);
   if (current) return current;
-  const flush = Promise.resolve().then(() => flushQueue(accountId)).finally(() => {
+  const flush = Promise.resolve().then(() => flushQueue(accountId, token)).finally(() => {
     if (activeFlushes.get(accountId) === flush) activeFlushes.delete(accountId);
   });
   activeFlushes.set(accountId, flush);
   return flush;
 }
 
-async function flushQueue(accountId: number): Promise<void> {
-  while (true) {
+async function flushQueue(accountId: number, token: string): Promise<void> {
+  while (await getStoredToken() === token) {
     const item = (await readOutbox(accountId))
       .filter((entry) => entry.status === 'PENDING' || entry.status === 'SENDING')
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt))[0];
@@ -40,7 +42,7 @@ async function flushQueue(accountId: number): Promise<void> {
             clientUuid: photo.clientUuid,
             requestId,
             deviceTime: photo.takenAt,
-          }) as { data?: { fileKey?: string } };
+          }, token) as { data?: { fileKey?: string } };
           const fileKey = response.data?.fileKey;
           if (!fileKey) throw new Error('Máy chủ không trả về khóa ảnh');
           uploaded.push({ fileKey, clientUuid: photo.clientUuid, takenAt: photo.takenAt,
@@ -48,7 +50,7 @@ async function flushQueue(accountId: number): Promise<void> {
         }
         commandInput.photos = uploaded;
       }
-      const result = await runCommand(item.command, commandInput as CommandInput<typeof item.command>);
+      const result = await runCommand(item.command, commandInput as CommandInput<typeof item.command>, token);
       if (isNotApplied(result)) {
         await cleanupInspectionLocalData(item);
         await updateOutboxItem(accountId, item.id, (current) => ({
@@ -105,7 +107,7 @@ async function cleanupInspectionLocalData(item: import('./queue').OutboxItem): P
     }
   }
   const requestId = Number(item.input.requestId);
-  if (Number.isSafeInteger(requestId) && requestId > 0) await removeInspectionDraft(requestId);
+  if (Number.isSafeInteger(requestId) && requestId > 0) await removeInspectionDraft(item.accountId, requestId);
 }
 
 function isNotApplied(value: unknown): value is { applied?: string; notAppliedReason?: string } {

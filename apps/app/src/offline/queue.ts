@@ -35,7 +35,8 @@ export async function readOutbox(accountId: number): Promise<OutboxItem[]> {
 }
 
 export async function hasPendingOutbox(accountId: number): Promise<boolean> {
-  return hasPendingOutboxItems(await readOutbox(accountId));
+  const items = await readOutbox(accountId);
+  return hasPendingOutboxItems(items) || items.some((item) => item.status === 'SENDING');
 }
 
 export function subscribeOutbox(listener: QueueListener): () => void {

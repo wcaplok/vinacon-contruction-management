@@ -142,8 +142,8 @@ Trên MH-C03, nút **Đánh dấu tất cả đã đọc** xuất hiện khi tà
 
 | Màn hình | Ghi chú |
 |---|---|
-| MH-C01 | Một biểu mẫu cho cả hai kênh; sai kênh báo ngay (mẫu 4.3); `must_change_password` → MH-C02 chế độ buộc đổi |
-| MH-C02 | `/account` mở được trực tiếp; Web và Mobile đều mở dạng hộp thoại; lỗi mật khẩu mới và nhập lại hiển thị ở trường tương ứng theo hợp đồng mật khẩu dùng chung |
+| MH-C01 | Dùng chung trên Web, Android và iOS. Chọn Ghi nhớ đăng nhập để lưu phiên trên thiết bị và thêm tên đăng nhập vào danh sách dùng lại. Phiên Web vẫn hết hạn sau 8 giờ không hoạt động. Khi bỏ chọn, Web giữ phiên trong thẻ hiện tại, Android và iOS giữ phiên đến khi tiến trình ứng dụng kết thúc. Sai kênh báo ngay theo mẫu 4.3. `must_change_password` dẫn đến MH-C02 ở chế độ buộc đổi. |
+| MH-C02 | `/account` mở dạng hộp thoại trên Web và Mobile. Chuyển tài khoản kết thúc phiên hiện tại và mở MH-C01, nơi người dùng có thể chọn tài khoản đã ghi nhớ rồi nhập mật khẩu. Nếu còn dữ liệu chờ gửi, ứng dụng yêu cầu xác nhận và giữ hàng chờ theo tài khoản. Lỗi mật khẩu mới và nhập lại hiển thị ở trường tương ứng theo hợp đồng dùng chung. |
 | MH-W01 | Mật khẩu tạm hiện một lần trong hộp kết quả có nút sao chép; khóa tài khoản hiện việc đang giữ trước khi xác nhận; sửa số điện thoại xóa thông báo lỗi trùng cũ |
 | MH-W02 | Thiếu Nghề hoặc Tổ trưởng khi tạo Tổ báo lỗi tiếng Việt ngay tại trường; mở xác nhận trạng thái Tổ xóa thông báo cũ |
 | MH-W07 | Cây hai cấp (dòng hạng mục thu gọn được, cột Trạng thái Đang dùng/Ngừng dùng); nút Xóa chỉ khi `canDelete` (GD-06), không thì Ngừng dùng; hộp Sửa khóa ô mã |
@@ -171,4 +171,4 @@ Trong **Tài khoản của tôi** (MH-C02), phần thông tin cá nhân hiện h
 
 ## 8. Thông báo đẩy trên máy
 
-Sau đăng nhập Mobile: xin quyền thông báo (`expo-notifications`), lấy Expo push token, gọi `AUTH_SET_PUSH_TOKEN`. Chạm thông báo đẩy: đọc `data.objectType`, `data.objectId`, `data.projectId`, đổi dự án đang chọn nếu khác, mở màn hình theo docs/05 mục 5, gọi `NOTIFICATION_MARK_READ`.
+Sau đăng nhập Mobile với phiên đã ghi nhớ: xin quyền thông báo (`expo-notifications`), lấy Expo push token, gọi `AUTH_SET_PUSH_TOKEN`. Phiên tạm dùng thông báo trong ứng dụng để thiết bị không tiếp tục nhận thông báo đẩy sau khi phiên biến mất. Chạm thông báo đẩy: đọc `data.objectType`, `data.objectId`, `data.projectId`, đổi dự án đang chọn nếu khác, mở màn hình theo docs/05 mục 5, gọi `NOTIFICATION_MARK_READ`.

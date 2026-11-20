@@ -61,6 +61,7 @@ export default function InspectionRequestScreen() {
   const requestId = Number(rawRequestId);
   const validRequestId = Number.isSafeInteger(requestId) && requestId > 0;
   const { me, token } = useSession();
+  const accountId = me?.accountId;
   const queryClient = useQueryClient();
   const netInfo = useNetInfo();
   const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
@@ -79,9 +80,10 @@ export default function InspectionRequestScreen() {
   useEffect(() => { draftRef.current = draft; }, [draft]);
 
   useFocusEffect(useCallback(() => {
+    if (accountId === undefined) return;
     let active = true;
     setDraftLoaded(false);
-    void readInspectionDraft(requestId).then((stored) => {
+    void readInspectionDraft(accountId, requestId).then((stored) => {
       if (!active) return;
       const next = stored ?? emptyDraft(requestId);
       draftRef.current = next;
@@ -89,34 +91,36 @@ export default function InspectionRequestScreen() {
       setDraftLoaded(true);
     });
     return () => { active = false; };
-  }, [requestId]));
+  }, [accountId, requestId]));
 
   useEffect(() => {
-    if (!draftLoaded || !liveDetail.success) return;
+    if (accountId === undefined || !draftLoaded || !liveDetail.success) return;
     const current = draftRef.current;
     const next = { ...current, cachedDetail: liveDetail.data };
     draftRef.current = next;
     setDraft(next);
-    void saveInspectionDraft(next);
-  }, [draftLoaded, query.data]);
+    void saveInspectionDraft(accountId, next);
+  }, [accountId, draftLoaded, query.data]);
 
   const cachedDetail = inspectionRequestSchema.safeParse(draft.cachedDetail);
   const detail: InspectionRequest | null = liveDetail.success ? liveDetail.data : cachedDetail.success ? cachedDetail.data : null;
 
   function updateDraft(update: (current: InspectionDraft) => InspectionDraft): void {
+    if (accountId === undefined) return;
     const next = update(draftRef.current);
     draftRef.current = next;
     setDraft(next);
-    void saveInspectionDraft(next).catch(() => setErrorMessage('Không lưu được nháp trên thiết bị.'));
+    void saveInspectionDraft(accountId, next).catch(() => setErrorMessage('Không lưu được nháp trên thiết bị.'));
     setStatusMessage(null);
   }
 
   async function saveDraft(): Promise<void> {
+    if (accountId === undefined) return;
     const next = { ...draftRef.current, ...(detail ? { cachedDetail: detail } : {}), updatedAt: new Date().toISOString() };
     try {
       draftRef.current = next;
       setDraft(next);
-      await saveInspectionDraft(next);
+      await saveInspectionDraft(accountId, next);
       setStatusMessage('Đã lưu nháp trên thiết bị.');
       setErrorMessage(null);
     } catch {
@@ -188,7 +192,7 @@ export default function InspectionRequestScreen() {
         label: `Ghi kết quả kiểm · ${detail.task.code}`,
       });
       if (connected) {
-        await flushOutbox(me.accountId);
+        await flushOutbox(me.accountId, token);
         await queryClient.invalidateQueries({ queryKey: ['INSPECTION_QUEUE'] });
       }
       const remaining = (await readOutbox(me.accountId)).find((item) => item.id === clientUuid);

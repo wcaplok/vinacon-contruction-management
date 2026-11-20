@@ -16,9 +16,9 @@ import { File as ExpoFile } from 'expo-file-system';
 const productionApiRoot = 'https://vinacon-api.onrender.com/api/v1';
 const apiRoot = (process.env.EXPO_PUBLIC_API_URL ?? defaultApiRoot()).replace(/\/$/, '');
 type SessionInvalidCode = 'SESSION_EXPIRED' | 'UNAUTHENTICATED';
-let sessionInvalidHandler: ((code: SessionInvalidCode) => void) | null = null;
+let sessionInvalidHandler: ((code: SessionInvalidCode, token: string) => void) | null = null;
 
-export function registerSessionInvalidHandler(handler: (code: SessionInvalidCode) => void): () => void {
+export function registerSessionInvalidHandler(handler: (code: SessionInvalidCode, token: string) => void): () => void {
   sessionInvalidHandler = handler;
   return () => {
     if (sessionInvalidHandler === handler) sessionInvalidHandler = null;
@@ -53,7 +53,9 @@ export class ApiClientError extends Error {
   }
 }
 
-export async function runCommand<C extends CommandCode>(code: C, input: CommandInput<C>): Promise<unknown> {
+export async function runCommand<C extends CommandCode>(
+  code: C, input: CommandInput<C>, authToken?: string,
+): Promise<unknown> {
   const def = COMMANDS[code];
   const parsed = def.input.parse(input) as CommandParsed<C>;
   const path = fillPath(def.path, parsed as Record<string, unknown>);
@@ -69,7 +71,7 @@ export async function runCommand<C extends CommandCode>(code: C, input: CommandI
   return request(path, {
     method: def.method,
     ...(hasBody ? { body: JSON.stringify(bodyData) } : {}),
-  });
+  }, authToken);
 }
 
 export async function runQuery<Q extends QueryCode>(code: Q, params: QueryParams<Q>, signal?: AbortSignal): Promise<unknown> {
@@ -91,8 +93,8 @@ export async function uploadInspectionPhoto(input: {
   clientUuid: string;
   requestId: number;
   deviceTime: string;
-}): Promise<unknown> {
-  const token = await getStoredToken();
+}, authToken?: string): Promise<unknown> {
+  const token = authToken ?? await getStoredToken();
   const headers: Record<string, string> = {
     'X-Channel': 'MOBILE',
     'X-App-Version': '1.0.0',
@@ -149,8 +151,8 @@ function fillPath(path: string, values: Record<string, unknown>): string {
   });
 }
 
-async function request(path: string, init: RequestInit): Promise<unknown> {
-  const token = await getStoredToken();
+async function request(path: string, init: RequestInit, authToken?: string): Promise<unknown> {
+  const token = authToken ?? await getStoredToken();
   const channel = Platform.OS === 'web' ? 'WEB' : 'MOBILE';
   const headers: Record<string, string> = {
     'X-Channel': channel,
@@ -163,7 +165,7 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
   if (!response.ok) {
     const parsed = errorBodySchema.safeParse(data);
     if (parsed.success) {
-      notifySessionInvalid(parsed.data.error.code);
+      notifySessionInvalid(parsed.data.error.code, token);
       throw new ApiClientError(response.status, parsed.data);
     }
     throw new Error('Lỗi máy chủ');
@@ -180,7 +182,7 @@ async function requestDownload(path: string, fallbackName: string): Promise<void
     const data: unknown = await response.json().catch(() => ({}));
     const parsed = errorBodySchema.safeParse(data);
     if (parsed.success) {
-      notifySessionInvalid(parsed.data.error.code);
+      notifySessionInvalid(parsed.data.error.code, token);
       throw new ApiClientError(response.status, parsed.data);
     }
     throw new Error('Không tải được tệp');
@@ -213,8 +215,8 @@ function downloadFileName(disposition: string | null): string | null {
   return /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? null;
 }
 
-export function notifySessionInvalid(code: string): void {
-  if (Platform.OS === 'web' && (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED')) {
-    sessionInvalidHandler?.(code);
+export function notifySessionInvalid(code: string, token: string | null): void {
+  if (token && Platform.OS === 'web' && (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED')) {
+    sessionInvalidHandler?.(code, token);
   }
 }

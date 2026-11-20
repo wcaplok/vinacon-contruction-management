@@ -211,7 +211,7 @@ export default function TaskDetailScreen() {
         return;
       }
       if (connected) {
-        await flushOutbox(me.accountId);
+        await flushOutbox(me.accountId, token);
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['TASK'] }),
           queryClient.invalidateQueries({ queryKey: ['MY_CREW_TASKS'] }),
@@ -235,7 +235,7 @@ export default function TaskDetailScreen() {
         return;
       }
       if (connected) {
-        await flushOutbox(me.accountId);
+        await flushOutbox(me.accountId, token);
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['TASK'] }),
           queryClient.invalidateQueries({ queryKey: ['MY_CREW_TASKS'] }),

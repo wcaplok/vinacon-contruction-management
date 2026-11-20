@@ -28,6 +28,7 @@ export default function InspectionCameraScreen() {
   const criterionIdValue = Array.isArray(rawCriterionId) ? rawCriterionId[0] : rawCriterionId;
   const requestedCriterionId = Number(criterionIdValue);
   const { me } = useSession();
+  const accountId = me?.accountId;
   const queryClient = useQueryClient();
   const cachedRequest = cachedRequestSchema.safeParse(queryClient.getQueryData(['INSPECTION_REQUEST', { requestId }]));
   const criteria = cachedRequest.success ? cachedRequest.data.criteria : [];
@@ -44,15 +45,16 @@ export default function InspectionCameraScreen() {
   }, [requestedCriterionId, criteria]);
 
   useEffect(() => {
+    if (accountId === undefined) return;
     let active = true;
-    void readInspectionDraft(requestId).then((stored) => {
+    void readInspectionDraft(accountId, requestId).then((stored) => {
       if (active) setDraft(stored ?? { requestId, criteria: {}, remark: '', photos: [], updatedAt: new Date().toISOString() });
     });
     return () => { active = false; };
-  }, [requestId]);
+  }, [accountId, requestId]);
 
   async function takePhoto(): Promise<void> {
-    if (!cameraRef.current || !cameraReady || saving || !draft || !validRequestId) return;
+    if (accountId === undefined || !cameraRef.current || !cameraReady || saving || !draft || !validRequestId) return;
     setSaving(true);
     setErrorMessage(null);
     try {
@@ -76,7 +78,7 @@ export default function InspectionCameraScreen() {
       };
       const next = { ...draft, photos: [...draft.photos, photo], updatedAt: new Date().toISOString() };
       setDraft(next);
-      await saveInspectionDraft(next);
+      await saveInspectionDraft(accountId, next);
     } catch (cause) {
       setErrorMessage(cause instanceof Error ? cause.message : 'Không lưu được ảnh kiểm.');
     } finally {

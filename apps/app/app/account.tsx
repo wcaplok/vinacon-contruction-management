@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { router, Stack } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { COMMANDS, ERROR_CODES, MESSAGES } from '@vinacon/shared';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { COMMANDS, ERROR_CODES, MESSAGES, SESSION_END_REASON_LABEL } from '@vinacon/shared';
 import { ApiClientError, runCommand } from '../src/api/client';
 import { hasPendingOutbox } from '../src/offline/queue';
 import { useSession } from '../src/session';
@@ -11,21 +11,18 @@ import { Field } from '../src/ui/Field';
 import { color } from '../src/ui/theme';
 
 // MH-C02: Tài khoản của tôi theo hợp đồng SCREENS.
+const exitLabels = { logout: SESSION_END_REASON_LABEL.LOGOUT, switch: 'Chuyển tài khoản' };
+type ExitAction = keyof typeof exitLabels;
+
 export default function AccountScreen() {
   const { me, refreshMe, signOut } = useSession();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordFieldErrors, setPasswordFieldErrors] = useState<{ newPassword?: string; confirmPassword?: string }>({});
-  const [pending, setPending] = useState(false);
-  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [confirmExit, setConfirmExit] = useState<ExitAction | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!me) return;
-    void hasPendingOutbox(me.accountId).then(setPending);
-  }, [me?.accountId]);
 
   async function changePassword() {
     const validation = COMMANDS.AUTH_CHANGE_PASSWORD.input.safeParse({ currentPassword, newPassword, confirmPassword });
@@ -55,16 +52,23 @@ export default function AccountScreen() {
     }
   }
 
-  async function logout() {
+  async function endSession(action: ExitAction, confirmed = false) {
+    if (!me || busy) return;
     setBusy(true);
+    setMessage(null);
+    setConfirmExit(null);
     try {
+      if (Platform.OS !== 'web' && !confirmed && await hasPendingOutbox(me.accountId)) {
+        setConfirmExit(action);
+        return;
+      }
       await signOut();
       router.replace('/login');
     } catch (error) {
-      setMessage(error instanceof ApiClientError ? error.message : 'Không thể đăng xuất khi chưa kết nối máy chủ.');
+      const label = exitLabels[action].toLowerCase();
+      setMessage(error instanceof ApiClientError ? error.message : `Không thể ${label}. Vui lòng kiểm tra kết nối rồi thử lại.`);
     } finally {
       setBusy(false);
-      setConfirmLogout(false);
     }
   }
 
@@ -97,6 +101,7 @@ export default function AccountScreen() {
             </View>
 
             {me.mustChangePassword ? <Text style={styles.notice}>{ERROR_CODES.PASSWORD_CHANGE_REQUIRED}</Text> : null}
+            <Button label={exitLabels.switch} kind="secondary" disabled={busy} onPress={() => void endSession('switch')} />
 
             <Text style={styles.section}>Đổi mật khẩu</Text>
             <Field
@@ -134,21 +139,18 @@ export default function AccountScreen() {
               onPress={() => void changePassword()}
             />
             <View style={styles.divider} />
-            <Button
-              label="Đăng xuất"
-              kind="secondary"
-              disabled={busy}
-              onPress={() => pending ? setConfirmLogout(true) : void logout()}
-            />
+            <Button label={exitLabels.logout} kind="secondary" disabled={busy} onPress={() => void endSession('logout')} />
           </ScrollView>
         </View>
       </View>
       <ConfirmDialog
-        visible={confirmLogout}
-        title="Đăng xuất"
-        message={MESSAGES.LOGOUT_WITH_QUEUE}
-        onCancel={() => setConfirmLogout(false)}
-        onConfirm={() => void logout()}
+        visible={confirmExit !== null}
+        title={exitLabels[confirmExit ?? 'logout']}
+        message={confirmExit === 'switch'
+          ? 'Còn dữ liệu chưa gửi. Dữ liệu vẫn được giữ trên thiết bị và sẽ tiếp tục gửi khi bạn đăng nhập lại tài khoản này.'
+          : MESSAGES.LOGOUT_WITH_QUEUE}
+        onCancel={() => setConfirmExit(null)}
+        onConfirm={() => { if (confirmExit) void endSession(confirmExit, true); }}
       />
     </>
   );

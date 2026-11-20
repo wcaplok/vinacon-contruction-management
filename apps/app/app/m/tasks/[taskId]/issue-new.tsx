@@ -43,7 +43,7 @@ export default function NewIssueScreen() {
   const netInfo = useNetInfo();
   const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
   const queryClient = useQueryClient();
-  const { me } = useSession();
+  const { me, token } = useSession();
   const taskQuery = useQ('TASK', { taskId }, { enabled: validTaskId && connected && me?.channel === 'MOBILE' });
   const liveTask = taskDetailSchema.safeParse(taskQuery.data);
   const cachedTask = taskDetailSchema.safeParse(queryClient.getQueryData(['TASK', { taskId }]));
@@ -114,7 +114,7 @@ export default function NewIssueScreen() {
           attempts: 0,
           label: `Ghi vướng mắc · ${task.code}`,
         });
-        if (connected) void flushOutbox(me.accountId);
+        if (connected) void flushOutbox(me.accountId, token);
       } else {
         await createIssue.mutateAsync(input);
       }

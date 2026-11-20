@@ -25,7 +25,7 @@ export function RealtimeQueryService() {
             headers: { Authorization: `Bearer ${token}`, 'X-Channel': channel, Accept: 'text/event-stream' }, signal,
           });
           if (response.status === 401) {
-            notifySessionInvalid('UNAUTHENTICATED');
+            if (!signal.aborted) notifySessionInvalid('UNAUTHENTICATED', token);
             return;
           }
           if (response.status === 403) return;

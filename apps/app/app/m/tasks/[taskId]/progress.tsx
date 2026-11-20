@@ -21,7 +21,7 @@ export default function ProgressUpdateScreen() {
   const validTaskId = Number.isSafeInteger(taskId) && taskId > 0;
   const netInfo = useNetInfo();
   const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
-  const { me } = useSession();
+  const { me, token } = useSession();
   const queryClient = useQueryClient();
   const taskQuery = useQ('TASK', { taskId }, { enabled: validTaskId && connected });
   const task = useMemo(() => {
@@ -114,7 +114,7 @@ export default function ProgressUpdateScreen() {
         attempts: 0,
         label: `Cập nhật tiến độ · ${task.code}`,
       });
-      if (connected) void flushOutbox(me.accountId);
+      if (connected) void flushOutbox(me.accountId, token);
       void queryClient.invalidateQueries({ queryKey: ['TASK', { taskId }] });
       void queryClient.invalidateQueries({ queryKey: ['MY_CREW_TASKS'] });
       Alert.alert('Đã lưu cập nhật tiến độ', connected

@@ -7,7 +7,7 @@ import { readOutbox, subscribeOutbox } from './queue';
 import { flushOutbox } from './sync';
 
 export function OfflineSyncService() {
-  const { me } = useSession();
+  const { me, token } = useSession();
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -18,7 +18,8 @@ export function OfflineSyncService() {
       if (!active || state.isConnected === false || state.isInternetReachable === false) return;
       const queue = await readOutbox(me.accountId);
       if (!queue.some((item) => item.status === 'PENDING' || item.status === 'SENDING')) return;
-      await flushOutbox(me.accountId);
+      if (!active) return;
+      await flushOutbox(me.accountId, token);
       if (active) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['TASK'] }),
@@ -44,7 +45,7 @@ export function OfflineSyncService() {
       appState.remove();
       clearInterval(timer);
     };
-  }, [me, queryClient]);
+  }, [me, token, queryClient]);
 
   return null;
 }

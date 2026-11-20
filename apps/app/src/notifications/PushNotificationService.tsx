@@ -6,6 +6,7 @@ import type * as NotificationsModule from 'expo-notifications';
 import { useRouter } from 'expo-router';
 import { runCommand } from '../api/client';
 import { useSession } from '../session';
+import { isRememberedNativeSession } from '../session-storage';
 
 type NotificationsApi = typeof import('expo-notifications');
 
@@ -101,13 +102,15 @@ export function PushNotificationService() {
 
     void (async () => {
       try {
+        // Phiên tạm mất khi ứng dụng đóng hẳn, nên không gắn với thông báo đến sau đó.
+        if (!(await isRememberedNativeSession(token)) || !active) return;
         let permission = await notifications.getPermissionsAsync();
         if (permission.status !== 'granted') permission = await notifications.requestPermissionsAsync();
         if (!active || permission.status !== 'granted') return;
 
         const pushToken = (await notifications.getExpoPushTokenAsync({ projectId: easProjectId })).data;
         if (!active) return;
-        await runCommand('AUTH_SET_PUSH_TOKEN', { devicePlatform, pushToken });
+        await runCommand('AUTH_SET_PUSH_TOKEN', { devicePlatform, pushToken }, token);
         registeredKey.current = key;
       } catch {
         // Khi đăng ký thông báo đẩy thất bại, vẫn xem được thông báo trong ứng dụng.

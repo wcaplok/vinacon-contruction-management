@@ -151,7 +151,7 @@ export default function InspectionDefectScreen() {
         return;
       }
       if (connected) {
-        await flushOutbox(me.accountId);
+        await flushOutbox(me.accountId, token);
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['INSPECTION'] }),
           queryClient.invalidateQueries({ queryKey: ['TASK'] }),

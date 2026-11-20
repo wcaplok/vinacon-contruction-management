@@ -16,12 +16,26 @@ export interface InspectionDraft {
   cachedDetail?: unknown;
 }
 
-function key(requestId: number): string {
+const legacyOwnerKey = 'inspection-draft:legacy-owner';
+
+function legacyKey(requestId: number): string {
   return `inspection-draft:${requestId}`;
 }
 
-export async function readInspectionDraft(requestId: number): Promise<InspectionDraft | null> {
-  const raw = await AsyncStorage.getItem(key(requestId));
+function key(accountId: number, requestId: number): string {
+  return `inspection-draft:${accountId}:${requestId}`;
+}
+
+export async function assignLegacyInspectionDrafts(accountId: number): Promise<void> {
+  if (await AsyncStorage.getItem(legacyOwnerKey) === null) {
+    await AsyncStorage.setItem(legacyOwnerKey, String(accountId));
+  }
+}
+
+export async function readInspectionDraft(accountId: number, requestId: number): Promise<InspectionDraft | null> {
+  const scoped = await AsyncStorage.getItem(key(accountId, requestId));
+  const raw = scoped ?? (await AsyncStorage.getItem(legacyOwnerKey) === String(accountId)
+    ? await AsyncStorage.getItem(legacyKey(requestId)) : null);
   if (!raw) return null;
   try {
     const value: unknown = JSON.parse(raw);
@@ -33,10 +47,13 @@ export async function readInspectionDraft(requestId: number): Promise<Inspection
   }
 }
 
-export async function saveInspectionDraft(draft: InspectionDraft): Promise<void> {
-  await AsyncStorage.setItem(key(draft.requestId), JSON.stringify({ ...draft, updatedAt: new Date().toISOString() }));
+export async function saveInspectionDraft(accountId: number, draft: InspectionDraft): Promise<void> {
+  await AsyncStorage.setItem(key(accountId, draft.requestId), JSON.stringify({ ...draft, updatedAt: new Date().toISOString() }));
 }
 
-export async function removeInspectionDraft(requestId: number): Promise<void> {
-  await AsyncStorage.removeItem(key(requestId));
+export async function removeInspectionDraft(accountId: number, requestId: number): Promise<void> {
+  if (await AsyncStorage.getItem(legacyOwnerKey) === String(accountId)) {
+    await AsyncStorage.removeItem(legacyKey(requestId));
+  }
+  await AsyncStorage.removeItem(key(accountId, requestId));
 }

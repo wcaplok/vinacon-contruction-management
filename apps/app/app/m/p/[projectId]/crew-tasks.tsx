@@ -31,7 +31,7 @@ export default function CrewTasksScreen() {
   const [startRefusal, setStartRefusal] = useState<{ task: TaskCardDto; message: string; blockers: Blocker[] } | null>(null);
   const [menuTask, setMenuTask] = useState<TaskCardDto | null>(null);
   const netInfo = useNetInfo();
-  const { me } = useSession();
+  const { me, token } = useSession();
   const queryClient = useQueryClient();
   const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
   const params = { projectId, ...(selectedStatus ? { status: selectedStatus } : {}) };
@@ -62,7 +62,7 @@ export default function CrewTasksScreen() {
         return;
       }
         if (connected) {
-          await flushOutbox(me.accountId);
+          await flushOutbox(me.accountId, token);
           await Promise.all([
             queryClient.invalidateQueries({ queryKey: ['MY_CREW_TASKS'] }),
             queryClient.invalidateQueries({ queryKey: ['TASK'] }),
@@ -86,7 +86,7 @@ export default function CrewTasksScreen() {
         return;
       }
       if (connected) {
-        await flushOutbox(me.accountId);
+        await flushOutbox(me.accountId, token);
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['MY_CREW_TASKS'] }),
           queryClient.invalidateQueries({ queryKey: ['TASK'] }),

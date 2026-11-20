@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { SCREENS, issueSchema, taskDetailSchema } from '@vinacon/shared';
+import { COMMANDS, SCREENS, issueSchema, taskDetailSchema } from '@vinacon/shared';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiClientError, runQuery } from '../src/api/client';
 import { useCmd, useQ } from '../src/api/hooks';
@@ -28,6 +28,7 @@ export default function NotificationsScreen() {
   const parsed = notificationFeedSchema.safeParse(query.data);
   const feed = parsed.success ? parsed.data : null;
   const markRead = useCmd('NOTIFICATION_MARK_READ', { invalidate: ['NOTIFICATIONS'] });
+  const markAllRead = useCmd('NOTIFICATION_MARK_ALL_READ', { invalidate: ['NOTIFICATIONS'] });
   const current = feed?.items.find((item) => item.id === unavailableId) ?? null;
 
   useEffect(() => {
@@ -118,6 +119,17 @@ export default function NotificationsScreen() {
     router.back();
   }
 
+  async function markAllNotifications() {
+    if (!feed?.unreadCount || markAllRead.isPending) return;
+    setMessage(null);
+    try {
+      await markAllRead.mutateAsync({});
+      setMessage('Đã đánh dấu tất cả thông báo là đã đọc.');
+    } catch {
+      // Lỗi của lượt cập nhật được hiển thị từ trạng thái lệnh.
+    }
+  }
+
   if (!me) return null;
 
   const pageCount = Math.max(1, Math.ceil((feed?.total ?? 0) / PAGE_SIZE));
@@ -191,8 +203,21 @@ export default function NotificationsScreen() {
               ) : null}
               <View style={styles.headingCopy}>
                 <Text style={[styles.title, mobile && styles.titleMobile]}>{SCREEN.name}</Text>
-                {mobile ? <Text style={[styles.subtitle, styles.subtitleMobile]}>{projectSubtitle}</Text> : null}
+                {mobile ? <Text numberOfLines={1} style={[styles.subtitle, styles.subtitleMobile]}>{projectSubtitle}</Text> : null}
               </View>
+              {(unavailableId === null || mobile) && (Boolean(feed?.unreadCount) || markAllRead.isPending) ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ busy: markAllRead.isPending }}
+                  disabled={markAllRead.isPending || openingId !== null}
+                  onPress={() => void markAllNotifications()}
+                  style={[styles.markAll, mobile && styles.markAllMobile, markAllRead.isPending && styles.rowOpening]}
+                >
+                  <Text style={styles.markAllLabel}>
+                    {markAllRead.isPending ? 'Đang đánh dấu…' : COMMANDS.NOTIFICATION_MARK_ALL_READ.title}
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
 
             {unavailableId !== null && !mobile ? (
@@ -212,6 +237,12 @@ export default function NotificationsScreen() {
                 {query.error ? (
                   <Text accessibilityRole="alert" style={styles.error}>
                     {query.error instanceof Error ? query.error.message : 'Không tải được thông báo.'}
+                  </Text>
+                ) : null}
+                {markAllRead.isError ? (
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    {markAllRead.error instanceof ApiClientError
+                      ? markAllRead.error.message : 'Không thể đánh dấu tất cả đã đọc. Thử lại sau.'}
                   </Text>
                 ) : null}
                 {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
@@ -354,7 +385,10 @@ const styles = StyleSheet.create({
     panelMobile: { flex: 1, maxHeight: '100%', padding: 0, borderRadius: 0, borderWidth: 0, backgroundColor: color.bgMuted, shadowOpacity: 0, elevation: 0 },
     headingRow: { height: 40, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8, paddingHorizontal: 8, backgroundColor: color.bg },
     headingRowMobile: { height: 56, minHeight: 56, gap: 4, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: color.border },
-    headingCopy: { flex: 1, gap: 0 },
+    headingCopy: { flex: 1, minWidth: 0, gap: 0 },
+    markAll: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 8 },
+    markAllMobile: { minHeight: 44, maxWidth: '55%' },
+    markAllLabel: { color: color.primary, fontFamily: font.family, fontSize: 13, lineHeight: 18, fontWeight: '600', textAlign: 'right' },
     title: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
     titleMobile: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
     subtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 16, fontWeight: '500' },

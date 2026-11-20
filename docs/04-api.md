@@ -96,7 +96,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 
 <!-- SINH TỰ ĐỘNG: BẮT ĐẦU -->
 
-### 6.1 Lệnh (92)
+### 6.1 Lệnh (93)
 
 | Mã | Tên | Phương thức, đường dẫn | Ai, kênh, phạm vi | FR | Đầu vào | app.action | Sự kiện | Ngoại tuyến |
 |---|---|---|---|---|---|---|---|---|
@@ -192,6 +192,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 | `INSPECTION_REQUEST_SUPPLEMENTARY` | Yêu cầu kiểm bổ sung | `POST /tasks/:taskId/supplementary-inspections` | ĐPV W+M (AREA) | FR-42 | taskId, inspectionPointId, note? | INSPECTION_REQUEST_SUPPLEMENTARY | INSPECTION_REQUESTED |  |
 | `TASK_REOPEN` | Mở lại Công việc | `POST /tasks/:taskId/reopen` | QLDA W (PROJECT) | FR-43 | taskId, reasonType, description | REOPEN, INSPECTION_REQUEST | TASK_REOPENED, INSPECTION_REQUESTED |  |
 | `NOTIFICATION_MARK_READ` | Đánh dấu đã đọc | `POST /notifications/:notificationId/read` | Mọi người dùng | FR-51 | notificationId |  |  |  |
+| `NOTIFICATION_MARK_ALL_READ` | Đánh dấu tất cả đã đọc | `POST /notifications/read-all` | Mọi người dùng | FR-51 |  |  |  |  |
 
 ### 6.2 Ghi chú cài đặt của lệnh
 
@@ -249,6 +250,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 - `TASK_CONFIRM_COMPLETE`: Lỗi RL-17 trả BLOCKED với complete_blockers(). Ghi reviewed_by vào báo cáo gần nhất.
 - `TASK_REOPEN`: reason = "<nhãn loại>: <mô tả>". Sau khi đổi trạng thái: REINSPECT cho mọi mốc sau thi công.
 - `NOTIFICATION_MARK_READ`: Chỉ thông báo của chính người dùng.
+- `NOTIFICATION_MARK_ALL_READ`: Đánh dấu toàn bộ thông báo chưa đọc của tài khoản hiện tại, kể cả các trang chưa mở.
 
 ### 6.3 Truy vấn (45)
 

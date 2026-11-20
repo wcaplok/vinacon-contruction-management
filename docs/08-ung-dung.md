@@ -138,6 +138,8 @@ Luật bắt buộc rút từ GD:
 
 ## 7. Ghi chú riêng từng màn hình
 
+Trên MH-C03, nút **Đánh dấu tất cả đã đọc** xuất hiện khi tài khoản còn thông báo chưa đọc. Thao tác áp dụng cho mọi trang và làm mới số đếm trên chuông sau khi lưu.
+
 | Màn hình | Ghi chú |
 |---|---|
 | MH-C01 | Một biểu mẫu cho cả hai kênh; sai kênh báo ngay (mẫu 4.3); `must_change_password` → MH-C02 chế độ buộc đổi |

@@ -946,6 +946,17 @@ export const COMMANDS = {
     events: [],
     notes: 'Chỉ thông báo của chính người dùng.',
   }),
+  NOTIFICATION_MARK_ALL_READ: def({
+    title: 'Đánh dấu tất cả đã đọc',
+    fr: ['FR-51'],
+    method: 'POST',
+    path: '/notifications/read-all',
+    actors: 'ANY',
+    input: z.object({}).strict(),
+    dbActions: [],
+    events: [],
+    notes: 'Đánh dấu toàn bộ thông báo chưa đọc của tài khoản hiện tại, kể cả các trang chưa mở.',
+  }),
 } as const;
 
 export type CommandCode = keyof typeof COMMANDS;

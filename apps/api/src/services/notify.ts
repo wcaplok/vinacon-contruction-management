@@ -43,6 +43,15 @@ export async function markNotificationRead(trx: Trx, notificationId: number, rec
   return Boolean(updated);
 }
 
+export async function markAllNotificationsRead(trx: Trx, recipientId: number): Promise<bigint> {
+  const result = await trx.updateTable('notification')
+    .set({ read_at: sql`now()` })
+    .where('recipient_id', '=', String(recipientId))
+    .where('read_at', 'is', null)
+    .executeTakeFirst();
+  return result.numUpdatedRows;
+}
+
 export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promise<void> {
   const definition = EVENTS[event];
   if (event === 'SYNC_NOT_APPLIED') {

@@ -27,7 +27,7 @@ export const SCREENS = [
   // ---------------------------------------------------------------- dùng chung
   s({ code: 'MH-C01', name: 'Đăng nhập', channels: ['WEB', 'MOBILE'], roles: ALL, fr: ['FR-01'], route: '/login', queries: [], commands: ['AUTH_LOGIN'] }),
   s({ code: 'MH-C02', name: 'Tài khoản của tôi', channels: ['WEB', 'MOBILE'], roles: ALL, fr: ['FR-01', 'FR-03'], route: '/account', queries: ['ME'], commands: ['AUTH_CHANGE_PASSWORD', 'AUTH_LOGOUT'] }),
-  s({ code: 'MH-C03', name: 'Thông báo', channels: ['WEB', 'MOBILE'], roles: ALL, fr: ['FR-51', 'FR-32', 'FR-40'], route: '/notifications', queries: ['NOTIFICATIONS'], commands: ['NOTIFICATION_MARK_READ'] }),
+  s({ code: 'MH-C03', name: 'Thông báo', channels: ['WEB', 'MOBILE'], roles: ALL, fr: ['FR-51', 'FR-32', 'FR-40'], route: '/notifications', queries: ['NOTIFICATIONS'], commands: ['NOTIFICATION_MARK_READ', 'NOTIFICATION_MARK_ALL_READ'] }),
 
   // ---------------------------------------------------------------- Web
   s({ code: 'MH-W01', name: 'Tài khoản', channels: ['WEB'], roles: ['ADMIN'], fr: ['FR-02', 'FR-03'], route: '/web/accounts', queries: ['ACCOUNTS', 'ACCOUNT_HOLDINGS'], commands: ['ACCOUNT_CREATE', 'ACCOUNT_UPDATE', 'ACCOUNT_LOCK', 'ACCOUNT_UNLOCK', 'ACCOUNT_RESET_PASSWORD'] }),

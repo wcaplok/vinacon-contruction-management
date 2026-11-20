@@ -20,6 +20,8 @@ Các bước:
 
 Thông báo không đổi trạng thái của đối tượng nào (BR-16, FR-51 (2)).
 
+Trên MH-C03, **Đánh dấu tất cả đã đọc** cập nhật mọi thông báo chưa đọc của tài khoản, kể cả các trang chưa mở. Sau khi lưu, bộ đếm của chuông và các danh sách đang mở trên các thiết bị của tài khoản được làm mới.
+
 ## 2. Người nhận (`services/recipients.ts`)
 
 | Nhóm | Truy vấn |

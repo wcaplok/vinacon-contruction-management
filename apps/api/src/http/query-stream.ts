@@ -35,7 +35,7 @@ export function queryStream(c: Context, ctx: RequestCtx) {
           write(`data: ${JSON.stringify({ queries: [...pending], projectIds: [...projects] })}\n\n`);
           pending.clear(); projects.clear();
         }, 150);
-      });
+      }, ctx.accountId);
       const heartbeat = setInterval(() => {
         if (closed || checking) return;
         checking = true;

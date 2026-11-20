@@ -53,9 +53,9 @@ describe('TC-33: thông báo thay đổi sau COMMIT qua kết nối giữ mở',
 
   it('không phát khi rollback; không báo dữ liệu dự án khác và không biến lỗi kết nối thành lỗi ghi', async () => {
     const received: QueryChanges[] = [];
-    const stop = subscribeQueryChanges(new Set([1]), change => received.push(change));
+    const stop = subscribeQueryChanges(new Set([1]), change => received.push(change), coordinator.accountId);
     const other: QueryChanges[] = [];
-    const stopOther = subscribeQueryChanges(new Set([99]), change => other.push(change));
+    const stopOther = subscribeQueryChanges(new Set([99]), change => other.push(change), leader.accountId);
     try {
       await expect(withAction({ accountId: coordinator.accountId, actingRole: 'COORDINATOR' }, 'TASK_CHANGE_PLAN', async trx => {
         await trx.updateTable('task').set({ description: 'TC-33 thay đổi phải rollback' }).where('id', '=', String(taskId)).execute();
@@ -67,7 +67,7 @@ describe('TC-33: thông báo thay đổi sau COMMIT qua kết nối giữ mở',
       }, { reason: 'TC-33 kiểm chứng thông báo sau COMMIT' });
       expect(received).toEqual([expect.objectContaining({ projectIds: [1], queries: expect.arrayContaining(['TASK_TRACKING']) })]);
       expect(other).toHaveLength(0);
-      const broken = subscribeQueryChanges(new Set([1]), () => { throw new Error('Kết nối đã đóng'); });
+      const broken = subscribeQueryChanges(new Set([1]), () => { throw new Error('Kết nối đã đóng'); }, leader.accountId);
       try { expect(() => publishQueryChanges({ queries: ['TASK'], projectIds: [1] })).not.toThrow(); }
       finally { broken(); }
     } finally { stop(); stopOther(); }
@@ -80,7 +80,7 @@ describe('TC-33: thông báo thay đổi sau COMMIT qua kết nối giữ mở',
     try {
       await withAction({ accountId: coordinator.accountId, actingRole: 'COORDINATOR' }, 'TASK_CHANGE_PLAN', async trx => {
         await trx.updateTable('task').set({ description: 'TC-33 kết nối mới giữa giao dịch' }).where('id', '=', String(taskId)).execute();
-        stop = subscribeQueryChanges(new Set([1]), change => received.push(change));
+        stop = subscribeQueryChanges(new Set([1]), change => received.push(change), coordinator.accountId);
       }, { reason: 'TC-33 kiểm chứng không bỏ lỡ giao dịch đầu tiên' });
       expect(received).toEqual([expect.objectContaining({ projectIds: [1], queries: expect.arrayContaining(['TASK_TRACKING']) })]);
     } finally { stop(); }

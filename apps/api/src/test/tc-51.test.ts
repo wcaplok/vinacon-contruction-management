@@ -5,7 +5,8 @@ import { db } from '../db/kysely';
 import { withAction } from '../db/withAction';
 import { resolveNotificationTarget } from '../queries/NOTIFICATIONS';
 import { sendPendingPushes } from '../jobs/push-sender';
-import { cmd, login, q, sessionIdForToken, useTestDatabase, type Session } from './helpers';
+import { subscribeQueryChanges, type QueryChanges } from '../services/query-changes';
+import { cmd, login, q, request, sessionIdForToken, useTestDatabase, type Session } from './helpers';
 
 useTestDatabase();
 
@@ -46,6 +47,54 @@ let setup: Setup;
 describe('TC-51: Thông báo (FR-51)', () => {
   beforeAll(async () => {
     setup = await prepare();
+  });
+
+  it('đánh dấu toàn bộ qua các trang, đúng người nhận trên Web và Mobile', async () => {
+    const readBefore = new Date('2026-10-01T01:00:00Z');
+    const before = await withAction({ accountId: null, actingRole: 'SYSTEM' }, 'TC_51_MARK_ALL', async (trx) => {
+      const create = (recipientId: number, content: string, readAt: Date | null = null) => ({
+        recipient_id: String(recipientId), event_code: 'TASK_ASSIGNED', object_type: 'task',
+        object_id: String(setup.taskId), project_id: '1', content, needs_push: false, read_at: readAt,
+      });
+      const rows = await trx.insertInto('notification').values([
+        create(setup.coordinator.accountId, 'Thông báo đã đọc trước khi đánh dấu hàng loạt', readBefore),
+        ...Array.from({ length: 21 }, (_, i) => create(setup.coordinator.accountId, `Công việc mới cần theo dõi ${i + 1}`)),
+        create(setup.leader.accountId, 'Thông báo của Tổ trưởng cần giữ trạng thái chưa đọc'),
+      ]).returning('id').execute();
+      return rows[0]!.id;
+    });
+    const markAll = (session: Session | null) => request('/api/v1/notifications/read-all', { method: 'POST', body: {}, session });
+    expect((await markAll(null)).response.status).toBe(401);
+    const leaderBefore = await q<NotificationFeed>(setup.leader, 'NOTIFICATIONS', { page: 1, pageSize: 20 });
+    expect(leaderBefore.body.unreadCount).toBeGreaterThan(0);
+    const coordinatorMessages: QueryChanges[] = [];
+    const leaderMessages: QueryChanges[] = [];
+    const stopCoordinator = subscribeQueryChanges(new Set([1]), (change) => coordinatorMessages.push(change), setup.coordinator.accountId);
+    const stopLeader = subscribeQueryChanges(new Set([1]), (change) => leaderMessages.push(change), setup.leader.accountId);
+    try {
+      expect((await markAll(setup.coordinator)).response.status).toBe(200);
+      expect(coordinatorMessages).toEqual([{ queries: ['NOTIFICATIONS'], projectIds: [] }]);
+      expect(leaderMessages).toEqual([]);
+
+      const pageTwo = await q<NotificationFeed>(setup.coordinator, 'NOTIFICATIONS', { page: 2, pageSize: 20 });
+      expect(pageTwo.body.unreadCount).toBe(0);
+      expect(pageTwo.body.items.length).toBeGreaterThan(0);
+      expect(pageTwo.body.items.every((item) => item.readAt !== null)).toBe(true);
+      const preserved = await db.selectFrom('notification').select('read_at').where('id', '=', before).executeTakeFirstOrThrow();
+      expect(preserved.read_at).toEqual(readBefore);
+      expect((await markAll(setup.coordinator)).response.status).toBe(200);
+      expect(coordinatorMessages).toHaveLength(1);
+
+      const leaderAfter = await q<NotificationFeed>(setup.leader, 'NOTIFICATIONS', { page: 1, pageSize: 20 });
+      expect(leaderAfter.body.unreadCount).toBe(leaderBefore.body.unreadCount);
+      expect((await markAll(setup.leader)).response.status).toBe(200);
+      expect((await q<NotificationFeed>(setup.leader, 'NOTIFICATIONS')).body.unreadCount).toBe(0);
+      expect(leaderMessages).toEqual([{ queries: ['NOTIFICATIONS'], projectIds: [] }]);
+      expect(coordinatorMessages).toHaveLength(1);
+    } finally {
+      stopCoordinator();
+      stopLeader();
+    }
   });
 
   it('chỉ phiên Mobile cập nhật được mã nhận thông báo đẩy', async () => {

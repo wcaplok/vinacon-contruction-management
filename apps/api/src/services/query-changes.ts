@@ -9,20 +9,21 @@ export const LIVE_QUERIES: QueryCode[] = [
 ];
 
 export interface QueryChanges { queries: QueryCode[]; projectIds: number[] }
-const subscribers = new Set<{ projectIds: Set<number>; receive: (changes: QueryChanges) => void }>();
+const subscribers = new Set<{ projectIds: Set<number>; receive: (changes: QueryChanges) => void; accountId: number }>();
 
 export function hasChangeSubscribers() { return subscribers.size > 0; }
 
-export function subscribeQueryChanges(projectIds: Set<number>, receive: (changes: QueryChanges) => void) {
-  const subscriber = { projectIds, receive };
+export function subscribeQueryChanges(projectIds: Set<number>, receive: (changes: QueryChanges) => void, accountId: number) {
+  const subscriber = { projectIds, receive, accountId };
   subscribers.add(subscriber);
   return () => { subscribers.delete(subscriber); };
 }
 
 // Chỉ là tín hiệu xóa bộ nhớ đệm, không tạo sự kiện nghiệp vụ hay ghi thông báo.
-export function publishQueryChanges(changes: QueryChanges) {
+export function publishQueryChanges(changes: QueryChanges, accountId?: number) {
   if (changes.queries.length === 0) return;
   for (const subscriber of subscribers) {
+    if (accountId !== undefined && subscriber.accountId !== accountId) continue;
     const projectIds = changes.projectIds.filter(id => subscriber.projectIds.has(id));
     try {
       if (changes.projectIds.length > 0 && projectIds.length === 0) {

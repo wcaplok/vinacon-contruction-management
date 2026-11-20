@@ -54,7 +54,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | FR-48 | — | `TASK_TRACKING`, `TASK_TIMELINE`, `INSPECTION` | MH-W25, MH-M02 | TC-48 (`apps/api/src/test/tc-48.test.ts`) |
 | FR-49 | — | `AUDIT_LOG` | MH-W05 | TC-49 (`apps/api/src/test/tc-49.test.ts`) |
 | FR-50 | — | `EXPORT_EXCEL`, `EXPORT_INSPECTION_PDF`, `EXPORT_TASK_FORM_PDF` | MH-W16, MH-W21, MH-W22, MH-W23, MH-W24 | TC-50 (`apps/api/src/test/tc-50.test.ts`) |
-| FR-51 | `AUTH_SET_PUSH_TOKEN`, `NOTIFICATION_MARK_READ` | `NOTIFICATIONS` | MH-C03 | TC-51 (`apps/api/src/test/tc-51.test.ts`) |
+| FR-51 | `AUTH_SET_PUSH_TOKEN`, `NOTIFICATION_MARK_READ`, `NOTIFICATION_MARK_ALL_READ` | `NOTIFICATIONS` | MH-C03 | TC-51 (`apps/api/src/test/tc-51.test.ts`) |
 | FR-52 | Trigger fn_audit trong CSDL (tự động) | — | MH-W05 | TC-52 (`apps/api/src/test/tc-52.test.ts`) |
 | FR-53 | `PROGRESS_UPDATE`, `TASK_REPORT_DONE`, `TASK_REPORT_FIXED`, `ISSUE_CREATE`, `PHOTO_UPLOAD`, `INSPECTION_RECORD` | — | MH-M20 | TC-53 (`apps/api/src/test/tc-53.test.ts`) |
 
@@ -105,7 +105,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 |---|---|---|---|---|---|---|
 | MH-C01 | Đăng nhập | W+M | QTV, QLDA, ĐPV, QC, TT | `/login` |  | AUTH_LOGIN |
 | MH-C02 | Tài khoản của tôi | W+M | QTV, QLDA, ĐPV, QC, TT | `/account` | ME | AUTH_CHANGE_PASSWORD, AUTH_LOGOUT |
-| MH-C03 | Thông báo | W+M | QTV, QLDA, ĐPV, QC, TT | `/notifications` | NOTIFICATIONS | NOTIFICATION_MARK_READ |
+| MH-C03 | Thông báo | W+M | QTV, QLDA, ĐPV, QC, TT | `/notifications` | NOTIFICATIONS | NOTIFICATION_MARK_READ, NOTIFICATION_MARK_ALL_READ |
 | MH-W01 | Tài khoản | W | QTV | `/web/accounts` | ACCOUNTS, ACCOUNT_HOLDINGS | ACCOUNT_CREATE, ACCOUNT_UPDATE, ACCOUNT_LOCK, ACCOUNT_UNLOCK, ACCOUNT_RESET_PASSWORD |
 | MH-W02 | Tổ | W | QTV, QLDA, ĐPV | `/web/crews` | CREWS, TRADES, ACCOUNT_OPTIONS | CREW_CREATE, CREW_UPDATE, CREW_DEACTIVATE, CREW_REACTIVATE |
 | MH-W03 | Hồ sơ Tổ | W | QTV, QLDA, ĐPV | `/web/crews/[crewId]` | CREW_PROFILE, ACCOUNT_OPTIONS | CREW_CHANGE_LEADER, CREW_MEMBER_ADD, CREW_MEMBER_LEAVE, CREW_MEMBER_RETURN, CREW_MEMBER_EDIT |

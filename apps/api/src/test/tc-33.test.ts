@@ -123,6 +123,27 @@ describe('TC-33: Theo dõi tiến độ, cảnh báo sắp và quá hạn (FR-33
     ]);
   });
 
+  it('ngưỡng sắp đến hạn theo độ dài Công việc: min(ngưỡng dự án, số ngày làm − 1), không âm (FR-33 (2))', async () => {
+    const today = vietnamToday();
+    // Số ngày làm = hạn − bắt đầu + 1; ngưỡng dự án đang là 2 ngày (beforeAll)
+    const oneDayTask = await createTaskWithStart('TC-33 độ dài 1 ngày', addDays(today, 1), addDays(today, 1));
+    const twoDayTask = await createTaskWithStart('TC-33 độ dài 2 ngày', today, addDays(today, 1));
+    const tenDayTask = await createTaskWithStart('TC-33 độ dài 10 ngày', addDays(today, -7), addDays(today, 2));
+    const longTask = await createTaskWithStart('TC-33 độ dài 12 ngày', addDays(today, -8), addDays(today, 3));
+
+    const page = await tracking({ q: 'TC-33 độ dài' });
+    const dueSoonOf = (taskId: number) => page.items.find((item) => item.id === taskId)?.warnings.dueSoon;
+
+    // 1 ngày: ngưỡng 0, không cảnh báo trước ngày hạn (hạn ngày mai)
+    expect(dueSoonOf(oneDayTask)).toBe(false);
+    // 2 ngày: ngưỡng 1, đã vào cửa sổ cảnh báo hôm nay
+    expect(dueSoonOf(twoDayTask)).toBe(true);
+    // 10 ngày: ngưỡng min(2, 9) = 2, hạn còn 2 ngày, cảnh báo
+    expect(dueSoonOf(tenDayTask)).toBe(true);
+    // 12 ngày: hạn còn 3 ngày, ngoài ngưỡng 2, chưa cảnh báo
+    expect(dueSoonOf(longTask)).toBe(false);
+  });
+
   it('gửi thông báo sắp đến hạn và quá hạn cho Điều phối viên, Tổ trưởng, tối đa một lần mỗi ngày', async () => {
     const today = vietnamToday();
     const overdueTaskId = await createAssignedTask('TC-33 báo quá hạn', addDays(today, -1));
@@ -225,6 +246,22 @@ async function createRunningTask(name: string, dueDate: string): Promise<number>
   })).response.status).toBe(200);
   expect((await cmd(setup.leader, 'TASK_START', { taskId })).response.status).toBe(200);
   return taskId;
+}
+
+async function createTaskWithStart(name: string, startDate: string, dueDate: string): Promise<number> {
+  const created = await cmd<Created>(setup.coordinator, 'TASK_CREATE', {
+    projectId: setup.projectId,
+    areaId: setup.areaId,
+    workTypeId: setup.workTypeId,
+    name,
+    plannedStartDate: startDate,
+    dueDate,
+    predecessorIds: [],
+  });
+  expect(created.response.status).toBe(200);
+  const assigned = await cmd(setup.coordinator, 'TASK_ASSIGN', { taskIds: [created.body.id], crewId: setup.crewId });
+  expect(assigned.response.status).toBe(200);
+  return created.body.id;
 }
 
 async function createTask(name: string, dueDate: string): Promise<number> {

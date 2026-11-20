@@ -21,11 +21,12 @@ else
   psql_owner() { docker compose exec -T db psql -U "$OWNER_USER" -d "$DB" -v ON_ERROR_STOP=1 -q "$@"; }
 fi
 
-for f in migrations/001_schema.sql migrations/002_truoc_lap_trinh.sql seed.sql comments.sql; do
+for f in migrations/001_schema.sql migrations/002_truoc_lap_trinh.sql migrations/003_nguong_sap_den_han_theo_cong_viec.sql seed.sql comments.sql; do
   echo "→ $f"
   if command -v psql >/dev/null 2>&1; then
     psql_owner -o /dev/null -f "$f"
   else
+    # Nhánh Docker: file nằm trong container tại /db (xem docker-compose.yml)
     psql_owner -o /dev/null -f "/db/$f"
   fi
 done

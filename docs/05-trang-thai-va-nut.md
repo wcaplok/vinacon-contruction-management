@@ -98,7 +98,7 @@ Từ một dòng `v_task_tracking` (002 M18) cộng `task`, `area`:
 
 | Trường | Nguồn |
 |---|---|
-| `warnings.overdue`, `warnings.dueSoon` | `is_overdue`, `is_due_soon` (trạng thái Chưa phân tổ đến Đang thực hiện; theo hạn hiệu lực, RL-15) |
+| `warnings.overdue`, `warnings.dueSoon` | `is_overdue`, `is_due_soon` (trạng thái Chưa phân tổ đến Đang thực hiện; theo hạn hiệu lực, RL-15; ngưỡng sắp đến hạn của Công việc = min(ngưỡng dự án, số ngày làm − 1), không âm, migration 003) |
 | `warnings.blockingIssue` | `oldest_blocking_content`, `oldest_blocking_days` khi `open_blocking_issues > 0` |
 | `warnings.attention` | `acceptance_overdue` → `ACCEPTANCE_OVERDUE`; `inspection_wait_overdue` → `INSPECTION_WAIT_OVERDUE`; `consecutive_fail_reached` → `CONSECUTIVE_FAIL` |
 | Hạn hiển thị (GD-14) | `effective_due_date`; khi `suspended_days > 0` thêm "(gốc <due_date>, dừng <n> ngày)" |

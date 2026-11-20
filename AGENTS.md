@@ -63,6 +63,13 @@ Ngày `dd/mm/yyyy`, giờ 24 giờ theo giờ Việt Nam, số thập phân dấ
    ```
 6. Báo cáo kết thúc: tệp đã sửa; kiểm thử đã chạy, kết quả; điểm "Cần xác thực" nếu có. Không báo xong khi còn kiểm thử đỏ.
 
+### Quy trình Pull Request và deploy production
+
+- Khi người dùng yêu cầu merge PR, liệt kê toàn bộ PR đang mở, kiểm tra diff, trạng thái merge/conflict và checks; merge tuần tự, xử lý conflict để giữ cả thay đổi hai phía, rồi xác nhận số PR còn mở. Không hiểu "deploy PR" là quyền merge mọi PR nếu người dùng chưa yêu cầu merge.
+- Với repo này, Render tự deploy nhánh `main`; Vercel Free có thể chặn deployment nếu commit author không có quyền trong project. Khi Vercel báo đúng lỗi quyền tác giả sau khi PR đã được merge, không lặp lại redeploy cùng commit: người dùng yêu cầu tạo commit trigger rỗng trực tiếp trên `main` dưới danh tính GitHub `eszxcvfd` (`134096564+eszxcvfd@users.noreply.github.com`), không tạo nhánh phụ. Xác minh author trước khi push và kiểm tra Vercel `READY` cùng Render `live`. Push lên `main` sẽ kích hoạt cả hai dịch vụ.
+- Giữ nguyên thay đổi local chưa commit. Nếu `main` local bẩn hoặc lạc nhánh, dùng worktree sạch từ `origin/main` để chuẩn bị commit; không reset, stash-pop mù hoặc ghi đè file người dùng.
+- Trước migration production, tạo backup PostgreSQL Render và xác minh đọc được; tuyệt đối không chạy `db/reset.sh` trên production. Chỉ áp migration tăng dần, không xóa/tạo lại database.
+
 ## 6. Muốn làm gì, xem đâu
 
 | Việc | Xem |

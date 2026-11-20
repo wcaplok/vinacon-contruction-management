@@ -96,7 +96,7 @@ export const PROGRESS_STEP_LABEL: Record<ProgressStep, string> = {
   P25: '25%',
   P50: '50%',
   P75: '75%',
-  NEAR_DONE: 'Gần xong',
+  NEAR_DONE: 'Hoàn tất',
 };
 
 export const REOPEN_REASON_LABEL: Record<ReopenReasonType, string> = {

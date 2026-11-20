@@ -72,7 +72,7 @@ export async function runCommand<C extends CommandCode>(code: C, input: CommandI
   });
 }
 
-export async function runQuery<Q extends QueryCode>(code: Q, params: QueryParams<Q>): Promise<unknown> {
+export async function runQuery<Q extends QueryCode>(code: Q, params: QueryParams<Q>, signal?: AbortSignal): Promise<unknown> {
   const def = QUERIES[code];
   const parsed = def.params.parse(params) as Record<string, unknown>;
   const path = fillPath(def.path, parsed);
@@ -83,7 +83,7 @@ export async function runQuery<Q extends QueryCode>(code: Q, params: QueryParams
     query.set(key, String(value));
   }
   const suffix = query.size > 0 ? `?${query.toString()}` : '';
-  return request(`${path}${suffix}`, { method: 'GET' });
+  return request(`${path}${suffix}`, { method: 'GET', signal });
 }
 
 export async function uploadInspectionPhoto(input: {

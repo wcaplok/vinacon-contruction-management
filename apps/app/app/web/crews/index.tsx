@@ -11,6 +11,7 @@ import { useCmd, useQ } from '../../../src/api/hooks';
 import { useSession } from '../../../src/session';
 import { ConfirmDialog } from '../../../src/ui/ConfirmDialog';
 import { DataTable, type DataColumn } from '../../../src/ui/DataTable';
+import type { TableSort } from '../../../src/ui/table-sort';
 import { Field } from '../../../src/ui/Field';
 import { RefusalDialog } from '../../../src/ui/RefusalDialog';
 import { SelectField } from '../../../src/ui/SelectField';
@@ -64,6 +65,7 @@ export default function CrewsScreen() {
   const [projectFilter, setProjectFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<TableSort | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [selectedCrew, setSelectedCrew] = useState<CrewRow | null>(null);
   const [showEdit, setShowEdit] = useState(false);
@@ -91,7 +93,7 @@ export default function CrewsScreen() {
     projectId: projectFilter === 'ALL' ? undefined : Number(projectFilter),
     status: statusFilter === 'ALL' ? undefined : statusFilter as 'ACTIVE' | 'INACTIVE',
   }), [page, projectFilter, search, statusFilter, tradeFilter]);
-  const crewsQuery = useQ('CREWS', crewParams);
+  const crewsQuery = useQ('CREWS', crewParams, { allPages: sort !== null });
   const tradesQuery = useQ('TRADES', {});
   const projectsQuery = useQ('PROJECTS', {});
   const accountOptionsQuery = useQ('ACCOUNT_OPTIONS', {}, { enabled: isAdmin && showCreate });
@@ -221,13 +223,14 @@ export default function CrewsScreen() {
   }
 
   const columns: DataColumn<CrewRow>[] = [
-    { key: 'code', label: 'Mã', width: scaleColumnWidth(110), render: (crew) => <Text numberOfLines={1} style={styles.cellText}>{crew.code}</Text> },
-    { key: 'name', label: 'Tên Tổ', width: scaleColumnWidth(200), render: (crew) => <Text numberOfLines={1} style={styles.cellText}>{crew.name}</Text> },
-    { key: 'trade', label: 'Nghề', width: scaleColumnWidth(140), render: (crew) => <Text numberOfLines={1} style={styles.cellText}>{crew.tradeName}</Text> },
-    { key: 'leader', label: 'Tổ trưởng', width: scaleColumnWidth(180), render: (crew) => <Text numberOfLines={1} style={styles.cellText}>{crew.leaderName || '—'}</Text> },
-    { key: 'memberCount', label: 'Số thành viên', width: scaleColumnWidth(130), render: (crew) => <Text style={styles.cellText}>{crew.memberCount}</Text> },
+    { key: 'code', label: 'Mã', width: scaleColumnWidth(110), sortValue: (row) => row.code, render: (crew) => <Text numberOfLines={1} style={styles.cellText}>{crew.code}</Text> },
+    { key: 'name', label: 'Tên Tổ', width: scaleColumnWidth(200), sortValue: (row) => row.name, render: (crew) => <Text numberOfLines={1} style={styles.cellText}>{crew.name}</Text> },
+    { key: 'trade', label: 'Nghề', width: scaleColumnWidth(140), sortValue: (row) => row.tradeName, render: (crew) => <Text numberOfLines={1} style={styles.cellText}>{crew.tradeName}</Text> },
+    { key: 'leader', label: 'Tổ trưởng', width: scaleColumnWidth(180), sortValue: (row) => row.leaderName, render: (crew) => <Text numberOfLines={1} style={styles.cellText}>{crew.leaderName || '—'}</Text> },
+    { key: 'memberCount', label: 'Số thành viên', width: scaleColumnWidth(130), sortValue: (row) => row.memberCount, render: (crew) => <Text style={styles.cellText}>{crew.memberCount}</Text> },
     {
       key: 'status', label: 'Trạng thái', width: scaleColumnWidth(150),
+      sortValue: (row) => CREW_STATUS_LABEL[row.status],
       render: (crew) => <StatusChip
         label={CREW_STATUS_LABEL[crew.status]}
         colorName={crew.status === 'ACTIVE' ? 'green' : 'gray'}
@@ -257,13 +260,13 @@ export default function CrewsScreen() {
 
       <View style={styles.filters}>
         <View style={[styles.filterGroup, isPhone && styles.filterGroupFull]}>
-          <SelectField label="Nghề" value={tradeFilter} options={tradeFilterOptions} onChange={(value) => { setTradeFilter(value); setPage(1); }} />
+          <SelectField label="Nghề" value={tradeFilter} options={tradeFilterOptions} allOptionValue="ALL" onChange={(value) => { setTradeFilter(value); setPage(1); }} />
         </View>
           <View style={[styles.filterGroup, isPhone && styles.filterGroupFull]}>
-            <SelectField label="Dự án" value={projectFilter} options={projectFilterOptions} onChange={(value) => { setProjectFilter(value); setPage(1); }} />
+            <SelectField label="Dự án" value={projectFilter} options={projectFilterOptions} allOptionValue="ALL" onChange={(value) => { setProjectFilter(value); setPage(1); }} />
           </View>
         <View style={[styles.filterGroup, isPhone && styles.filterGroupFull]}>
-          <SelectField label="Trạng thái" value={statusFilter} options={[
+          <SelectField label="Trạng thái" value={statusFilter} allOptionValue="ALL" options={[
             { value: 'ALL', label: 'Tất cả' },
             { value: 'ACTIVE', label: CREW_STATUS_LABEL.ACTIVE },
             { value: 'INACTIVE', label: CREW_STATUS_LABEL.INACTIVE },
@@ -292,6 +295,8 @@ export default function CrewsScreen() {
         <DataTable
           columns={columns}
           rows={crews.items}
+          sorting={{ value: sort, onChange: (next) => { setSort(next); setPage(1); } }}
+          pagination={sort ? { page, pageSize: crewParams.pageSize } : undefined}
           tableWidth={tableWidth}
           getRowKey={(crew) => crew.id}
           emptyLabel={crewsQuery.isLoading ? 'Đang tải danh sách Tổ…' : 'Không có Tổ phù hợp.'}

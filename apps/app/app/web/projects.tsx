@@ -81,13 +81,14 @@ export default function ProjectsScreen() {
   const lastProject = Math.min(page * pageSize, projects.length);
 
   const columns: DataColumn<ProjectRow>[] = [
-    { key: 'code', label: 'Mã', width: scaleColumnWidth(70), render: (project) => <Text numberOfLines={1} style={styles.cellText}>{project.code}</Text> },
-    { key: 'name', label: 'Tên dự án', width: scaleColumnWidth(180), render: (project) => <Text numberOfLines={1} style={styles.cellText}>{project.name}</Text> },
-    { key: 'investor', label: 'Chủ đầu tư', width: scaleColumnWidth(230), render: (project) => <Text numberOfLines={1} style={styles.cellText}>{project.investor ?? MESSAGES.EMPTY}</Text> },
-    { key: 'dates', label: 'Thời gian', width: scaleColumnWidth(180), render: (project) => <Text numberOfLines={1} style={styles.cellText}>{formatRange(project.plannedStartDate, project.plannedEndDate)}</Text> },
-    { key: 'manager', label: 'Quản lý dự án', width: scaleColumnWidth(160), render: (project) => <Text numberOfLines={1} style={styles.cellText}>{project.managerName ?? MESSAGES.EMPTY}</Text> },
+    { key: 'code', label: 'Mã', width: scaleColumnWidth(70), sortValue: (row) => row.code, render: (project) => <Text numberOfLines={1} style={styles.cellText}>{project.code}</Text> },
+    { key: 'name', label: 'Tên dự án', width: scaleColumnWidth(180), sortValue: (row) => row.name, render: (project) => <Text numberOfLines={1} style={styles.cellText}>{project.name}</Text> },
+    { key: 'investor', label: 'Chủ đầu tư', width: scaleColumnWidth(230), sortValue: (row) => row.investor, render: (project) => <Text numberOfLines={1} style={styles.cellText}>{project.investor ?? MESSAGES.EMPTY}</Text> },
+    { key: 'dates', label: 'Thời gian', width: scaleColumnWidth(180), sortValue: (row) => row.plannedStartDate, render: (project) => <Text numberOfLines={1} style={styles.cellText}>{formatRange(project.plannedStartDate, project.plannedEndDate)}</Text> },
+    { key: 'manager', label: 'Quản lý dự án', width: scaleColumnWidth(160), sortValue: (row) => row.managerName, render: (project) => <Text numberOfLines={1} style={styles.cellText}>{project.managerName ?? MESSAGES.EMPTY}</Text> },
     {
       key: 'status', label: 'Trạng thái', width: scaleColumnWidth(170),
+      sortValue: (row) => PROJECT_STATUS_LABEL[row.status],
       render: (project) => <StatusChip label={PROJECT_STATUS_LABEL[project.status]} colorName={statusColor(project.status)} textStyle={styles.statusText} />,
     },
     {
@@ -205,7 +206,8 @@ export default function ProjectsScreen() {
           <View style={styles.tableFrame}>
             <DataTable
               columns={columns}
-              rows={visibleProjects}
+              rows={projects}
+              pagination={{ page, pageSize, onSort: () => setPage(1) }}
               tableWidth={tableContentWidth}
               getRowKey={(project) => project.id}
               emptyLabel={projectsQuery.isLoading ? 'Đang tải danh sách dự án…' : 'Không có dự án.'}

@@ -83,7 +83,7 @@ Một thành phần một tệp, tên theo mã. Màn hình không tự vẽ thà
 | TP-07 | `Timeline.tsx` | `TimelineItem[]` | Hiện cả "ghi trên máy" và "máy chủ nhận" khi có |
 | TP-08 | `WarningChips.tsx` | `warnings` | Quá hạn đỏ; Sắp đến hạn, Có vướng mắc chặn, Cần chú ý cam; luôn có chữ |
 | TP-09 | `ProjectPicker.tsx` | — | Dự án từ `ME`; dự án Đã kết thúc ghi "chỉ xem" |
-| TP-10 | `DataTable.tsx` | cột, dòng, phân trang | Web; dòng trống "Chưa có"; chọn dòng mở khung chi tiết bên phải |
+| TP-10 | `DataTable.tsx` | cột, dòng, phân trang | Web. Dòng trống hiện "Chưa có". Chọn dòng mở khung chi tiết bên phải. Nhấn tiêu đề có mũi tên để sắp xếp toàn bộ kết quả đang lọc và quay về trang đầu. Nhấn lại để đảo chiều. |
 | TP-11 | `Field.tsx`, `SelectField.tsx`, `DateField.tsx`, `NumberField.tsx` | react-hook-form | Nhãn trên ô, `*` cho bắt buộc, lỗi dưới ô; tập đóng là danh sách chọn từ `labels.ts` |
 | Nút | `Button.tsx` | `kind: 'primary' | 'secondary' | 'disabled'` | Mobile tối thiểu 48 × 48 dp |
 | Hành động Công việc | `TaskActions.tsx` | `AllowedAction[]` | Ánh xạ `action` → hộp xác nhận hoặc màn hình; **không tự quyết nút nào hiện** |

@@ -14,6 +14,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { color } from './theme';
+import { getSelectOptions } from './select-options';
 
 export interface SelectOption {
   value: string;
@@ -31,6 +32,7 @@ export interface SelectFieldProps {
   placeholder?: string;
   disabled?: boolean;
   searchable?: boolean;
+  allOptionValue?: string;
   searchPlaceholder?: string;
   style?: StyleProp<ViewStyle>;
   labelStyle?: StyleProp<TextStyle>;
@@ -47,6 +49,7 @@ export function SelectField({
   placeholder = 'Chọn',
   disabled = false,
   searchable,
+  allOptionValue,
   searchPlaceholder = 'Tìm trong danh sách',
   style,
   labelStyle,
@@ -58,11 +61,8 @@ export function SelectField({
   const anchorRef = useRef<View>(null);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const isWeb = Platform.OS === 'web' || screenWidth >= 640;
-  const showSearch = searchable ?? true;
-  const normalizedSearch = normalizeSearchText(searchText);
-  const visibleOptions = showSearch && normalizedSearch
-    ? options.filter((option) => normalizeSearchText(option.label).includes(normalizedSearch))
-    : options;
+  const showSearch = searchable ?? (allOptionValue === undefined || options.length > 6);
+  const { pinned, items: visibleOptions } = getSelectOptions(options, showSearch ? searchText : '', allOptionValue);
 
   const selectedOption = options.find((option) => option.value === value);
   const selectedLabel = selectedOption?.label ?? '';
@@ -71,7 +71,7 @@ export function SelectField({
     if (isWeb) {
       anchorRef.current?.measureInWindow((x, y, anchorWidth, anchorHeight) => {
         const popupWidth = Math.max(anchorWidth, 180);
-        const popupContentHeight = options.length * 40 + (showSearch ? 56 : 8);
+        const popupContentHeight = Math.max(1, options.length) * 48 + (showSearch ? 65 : 0) + 8;
         const popupHeight = Math.min(popupContentHeight, 280, screenHeight * 0.6);
         const left = Math.max(12, Math.min(x, screenWidth - popupWidth - 12));
         const below = y + anchorHeight + 4;
@@ -92,6 +92,28 @@ export function SelectField({
   function closeDropdown() {
     setVisible(false);
     setSearchText('');
+  }
+
+  function renderOption(option: SelectOption, last: boolean) {
+    const isSelected = option.value === value;
+    return (
+      <Pressable
+        key={option.value}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isSelected, disabled: option.disabled }}
+        onPress={() => {
+          onChange(option.value);
+          closeDropdown();
+        }}
+        style={[styles.option, isSelected && styles.optionSelected, option.disabled && styles.optionDisabled, last && styles.optionLast]}
+        disabled={option.disabled}
+      >
+        <Text style={[styles.optionText, isSelected && styles.optionTextSelected, option.disabled && styles.optionTextDisabled]}>
+          {option.label}
+        </Text>
+        {isSelected ? <Text aria-hidden style={styles.checkmark}>✓</Text> : null}
+      </Pressable>
+    );
   }
 
   return (
@@ -156,47 +178,15 @@ export function SelectField({
                 />
               </View>
             ) : null}
+            {pinned ? renderOption(pinned, false) : null}
             <ScrollView
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={visibleOptions.length > 6}
               contentContainerStyle={styles.dropdownContent}
             >
-              {visibleOptions.length === 0 ? (
+              {visibleOptions.length === 0 && (!pinned || Boolean(searchText.trim())) ? (
                 <Text style={styles.noResults}>Không tìm thấy lựa chọn phù hợp.</Text>
-              ) : visibleOptions.map((option, idx) => {
-                const isSelected = option.value === value;
-                const isLast = idx === visibleOptions.length - 1;
-                return (
-                  <Pressable
-                    key={option.value}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected, disabled: option.disabled }}
-                    onPress={() => {
-                      if (option.disabled) return;
-                      onChange(option.value);
-                      closeDropdown();
-                    }}
-                    style={[
-                      styles.option,
-                      isSelected && styles.optionSelected,
-                        option.disabled && styles.optionDisabled,
-                      isLast && styles.optionLast,
-                    ]}
-                    disabled={option.disabled}
-                  >
-                    <Text
-                      style={[
-                        styles.optionText,
-                        isSelected && styles.optionTextSelected,
-                        option.disabled && styles.optionTextDisabled,
-                      ]}
-                    >
-                      {option.label}
-                    </Text>
-                    {isSelected ? <Text style={styles.checkmark}>✓</Text> : null}
-                  </Pressable>
-                );
-              })}
+              ) : visibleOptions.map((option, index) => renderOption(option, index === visibleOptions.length - 1))}
             </ScrollView>
           </View>
         </View>
@@ -297,12 +287,3 @@ const styles = StyleSheet.create({
   optionTextDisabled: { color: color.textMuted },
   checkmark: { color: color.primary, fontSize: 16, fontWeight: '700' },
 });
-
-function normalizeSearchText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/gi, 'd')
-    .toLowerCase()
-    .trim();
-}

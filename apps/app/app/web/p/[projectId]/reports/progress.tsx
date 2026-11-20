@@ -1,7 +1,7 @@
 // MH-W22 Báo cáo tiến độ (Web)
 import { useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { SCREENS, TASK_STATUSES, type TaskStatus } from '@vinacon/shared';
+import { SCREENS, TASK_STATUSES, TASK_STATUS_LABEL, type TaskStatus } from '@vinacon/shared';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { z } from 'zod';
 import { downloadExcelExport } from '../../../../../src/api/client';
@@ -195,30 +195,30 @@ export default function WebProgressReportScreen() {
     ? TASK_STATUSES.map((status) => ({ status, count: report.tasksByStatus[status] ?? 0, taskIds: report.statusTaskIds[status] ?? [] })).filter((row) => row.count > 0)
     : [];
   const statusColumns: DataColumn<StatusRow>[] = [
-    { key: 'status', label: 'Trạng thái cuối kỳ', width: 300, render: (row) => <TaskStatusChip status={row.status} /> },
-    { key: 'count', label: 'Số Công việc', width: 140, render: (row) => <LinkedCount count={row.count} onPress={() => openTasks(row.taskIds)} /> },
+    { key: 'status', label: 'Trạng thái cuối kỳ', width: 300, sortValue: (row) => TASK_STATUS_LABEL[row.status], render: (row) => <TaskStatusChip status={row.status} /> },
+    { key: 'count', label: 'Số Công việc', width: 140, sortValue: (row) => row.count, render: (row) => <LinkedCount count={row.count} onPress={() => openTasks(row.taskIds)} /> },
   ];
   const ppcColumns: DataColumn<PpcRow>[] = [
-    { key: 'week', label: 'Tuần', width: 200, render: (row) => <Text style={styles.tableText}>{fmtDate(row.weekStart)} – {fmtDate(row.weekEnd)}</Text> },
-    { key: 'planned', label: 'Có hạn trong tuần', width: 170, render: (row) => <LinkedCount count={row.planned} onPress={() => openTasks(row.plannedTaskIds)} /> },
-    { key: 'onTime', label: 'Thi công xong đúng hạn', width: 190, render: (row) => <LinkedCount count={row.doneOnTime} onPress={() => openTasks(row.doneOnTimeTaskIds)} /> },
-    { key: 'ppc', label: 'PPC', width: 120, render: (row) => <Text style={styles.tableText}>{formatPercent(row.ppcPercent)}</Text> },
+    { key: 'week', label: 'Tuần', width: 200, sortValue: (row) => row.weekStart, render: (row) => <Text style={styles.tableText}>{fmtDate(row.weekStart)} – {fmtDate(row.weekEnd)}</Text> },
+    { key: 'planned', label: 'Có hạn trong tuần', width: 170, sortValue: (row) => row.planned, render: (row) => <LinkedCount count={row.planned} onPress={() => openTasks(row.plannedTaskIds)} /> },
+    { key: 'onTime', label: 'Thi công xong đúng hạn', width: 190, sortValue: (row) => row.doneOnTime, render: (row) => <LinkedCount count={row.doneOnTime} onPress={() => openTasks(row.doneOnTimeTaskIds)} /> },
+    { key: 'ppc', label: 'PPC', width: 120, sortValue: (row) => row.ppcPercent, render: (row) => <Text style={styles.tableText}>{formatPercent(row.ppcPercent)}</Text> },
   ];
   const dueColumns: DataColumn<DueTask>[] = [
-    { key: 'task', label: 'Công việc', width: 260, render: (row) => <TaskCell code={row.code} name={row.name} /> },
-    { key: 'crew', label: 'Tổ', width: 150, render: (row) => <Text style={styles.tableText}>{row.crewCode ? `${row.crewCode} · ${row.crewName ?? ''}` : 'Chưa có'}</Text> },
-    { key: 'due', label: 'Hạn hiệu lực', width: 140, render: (row) => <Text style={styles.tableText}>{fmtDate(row.effectiveDueDate)}</Text> },
-    { key: 'done', label: 'Báo Thi công xong', width: 170, render: (row) => <Text style={styles.tableText}>{row.doneOn ? fmtDate(row.doneOn) : 'Chưa có'}</Text> },
-    { key: 'result', label: 'Kết quả', width: 140, render: (row) => <ResultChip result={row.result} /> },
-    { key: 'status', label: 'Trạng thái cuối kỳ', width: 220, render: (row) => row.status ? <TaskStatusChip status={row.status} /> : <Text style={styles.tableText}>{row.statusLabel}</Text> },
+    { key: 'task', label: 'Công việc', width: 260, sortValue: (row) => row.code, render: (row) => <TaskCell code={row.code} name={row.name} /> },
+    { key: 'crew', label: 'Tổ', width: 150, sortValue: (row) => row.crewCode, render: (row) => <Text style={styles.tableText}>{row.crewCode ? `${row.crewCode} · ${row.crewName ?? ''}` : 'Chưa có'}</Text> },
+    { key: 'due', label: 'Hạn hiệu lực', width: 140, sortValue: (row) => row.effectiveDueDate, render: (row) => <Text style={styles.tableText}>{fmtDate(row.effectiveDueDate)}</Text> },
+    { key: 'done', label: 'Báo Thi công xong', width: 170, sortValue: (row) => row.doneOn, render: (row) => <Text style={styles.tableText}>{row.doneOn ? fmtDate(row.doneOn) : 'Chưa có'}</Text> },
+    { key: 'result', label: 'Kết quả', width: 140, sortValue: (row) => row.result, render: (row) => <ResultChip result={row.result} /> },
+    { key: 'status', label: 'Trạng thái cuối kỳ', width: 220, sortValue: (row) => row.status ? TASK_STATUS_LABEL[row.status] : row.statusLabel, render: (row) => row.status ? <TaskStatusChip status={row.status} /> : <Text style={styles.tableText}>{row.statusLabel}</Text> },
   ];
   const dayColumns: DataColumn<ActiveTask>[] = [
-    { key: 'task', label: 'Công việc', width: 230, render: (row) => <TaskCell code={row.code} name={row.name} /> },
-    { key: 'crew', label: 'Tổ', width: 140, render: (row) => <Text style={styles.tableText}>{row.crewCode ? `${row.crewCode} · ${row.crewName ?? ''}` : 'Chưa có'}</Text> },
-    { key: 'status', label: 'Trạng thái', width: 200, render: (row) => <TaskStatusChip status={row.status} /> },
-    { key: 'progress', label: 'Tiến độ', width: 170, render: (row) => <Text style={styles.tableText}>{formatTaskProgress(row)}</Text> },
-    { key: 'log', label: 'Nhật ký', width: 220, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.dailyLogSummary}</Text> },
-    { key: 'issues', label: 'Vướng mắc phát sinh', width: 192, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.issueSummary}</Text> },
+    { key: 'task', label: 'Công việc', width: 230, sortValue: (row) => row.code, render: (row) => <TaskCell code={row.code} name={row.name} /> },
+    { key: 'crew', label: 'Tổ', width: 140, sortValue: (row) => row.crewCode, render: (row) => <Text style={styles.tableText}>{row.crewCode ? `${row.crewCode} · ${row.crewName ?? ''}` : 'Chưa có'}</Text> },
+    { key: 'status', label: 'Trạng thái', width: 200, sortValue: (row) => TASK_STATUS_LABEL[row.status], render: (row) => <TaskStatusChip status={row.status} /> },
+    { key: 'progress', label: 'Tiến độ', width: 170, sortValue: (row) => formatTaskProgress(row), render: (row) => <Text style={styles.tableText}>{formatTaskProgress(row)}</Text> },
+    { key: 'log', label: 'Nhật ký', width: 220, sortValue: (row) => row.dailyLogSummary, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.dailyLogSummary}</Text> },
+    { key: 'issues', label: 'Vướng mắc phát sinh', width: 192, sortValue: (row) => row.issueSummary, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.issueSummary}</Text> },
   ];
 
   return (
@@ -259,13 +259,13 @@ export default function WebProgressReportScreen() {
           }} />
         </>}
         <View style={styles.filterField}>
-          <SelectField label="Khu vực" value={areaId} options={areaOptions} onChange={setAreaId} style={styles.selectInput} />
+          <SelectField label="Khu vực" value={areaId} options={areaOptions} allOptionValue="" onChange={setAreaId} style={styles.selectInput} />
         </View>
         <View style={styles.filterField}>
-          <SelectField label="Tổ" value={crewId} options={crewOptions} onChange={setCrewId} style={styles.selectInput} />
+          <SelectField label="Tổ" value={crewId} options={crewOptions} allOptionValue="" onChange={setCrewId} style={styles.selectInput} />
         </View>
         <View style={styles.filterField}>
-          <SelectField label="Loại công việc" value={workTypeId} options={workTypeOptions} onChange={setWorkTypeId} style={styles.selectInput} />
+          <SelectField label="Loại công việc" value={workTypeId} options={workTypeOptions} allOptionValue="" onChange={setWorkTypeId} style={styles.selectInput} />
         </View>
       </View>
 

@@ -9,6 +9,7 @@ import { useSession } from '../../../../src/session';
 import { fmtDateTime } from '../../../../src/format';
 import { Button } from '../../../../src/ui/Button';
 import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
+import type { TableSort } from '../../../../src/ui/table-sort';
 import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
 import { StatusChip } from '../../../../src/ui/StatusChip';
 import { color, font } from '../../../../src/ui/theme';
@@ -55,6 +56,7 @@ export default function WebIssuesScreen() {
   const [mine, setMine] = useState<MineFilter>(linkedIssueId === null && !hasIssueIds && !linkedLevel ? 'HANDLING' : '');
   const [selectedId, setSelectedId] = useState<number | null>(linkedIssueId);
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<TableSort | null>(null);
   const [dialogOpen, setDialogOpen] = useState(createParam === '1' && canCreate);
   const [escalationOpen, setEscalationOpen] = useState(false);
   const [resolutionOpen, setResolutionOpen] = useState(false);
@@ -83,7 +85,7 @@ export default function WebIssuesScreen() {
       ...(linkedLevel ? { level: linkedLevel } : {}),
       ...(hasIssueIds ? { ids: linkedIds } : {}),
       }), [projectId, page, mine, linkedTaskId, linkedLevel, hasIssueIds, linkedIds]);
-  const issuesQuery = useQ('ISSUES', issueParams, { enabled: validProjectId && canManage });
+  const issuesQuery = useQ('ISSUES', issueParams, { allPages: sort !== null, enabled: validProjectId && canManage });
   const parsedIssues = issuePageSchema.safeParse(issuesQuery.data);
   const issues = parsedIssues.success ? parsedIssues.data.items : [];
   const total = parsedIssues.success ? parsedIssues.data.total : 0;
@@ -253,11 +255,11 @@ export default function WebIssuesScreen() {
   }
 
   const columns: DataColumn<IssueDto>[] = [
-      { key: 'content', label: 'Nội dung', width: 226, render: (item) => <Text numberOfLines={2} style={styles.cellStrong}>{item.content}</Text> },
-      { key: 'task', label: 'Công việc', width: 104, render: (item) => <Text numberOfLines={2} style={styles.cell}>{item.taskCode}</Text> },
-      { key: 'level', label: 'Cấp', width: 92, render: (item) => <Text style={styles.cell}>{ISSUE_LEVEL_LABEL[item.level]}</Text> },
-      { key: 'blocking', label: 'Chặn', width: 70, render: (item) => <Text style={[styles.cell, item.isBlocking && styles.blockingText]}>{item.isBlocking ? 'Có' : 'Không'}</Text> },
-      { key: 'status', label: 'Trạng thái', width: 106, render: (item) => <Text style={styles.cell}>{ISSUE_STATUS_LABEL[item.status]}</Text> },
+      { key: 'content', label: 'Nội dung', width: 226, sortValue: (row) => row.content, render: (item) => <Text numberOfLines={2} style={styles.cellStrong}>{item.content}</Text> },
+      { key: 'task', label: 'Công việc', width: 104, sortValue: (row) => row.taskCode, render: (item) => <Text numberOfLines={2} style={styles.cell}>{item.taskCode}</Text> },
+      { key: 'level', label: 'Cấp', width: 92, sortValue: (row) => ISSUE_LEVEL_LABEL[row.level], render: (item) => <Text style={styles.cell}>{ISSUE_LEVEL_LABEL[item.level]}</Text> },
+      { key: 'blocking', label: 'Chặn', width: 70, sortValue: (row) => row.isBlocking, render: (item) => <Text style={[styles.cell, item.isBlocking && styles.blockingText]}>{item.isBlocking ? 'Có' : 'Không'}</Text> },
+      { key: 'status', label: 'Trạng thái', width: 106, sortValue: (row) => ISSUE_STATUS_LABEL[row.status], render: (item) => <Text style={styles.cell}>{ISSUE_STATUS_LABEL[item.status]}</Text> },
   ];
 
   if (!SCREEN || !validProjectId) return <Text style={styles.state}>Không tìm thấy dự án.</Text>;
@@ -291,6 +293,8 @@ export default function WebIssuesScreen() {
             <DataTable
               columns={columns}
               rows={issues}
+              sorting={{ value: sort, onChange: (next) => { setSort(next); setPage(1); } }}
+              pagination={sort ? { page, pageSize: 20 } : undefined}
               tableWidth={598}
               getRowKey={(item) => item.id}
               getRowBackgroundColor={(item) => item.id === selectedId ? '#EFF6FF' : undefined}

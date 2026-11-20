@@ -240,31 +240,31 @@ export default function WebQualityReportScreen() {
   if (!canView) return <Text style={styles.state}>Bạn không có quyền xem Báo cáo chất lượng trên Web.</Text>;
 
   const groupColumns: DataColumn<GroupRow>[] = [
-    { key: 'group', label: groupBy === 'CREW' ? 'Tổ' : 'Loại công việc', width: 200, render: (row) => <Text numberOfLines={1} style={styles.tableText}>{row.name}</Text> },
-    { key: 'total', label: 'Mốc đã kiểm', width: 130, render: (row) => <LinkedCount count={row.firstPassTotal} ids={row.firstPassTaskIds} onPress={openTasks} /> },
-    { key: 'passed', label: 'Đạt ngay lần đầu', width: 150, render: (row) => <LinkedCount count={row.firstPassPassed} ids={row.firstPassPassedTaskIds} onPress={openTasks} /> },
-    { key: 'rate', label: 'Tỷ lệ', width: 110, render: (row) => <Text style={styles.tableText}>{formatPercent(row.firstPassRate)}</Text> },
-    { key: 'rework', label: 'Lần làm lại', width: 130, render: (row) => <LinkedCount count={row.reworkCount} ids={row.reworkTaskIds} onPress={openTasks} /> },
-    { key: 'external', label: 'Do nguyên nhân ngoài Tổ', width: 200, render: (row) => <LinkedCount count={row.externalCauseCount} ids={row.externalCauseTaskIds} onPress={openTasks} /> },
+    { key: 'group', label: groupBy === 'CREW' ? 'Tổ' : 'Loại công việc', width: 200, sortValue: (row) => row.name, render: (row) => <Text numberOfLines={1} style={styles.tableText}>{row.name}</Text> },
+    { key: 'total', label: 'Mốc đã kiểm', width: 130, sortValue: (row) => row.firstPassTotal, render: (row) => <LinkedCount count={row.firstPassTotal} ids={row.firstPassTaskIds} onPress={openTasks} /> },
+    { key: 'passed', label: 'Đạt ngay lần đầu', width: 150, sortValue: (row) => row.firstPassPassed, render: (row) => <LinkedCount count={row.firstPassPassed} ids={row.firstPassPassedTaskIds} onPress={openTasks} /> },
+    { key: 'rate', label: 'Tỷ lệ', width: 110, sortValue: (row) => row.firstPassRate, render: (row) => <Text style={styles.tableText}>{formatPercent(row.firstPassRate)}</Text> },
+    { key: 'rework', label: 'Lần làm lại', width: 130, sortValue: (row) => row.reworkCount, render: (row) => <LinkedCount count={row.reworkCount} ids={row.reworkTaskIds} onPress={openTasks} /> },
+    { key: 'external', label: 'Do nguyên nhân ngoài Tổ', width: 200, sortValue: (row) => row.externalCauseCount, render: (row) => <LinkedCount count={row.externalCauseCount} ids={row.externalCauseTaskIds} onPress={openTasks} /> },
   ];
   const weeklyColumns: DataColumn<WeeklyRow>[] = [
-    { key: 'week', label: 'Tuần', width: 200, render: (row) => <Text style={styles.tableText}>{row.weekLabel}</Text> },
-    { key: 'total', label: 'Mốc đã kiểm', width: 130, render: (row) => <LinkedCount count={row.firstPassTotal} ids={row.firstPassTaskIds} onPress={openTasks} /> },
-    { key: 'passed', label: 'Đạt ngay lần đầu', width: 150, render: (row) => <LinkedCount count={row.firstPassPassed} ids={row.firstPassTaskIds} onPress={openTasks} /> },
-    { key: 'rate', label: 'Tỷ lệ', width: 110, render: (row) => <Text style={styles.tableText}>{formatPercent(row.firstPassRate)}</Text> },
-    { key: 'rework', label: 'Lần làm lại', width: 130, render: (row) => <LinkedCount count={row.reworkCount} ids={row.reworkTaskIds} onPress={openTasks} /> },
-    { key: 'wait', label: 'Chờ kiểm trung bình', width: 200, render: (row) => <Text style={styles.tableText}>{formatHours(row.waitHoursAvg)}</Text> },
+    { key: 'week', label: 'Tuần', width: 200, sortValue: (row) => row.weekStart, render: (row) => <Text style={styles.tableText}>{row.weekLabel}</Text> },
+    { key: 'total', label: 'Mốc đã kiểm', width: 130, sortValue: (row) => row.firstPassTotal, render: (row) => <LinkedCount count={row.firstPassTotal} ids={row.firstPassTaskIds} onPress={openTasks} /> },
+    { key: 'passed', label: 'Đạt ngay lần đầu', width: 150, sortValue: (row) => row.firstPassPassed, render: (row) => <LinkedCount count={row.firstPassPassed} ids={row.firstPassTaskIds} onPress={openTasks} /> },
+    { key: 'rate', label: 'Tỷ lệ', width: 110, sortValue: (row) => row.firstPassRate, render: (row) => <Text style={styles.tableText}>{formatPercent(row.firstPassRate)}</Text> },
+    { key: 'rework', label: 'Lần làm lại', width: 130, sortValue: (row) => row.reworkCount, render: (row) => <LinkedCount count={row.reworkCount} ids={row.reworkTaskIds} onPress={openTasks} /> },
+    { key: 'wait', label: 'Chờ kiểm trung bình', width: 200, sortValue: (row) => row.waitHoursAvg, render: (row) => <Text style={styles.tableText}>{formatHours(row.waitHoursAvg)}</Text> },
   ];
   const failureColumns: DataColumn<FailureRow>[] = [
-    { key: 'task', label: 'Công việc', width: 90, render: (row) => <Text numberOfLines={1} style={styles.tableText}>{row.taskCode}</Text> },
-    { key: 'point', label: 'Mốc kiểm', width: 170, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.pointName} · Lần {row.attemptNo}</Text> },
-    { key: 'criterion', label: 'Tiêu chí lỗi', width: 160, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.criterion || 'Chưa có'}</Text> },
-    { key: 'defect', label: 'Mô tả lỗi', width: 150, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.defect || 'Chưa có'}</Text> },
-    { key: 'crew', label: 'Tổ', width: 120, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.crewName}</Text> },
-    { key: 'inspector', label: 'Người kiểm', width: 140, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.inspectorName}</Text> },
-    { key: 'recordedAt', label: 'Thời điểm', width: 100, render: (row) => <Text style={styles.tableText}>{fmtDateTime(row.recordedAt)}</Text> },
-    { key: 'photos', label: 'Ảnh', width: 60, render: (row) => <InlineAction label={`${row.photos.length} ảnh`} disabled={row.photos.length === 0} onPress={() => showFailure(row)} /> },
-    { key: 'external', label: 'Ngoài Tổ', width: 70, render: (row) => <Text style={styles.tableText}>{row.externalCause ? 'Có' : 'Không'}</Text> },
+    { key: 'task', label: 'Công việc', width: 90, sortValue: (row) => row.taskCode, render: (row) => <Text numberOfLines={1} style={styles.tableText}>{row.taskCode}</Text> },
+    { key: 'point', label: 'Mốc kiểm', width: 170, sortValue: (row) => row.pointName, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.pointName} · Lần {row.attemptNo}</Text> },
+    { key: 'criterion', label: 'Tiêu chí lỗi', width: 160, sortValue: (row) => row.criterion, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.criterion || 'Chưa có'}</Text> },
+    { key: 'defect', label: 'Mô tả lỗi', width: 150, sortValue: (row) => row.defect, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.defect || 'Chưa có'}</Text> },
+    { key: 'crew', label: 'Tổ', width: 120, sortValue: (row) => row.crewName, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.crewName}</Text> },
+    { key: 'inspector', label: 'Người kiểm', width: 140, sortValue: (row) => row.inspectorName, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.inspectorName}</Text> },
+    { key: 'recordedAt', label: 'Thời điểm', width: 100, sortValue: (row) => Date.parse(row.recordedAt), render: (row) => <Text style={styles.tableText}>{fmtDateTime(row.recordedAt)}</Text> },
+    { key: 'photos', label: 'Ảnh', width: 60, sortValue: (row) => row.photos.length, render: (row) => <InlineAction label={`${row.photos.length} ảnh`} disabled={row.photos.length === 0} onPress={() => showFailure(row)} /> },
+    { key: 'external', label: 'Ngoài Tổ', width: 70, sortValue: (row) => row.externalCause, render: (row) => <Text style={styles.tableText}>{row.externalCause ? 'Có' : 'Không'}</Text> },
       { key: 'pdf', label: 'Phiếu', width: 92, render: (row) => <InlineAction label="Phiếu PDF" accessibilityLabel={`Xuất phiếu PDF lần kiểm ${row.inspectionId}`} onPress={() => void exportInspectionPdf(row.inspectionId)} /> },
   ];
 
@@ -378,7 +378,7 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
 }
 
 function FilterSelect({ label, value, options, onChange }: { label: string; value: string; options: SelectOption[]; onChange(value: string): void }) {
-  return <View style={styles.filterField}><SelectField label={label} value={value} options={options} onChange={onChange} style={styles.selectInput} /></View>;
+  return <View style={styles.filterField}><SelectField label={label} value={value} options={options} allOptionValue="" onChange={onChange} style={styles.selectInput} /></View>;
 }
 
 function MetricCard({ label, value, detail, ids, onPress }: { label: string; value: string; detail?: string; ids: number[]; onPress(ids: number[]): void }) {

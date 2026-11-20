@@ -17,6 +17,7 @@ export const ACCOUNTS: QueryHandler<'ACCOUNTS'> = async (_ctx, params) => {
     )
     .$if(Boolean(params.status), (query) => query.where('status', '=', params.status!))
     .orderBy('full_name')
+    .orderBy('id')
     .limit(params.pageSize)
     .offset((params.page - 1) * params.pageSize);
   const countQuery = db

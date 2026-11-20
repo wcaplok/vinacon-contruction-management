@@ -71,23 +71,23 @@ export default function WebInspectionQueueScreen() {
   ];
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
-  const pageRows = rows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const firstRow = rows.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
   const lastRow = Math.min(safePage * PAGE_SIZE, rows.length);
   const error = queueQuery.error ?? structureQuery.error ?? projectQuery.error;
 
   const columns: DataColumn<QueueRow>[] = [
-    { key: 'task', label: 'Công việc', width: 200, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.taskCode} {row.taskName}</Text> },
-    { key: 'point', label: 'Mốc kiểm', width: 170, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.pointName}</Text> },
-    { key: 'type', label: 'Loại', width: 120, render: (row) => <StatusChip label={requestTypeLabel(row)} colorName="blue" numberOfLines={1} /> },
-    { key: 'crew', label: 'Tổ', width: 130, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.crewName ?? row.crewCode ?? '—'}</Text> },
-    { key: 'area', label: 'Khu vực', width: 70, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.areaCode}</Text> },
-    { key: 'queuedAt', label: 'Vào hàng', width: 150, render: (row) => <Text numberOfLines={1} style={styles.cell}>{formatQueueDateTime(row.queuedAt)}</Text> },
-    { key: 'waiting', label: 'Đã chờ', width: 100, render: (row) => <Text numberOfLines={1} style={styles.cell}>{formatWaiting(row.waitingHours)}</Text> },
+    { key: 'task', label: 'Công việc', width: 200, sortValue: (row) => row.taskCode, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.taskCode} {row.taskName}</Text> },
+    { key: 'point', label: 'Mốc kiểm', width: 170, sortValue: (row) => row.pointName, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.pointName}</Text> },
+    { key: 'type', label: 'Loại', width: 120, sortValue: (row) => requestTypeLabel(row), render: (row) => <StatusChip label={requestTypeLabel(row)} colorName="blue" numberOfLines={1} /> },
+    { key: 'crew', label: 'Tổ', width: 130, sortValue: (row) => row.crewName ?? row.crewCode, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.crewName ?? row.crewCode ?? '—'}</Text> },
+    { key: 'area', label: 'Khu vực', width: 70, sortValue: (row) => row.areaCode, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.areaCode}</Text> },
+    { key: 'queuedAt', label: 'Vào hàng', width: 150, sortValue: (row) => Date.parse(row.queuedAt), render: (row) => <Text numberOfLines={1} style={styles.cell}>{formatQueueDateTime(row.queuedAt)}</Text> },
+    { key: 'waiting', label: 'Đã chờ', width: 100, sortValue: (row) => row.waitingHours, render: (row) => <Text numberOfLines={1} style={styles.cell}>{formatWaiting(row.waitingHours)}</Text> },
     {
       key: 'warning',
       label: 'Cảnh báo',
       width: 212,
+      sortValue: (row) => row.overdue,
       render: (row) => row.overdue
         ? <OverdueChip hours={inspectionWaitHours} />
         : <View />,
@@ -115,7 +115,7 @@ export default function WebInspectionQueueScreen() {
           <SelectField
             label="Khu vực"
             value={areaId}
-            options={areaOptions}
+            options={areaOptions} allOptionValue=""
             onChange={(value) => { setAreaId(value); setPage(1); }}
             style={styles.webSelect}
             labelStyle={styles.webFilterLabel}
@@ -126,7 +126,7 @@ export default function WebInspectionQueueScreen() {
           <SelectField
             label="Loại mốc"
             value={requestType}
-            options={requestTypeOptions}
+            options={requestTypeOptions} allOptionValue=""
             onChange={(value) => { setRequestType(value as RequestType | ''); setPage(1); }}
             style={styles.webSelect}
             labelStyle={styles.webFilterLabel}
@@ -135,12 +135,13 @@ export default function WebInspectionQueueScreen() {
         </View>
       </View>
       <Text style={styles.caption}>
-        Số liệu lúc {formatQueueDateTime(new Date(queueQuery.dataUpdatedAt || Date.now()).toISOString())} · sắp theo thời gian đã chờ, lâu nhất lên đầu · mọi QC của dự án thấy cùng hàng chờ
+        Số liệu lúc {formatQueueDateTime(new Date(queueQuery.dataUpdatedAt || Date.now()).toISOString())} · mặc định xếp theo thời gian đã chờ, lâu nhất lên đầu · mọi QC của dự án thấy cùng hàng chờ
       </Text>
       {queueQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
       <DataTable
         columns={columns}
-        rows={pageRows}
+        rows={rows}
+        pagination={{ page: safePage, pageSize: PAGE_SIZE, onSort: () => setPage(1) }}
         tableWidth={1152}
         getRowKey={(row) => row.requestId}
         onRowPress={(row) => openTask(row.taskId)}

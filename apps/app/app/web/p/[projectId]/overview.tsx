@@ -161,24 +161,27 @@ export default function WebProjectOverviewScreen() {
     : '';
 
   const statusColumns: DataColumn<StatusRow>[] = [
-    { key: 'status', label: 'Trạng thái', width: 280, render: (row) => <TaskStatusChip status={row.status} /> },
+    { key: 'status', label: 'Trạng thái', width: 280, sortValue: (row) => TASK_STATUS_LABEL[row.status], render: (row) => <TaskStatusChip status={row.status} /> },
     {
       key: 'count', label: 'Số Công việc', width: 140,
+      sortValue: (row) => row.count,
       render: (row) => canOpenTaskList
         ? <Pressable accessibilityRole="button" onPress={() => openTasks({ status: row.status }, 'Công việc theo trạng thái')}><Text style={styles.linkText}>{fmtNumber(row.count)}</Text></Pressable>
         : <Text style={styles.tableValue}>{fmtNumber(row.count)}</Text>,
     },
   ];
   const issueColumns: DataColumn<IssueLevelRow>[] = [
-      { key: 'level', label: 'Cấp', width: 170, render: (row) => <Text style={styles.tableText}>{ISSUE_LEVEL_LABEL[row.level]}</Text> },
+      { key: 'level', label: 'Cấp', width: 170, sortValue: (row) => ISSUE_LEVEL_LABEL[row.level], render: (row) => <Text style={styles.tableText}>{ISSUE_LEVEL_LABEL[row.level]}</Text> },
     {
         key: 'open', label: 'Đang mở', width: 110,
+      sortValue: (row) => row.openCount,
       render: (row) => canOpenIssueList && row.openCount > 0
         ? <Pressable accessibilityRole="button" onPress={() => openIssues(data?.openIssueIdsByLevel[row.level] ?? [], row.level)}><Text style={styles.linkText}>{fmtNumber(row.openCount)}</Text></Pressable>
         : <Text style={styles.tableValue}>{fmtNumber(row.openCount)}</Text>,
     },
     {
         key: 'overdue', label: 'Quá hạn', width: 110,
+      sortValue: (row) => row.overdueCount,
       render: (row) => canOpenIssueList && row.overdueCount > 0
         ? <Pressable accessibilityRole="button" onPress={() => openIssues(data?.overdueIssueIdsByLevel[row.level] ?? [], row.level)}><Text style={styles.alertLink}>{fmtNumber(row.overdueCount)}</Text></Pressable>
         : <Text style={[styles.tableValue, row.overdueCount > 0 && styles.alertText]}>{fmtNumber(row.overdueCount)}</Text>,
@@ -187,11 +190,13 @@ export default function WebProjectOverviewScreen() {
   const areaColumns: DataColumn<AreaSummary>[] = [
     {
       key: 'area', label: 'Khu vực', width: 190,
+      sortValue: (row) => row.areaCode,
       render: (row) => <Text style={styles.tableText}>{row.areaCode} {row.areaName}</Text>,
     },
-    { key: 'section', label: 'Hạng mục', width: 200, render: (row) => <Text style={styles.tableText}>{row.sectionCode} {row.sectionName}</Text> },
+    { key: 'section', label: 'Hạng mục', width: 200, sortValue: (row) => row.sectionCode, render: (row) => <Text style={styles.tableText}>{row.sectionCode} {row.sectionName}</Text> },
     {
       key: 'active', label: 'Công việc (không tính Đã hủy)', width: 260,
+      sortValue: (row) => row.totalActiveCount,
       render: (row) => canOpenTaskList && row.totalActiveCount > 0
         ? <Pressable accessibilityRole="button" onPress={() => openTasks(
           { sectionId: row.sectionId, areaId: row.areaId },
@@ -202,6 +207,7 @@ export default function WebProjectOverviewScreen() {
     },
     {
       key: 'completed', label: 'Hoàn tất', width: 120,
+      sortValue: (row) => row.completedCount,
       render: (row) => canOpenTaskList && row.completedCount > 0
         ? <Pressable accessibilityRole="button" onPress={() => openTasks(
           { sectionId: row.sectionId, areaId: row.areaId, ...(completedStatus ? { status: completedStatus } : {}) },
@@ -212,10 +218,12 @@ export default function WebProjectOverviewScreen() {
     },
     {
       key: 'rate', label: 'Tỷ lệ Hoàn tất', width: 170,
+      sortValue: (row) => row.completionRate,
       render: (row) => <Text style={styles.tableText}>{row.completionRate === null ? 'Chưa có' : `${fmtNumber(row.completionRate)}%`}</Text>,
     },
     {
       key: 'issues', label: 'Vướng mắc chưa đóng', width: 190,
+      sortValue: (row) => row.openIssueCount,
       render: (row) => canOpenIssueList && row.openIssueCount > 0
         ? <Pressable accessibilityRole="button" onPress={() => openIssues(row.openIssueIds)}><Text style={styles.linkText}>{fmtNumber(row.openIssueCount)}</Text></Pressable>
         : <Text style={styles.tableValue}>{fmtNumber(row.openIssueCount)}</Text>,
@@ -240,8 +248,8 @@ export default function WebProjectOverviewScreen() {
       </View>
 
       <View style={[styles.filterRow, compact && styles.filterRowCompact]}>
-        <SelectField label="Hạng mục" value={sectionId} options={sectionOptions} onChange={(value) => { setSectionId(value); setAreaId(''); }} style={styles.filter} />
-        <SelectField label="Khu vực" value={areaId} options={areaOptions} onChange={setAreaId} style={styles.filter} />
+        <SelectField label="Hạng mục" value={sectionId} options={sectionOptions} allOptionValue="" onChange={(value) => { setSectionId(value); setAreaId(''); }} style={styles.filter} />
+        <SelectField label="Khu vực" value={areaId} options={areaOptions} allOptionValue="" onChange={setAreaId} style={styles.filter} />
       </View>
 
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error instanceof Error ? error.message : 'Không tải được tổng quan dự án.'}</Text> : null}

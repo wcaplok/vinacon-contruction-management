@@ -128,7 +128,7 @@ export default function AccountsScreen() {
     defaultValues: { fullName: '', phone: '', email: '', jobTitle: '', isAdmin: false },
   });
 
-  const accountsQuery = useQ('ACCOUNTS', { page: 1, pageSize: 100 });
+  const accountsQuery = useQ('ACCOUNTS', { page: 1, pageSize: 200 }, { allPages: true });
   const accounts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi-VN');
     const items = accountsQuery.data ? accountListSchema.parse(accountsQuery.data).items : [];
@@ -255,13 +255,14 @@ export default function AccountsScreen() {
   ].join('\n') : holdingsQuery.error ? 'Không tải được việc đang giữ. Thử lại trước khi xác nhận.' : holdingsQuery.isLoading ? 'Đang tải việc đang giữ…' : 'Không có việc đang giữ.';
 
   const columns: DataColumn<AccountRow>[] = [
-    { key: 'phone', label: 'Tên đăng nhập', width: scaleColumnWidth(120), render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.phone}</Text> },
-    { key: 'fullName', label: 'Họ tên', width: scaleColumnWidth(150), render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.fullName}</Text> },
-    { key: 'jobTitle', label: 'Chức danh', width: scaleColumnWidth(190), render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.jobTitle || '—'}</Text> },
-    { key: 'email', label: 'Email', width: scaleColumnWidth(210), render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.email || '—'}</Text> },
-    { key: 'isAdmin', label: 'Quản trị viên', width: scaleColumnWidth(100), render: (account) => <Text style={styles.cellText}>{account.isAdmin ? 'Có' : 'Không'}</Text> },
+    { key: 'phone', label: 'Tên đăng nhập', width: scaleColumnWidth(120), sortValue: (account) => account.phone, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.phone}</Text> },
+    { key: 'fullName', label: 'Họ tên', width: scaleColumnWidth(150), sortValue: (account) => account.fullName, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.fullName}</Text> },
+    { key: 'jobTitle', label: 'Chức danh', width: scaleColumnWidth(190), sortValue: (account) => account.jobTitle, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.jobTitle || '—'}</Text> },
+    { key: 'email', label: 'Email', width: scaleColumnWidth(210), sortValue: (account) => account.email, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.email || '—'}</Text> },
+    { key: 'isAdmin', label: 'Quản trị viên', width: scaleColumnWidth(100), sortValue: (account) => account.isAdmin, render: (account) => <Text style={styles.cellText}>{account.isAdmin ? 'Có' : 'Không'}</Text> },
     {
       key: 'status', label: 'Trạng thái', width: scaleColumnWidth(110),
+      sortValue: (account) => ACCOUNT_STATUS_LABEL[account.status],
       render: (account) => <StatusChip
         label={ACCOUNT_STATUS_LABEL[account.status]}
         colorName={account.status === 'ACTIVE' ? 'green' : 'gray'}
@@ -378,7 +379,8 @@ export default function AccountsScreen() {
             <View style={[styles.tableFrame, { width: tableWidth }]}>
               <DataTable
                 columns={columns}
-                rows={visibleAccounts}
+                rows={accounts}
+                pagination={{ page, pageSize, onSort: () => setPage(1) }}
                 tableWidth={tableContentWidth}
                 getRowKey={(account) => account.id}
                 emptyLabel={accountsQuery.isLoading ? 'Đang tải danh sách tài khoản…' : 'Không có tài khoản phù hợp.'}

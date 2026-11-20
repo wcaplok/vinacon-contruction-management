@@ -7,6 +7,7 @@ import { useQ } from '../../src/api/hooks';
 import { fmtDateTime } from '../../src/format';
 import { useSession } from '../../src/session';
 import { DataTable, type DataColumn } from '../../src/ui/DataTable';
+import type { TableSort } from '../../src/ui/table-sort';
 import { DateField } from '../../src/ui/DateField';
 import { SelectField, type SelectOption } from '../../src/ui/SelectField';
 import { color, font } from '../../src/ui/theme';
@@ -63,6 +64,7 @@ export default function AuditLogScreen() {
   const [fromText, setFromText] = useState('');
   const [toText, setToText] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<TableSort | null>(null);
   const [detail, setDetail] = useState<AuditRow | null>(null);
 
   const isCompanyMode = Boolean(me?.isAdmin);
@@ -89,6 +91,7 @@ export default function AuditLogScreen() {
   }), [projectId, objectType, actorId, action, from, to, page]);
 
   const auditQuery = useQ('AUDIT_LOG', queryParams, {
+    allPages: sort !== null,
     enabled: canView && (isCompanyMode || Number.isSafeInteger(projectId)) && !dateRangeError,
   });
   const parsed = auditPageSchema.safeParse(auditQuery.data);
@@ -111,6 +114,7 @@ export default function AuditLogScreen() {
   const columns: DataColumn<AuditRow>[] = [
     {
       key: 'occurredAt', label: 'Thời điểm', width: 156,
+      sortValue: (row) => Date.parse(row.occurredAt),
       render: (row) => (
         <Text numberOfLines={1} accessibilityLabel={fullTimeLabel(row)} style={styles.cellText}>
           {fmtDateTime(row.occurredAt)}
@@ -119,26 +123,30 @@ export default function AuditLogScreen() {
     },
     {
       key: 'actor', label: 'Người', width: 170,
+      sortValue: (row) => row.actorName,
       render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.actorRoleLabel === 'Hệ thống' ? row.actorName : `${row.actorName} · ${row.actorRoleLabel}`}</Text>,
     },
-    { key: 'action', label: 'Thao tác', width: 118, render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.actionLabel}</Text> },
+    { key: 'action', label: 'Thao tác', width: 118, sortValue: (row) => row.actionLabel, render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.actionLabel}</Text> },
     {
       key: 'object', label: 'Đối tượng', width: 144,
+      sortValue: (row) => `${row.objectTypeLabel} ${row.objectName ?? row.objectId}`,
       render: (row) => <Text numberOfLines={1} style={styles.cellText}>{`${row.objectTypeLabel} ${row.objectName ?? row.objectId}`}</Text>,
     },
     {
       key: 'field', label: 'Trường', width: 100,
+      sortValue: (row) => row.changes[0]?.fieldLabel,
       render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.changes.length > 1 ? `${row.changes.length} trường` : row.changes[0]?.fieldLabel ?? '—'}</Text>,
     },
     {
       key: 'values', label: 'Giá trị cũ → mới', width: 188,
+      sortValue: (row) => row.changes.length === 1 && row.changes[0] ? formatChange(row.changes[0]) : null,
       render: (row) => (
         <Text style={row.changes.length > 1 ? styles.detailLink : styles.cellText}>
           {row.changes.length > 1 ? 'Xem chi tiết' : row.changes[0] ? formatChange(row.changes[0]) : '—'}
         </Text>
       ),
     },
-    { key: 'reason', label: 'Lý do', width: 140, render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.reason || '—'}</Text> },
+    { key: 'reason', label: 'Lý do', width: 140, sortValue: (row) => row.reason, render: (row) => <Text numberOfLines={1} style={styles.cellText}>{row.reason || '—'}</Text> },
   ];
 
   function setFilter(setter: (value: string) => void, value: string) {
@@ -159,7 +167,7 @@ export default function AuditLogScreen() {
               <SelectField
                 label="Đối tượng"
                 value={objectType}
-                options={objectTypeOptions}
+                options={objectTypeOptions} allOptionValue=""
                 searchable
                 onChange={(value) => setFilter(setObjectType, value)}
                 labelStyle={styles.filterLabel}
@@ -171,7 +179,7 @@ export default function AuditLogScreen() {
               <SelectField
                 label="Người thao tác"
                 value={actorId}
-                options={actorOptions}
+                options={actorOptions} allOptionValue=""
                 searchable
                 onChange={(value) => setFilter(setActorId, value)}
                 labelStyle={styles.filterLabel}
@@ -183,7 +191,7 @@ export default function AuditLogScreen() {
               <SelectField
                 label="Loại thao tác"
                 value={action}
-                options={actionOptions}
+                options={actionOptions} allOptionValue=""
                 searchable
                 onChange={(value) => setFilter(setAction, value)}
                 labelStyle={styles.filterLabel}
@@ -223,6 +231,8 @@ export default function AuditLogScreen() {
           <DataTable<AuditRow>
             columns={columns}
             rows={rows}
+            sorting={{ value: sort, onChange: (next) => { setSort(next); setPage(1); } }}
+            pagination={sort ? { page, pageSize: PAGE_SIZE } : undefined}
             onRowPress={(row: AuditRow) => setDetail(row)}
             tableWidth={columns.reduce((width, column) => width + (column.width ?? 120), 0)}
             getRowKey={(row) => row.id}

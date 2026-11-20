@@ -10,6 +10,7 @@ import {
   REVIEW_STATUS_LABEL,
   SCREENS,
   TASK_STATUS_LABEL,
+  WARNING_LABEL,
   reviewRequestRowSchema,
   taskDetailSchema,
   type ReviewDecision,
@@ -131,10 +132,14 @@ export default function ReviewRequestsScreen() {
   }
 
   const columns: DataColumn<ReviewRow>[] = [
-    { key: 'task', label: 'Công việc', width: 174, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.taskCode} {row.taskName}</Text> },
-    { key: 'crew', label: 'Tổ', width: 104, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.crewName}</Text> },
-    { key: 'reason', label: 'Lý do', width: 104, render: (row) => <Text numberOfLines={2} style={styles.cell}>{REVIEW_REASON_LABEL[row.reasonCode]}</Text> },
-    { key: 'status', label: 'Trạng thái', width: 92, render: (row) => <Text style={[styles.status, row.overdue && styles.overdue]}>{row.overdue ? 'Quá hạn' : REVIEW_STATUS_LABEL[row.status]}</Text> },
+    { key: 'task', label: 'Công việc', width: 174, sortValue: (row) => row.taskCode,
+      render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.taskCode} {row.taskName}</Text> },
+    { key: 'crew', label: 'Tổ', width: 104, sortValue: (row) => row.crewName,
+      render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.crewName}</Text> },
+    { key: 'reason', label: 'Lý do', width: 104, sortValue: (row) => REVIEW_REASON_LABEL[row.reasonCode],
+      render: (row) => <Text numberOfLines={2} style={styles.cell}>{REVIEW_REASON_LABEL[row.reasonCode]}</Text> },
+    { key: 'status', label: 'Trạng thái', width: 92, sortValue: (row) => row.overdue ? WARNING_LABEL.OVERDUE : REVIEW_STATUS_LABEL[row.status],
+      render: (row) => <Text style={[styles.status, row.overdue && styles.overdue]}>{row.overdue ? WARNING_LABEL.OVERDUE : REVIEW_STATUS_LABEL[row.status]}</Text> },
   ];
 
   if (!canCoordinate) return <Text style={styles.state}>Màn hình này dành cho Điều phối viên trên Web.</Text>;

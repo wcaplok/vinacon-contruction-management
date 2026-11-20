@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   PROGRESS_STEP_LABEL,
+  PROGRESS_STEPS,
   SCREENS,
   TASK_STATUS_LABEL,
   TASK_STATUSES,
@@ -22,6 +23,7 @@ import { DateField } from '../../../../../src/ui/DateField';
 import { SelectField, type SelectOption } from '../../../../../src/ui/SelectField';
 import { TaskStatusChip } from '../../../../../src/ui/TaskStatusChip';
 import { WarningChips } from '../../../../../src/ui/WarningChips';
+import type { TableSort } from '../../../../../src/ui/table-sort';
 import { color, font } from '../../../../../src/ui/theme';
 
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W13')!;
@@ -55,6 +57,7 @@ const initialFilters: Filters = {
   sectionId: '', areaId: '', workTypeId: '', crewId: '', status: '', warning: '', from: '', to: '', q: '', myAreasOnly: true,
 };
 const pageSize = 20;
+const assignedAreasOption = { value: 'ASSIGNED_AREAS', label: 'Khu vực phụ trách' };
 
 export default function TaskTrackingScreen() {
   const {
@@ -91,6 +94,7 @@ export default function TaskTrackingScreen() {
   const isActiveProject = project?.status === 'ACTIVE';
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<TableSort | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const trackingParams = useMemo(() => ({
@@ -109,7 +113,7 @@ export default function TaskTrackingScreen() {
     ...(firstParam(idsParam) ? { ids: firstParam(idsParam) } : {}),
     ...(canCoordinate ? { myAreasOnly: filters.myAreasOnly } : {}),
   }), [projectId, page, filters, canCoordinate, idsParam]);
-  const trackingQuery = useQ('TASK_TRACKING', trackingParams, { enabled: projectId > 0 });
+  const trackingQuery = useQ('TASK_TRACKING', trackingParams, { enabled: projectId > 0, allPages: sort !== null });
   const structureQuery = useQ('PROJECT_STRUCTURE', { projectId }, { enabled: projectId > 0 });
   const workTypesQuery = useQ('WORK_TYPES', { projectId }, { enabled: projectId > 0 });
   const crewsQuery = useQ('PROJECT_CREWS', { projectId }, { enabled: projectId > 0 });
@@ -126,26 +130,47 @@ export default function TaskTrackingScreen() {
   const workTypeRows = workTypes.success ? workTypes.data.filter((item) => item.isActive) : [];
   const crewRows = crews.success ? crews.data.filter((item) => item.leftOn === null) : [];
 
-  const sectionOptions: SelectOption[] = sections.filter((section) => section.isActive).map((section) => ({ value: String(section.id), label: `${section.code} ${section.name}` }));
-  const areaOptions: SelectOption[] = areas.map((area) => ({ value: String(area.id), label: `${area.code} ${area.name}` }));
-  const workTypeOptions: SelectOption[] = workTypeRows.map((item) => ({ value: String(item.id), label: `${item.code} ${item.name}` }));
-  const crewOptions: SelectOption[] = crewRows.map((item) => ({ value: String(item.crewId), label: `${item.code} ${item.name}` }));
-  const statusOptions: SelectOption[] = TASK_STATUSES.map((status) => ({ value: status, label: TASK_STATUS_LABEL[status] }));
-  const warningOptions: SelectOption[] = warningFilters.map((warning) => ({ value: warning, label: WARNING_LABEL[warning] }));
+  const sectionOptions: SelectOption[] = [
+    { value: '', label: 'Tất cả hạng mục' },
+    ...sections.filter((section) => section.isActive).map((section) => ({ value: String(section.id), label: `${section.code} ${section.name}` })),
+  ];
+  const areaOptions: SelectOption[] = [
+    { value: '', label: 'Tất cả khu vực' },
+    ...(canCoordinate ? [assignedAreasOption] : []),
+    ...areas.map((area) => ({ value: String(area.id), label: `${area.code} ${area.name}` })),
+  ];
+  const selectedAreaValue = filters.areaId || (canCoordinate && filters.myAreasOnly ? assignedAreasOption.value : '');
+  const workTypeOptions: SelectOption[] = [
+    { value: '', label: 'Tất cả loại' },
+    ...workTypeRows.map((item) => ({ value: String(item.id), label: `${item.code} ${item.name}` })),
+  ];
+  const crewOptions: SelectOption[] = [
+    { value: '', label: 'Tất cả Tổ' },
+    ...crewRows.map((item) => ({ value: String(item.crewId), label: `${item.code} ${item.name}` })),
+  ];
+  const statusOptions: SelectOption[] = [
+    { value: '', label: 'Tất cả trạng thái' },
+    ...TASK_STATUSES.map((status) => ({ value: status, label: TASK_STATUS_LABEL[status] })),
+  ];
+  const warningOptions: SelectOption[] = [
+    { value: '', label: 'Tất cả cảnh báo' },
+    ...warningFilters.map((warning) => ({ value: warning, label: WARNING_LABEL[warning] })),
+  ];
 
   useEffect(() => {
     const sectionId = firstParam(sectionIdParam);
-    const areaId = firstParam(areaIdParam);
+    const areaId = positiveIdParam(firstParam(areaIdParam));
     const workTypeId = firstParam(workTypeIdParam);
     const crewId = firstParam(crewIdParam);
     const status = firstParam(statusParam);
     const warning = firstParam(warningParam);
     const from = firstParam(fromParam);
     const to = firstParam(toParam);
-    setFilters((current) => ({
-      ...current,
+    setFilters({
+      ...initialFilters,
       sectionId: positiveIdParam(sectionId),
-      areaId: positiveIdParam(areaId),
+      areaId,
+      myAreasOnly: !areaId,
       workTypeId: positiveIdParam(workTypeId),
       crewId: positiveIdParam(crewId),
       status: TASK_STATUSES.find((value) => value === status) ?? '',
@@ -153,9 +178,9 @@ export default function TaskTrackingScreen() {
       from: isoDateParam(from),
       to: isoDateParam(to),
       q: firstParam(queryParam) ?? '',
-    }));
+    });
     setPage(1);
-  }, [sectionIdParam, areaIdParam, workTypeIdParam, crewIdParam, statusParam, warningParam, fromParam, toParam, queryParam]);
+  }, [projectId, sectionIdParam, areaIdParam, workTypeIdParam, crewIdParam, statusParam, warningParam, fromParam, toParam, queryParam]);
 
   function updateFilter(key: keyof Filters, value: string | boolean) {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -168,15 +193,29 @@ export default function TaskTrackingScreen() {
     setPage(1);
   }
 
+  function changeArea(value: string) {
+    const assignedOnly = value === assignedAreasOption.value;
+    setFilters((current) => ({ ...current, areaId: assignedOnly ? '' : value, myAreasOnly: assignedOnly }));
+    setPage(1);
+    setMessage(null);
+  }
+
   const columns: DataColumn<TaskCardDto>[] = [
-      { key: 'code', label: 'Mã', width: 80, render: (row) => <Text style={styles.cellStrong}>{row.code}</Text> },
-      { key: 'name', label: 'Tên Công việc', width: 180, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.name}</Text> },
-      { key: 'area', label: 'Khu vực', width: 80, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.areaCode} · {row.areaName}</Text> },
-      { key: 'crew', label: 'Tổ', width: 130, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.crewName ?? 'Chưa phân tổ'}</Text> },
-      { key: 'due', label: 'Hạn', width: 110, render: (row) => <Text style={styles.cell}>{fmtDue(row)}</Text> },
-      { key: 'status', label: 'Trạng thái', width: 250, render: (row) => <TaskStatusChip status={row.status} /> },
-      { key: 'progress', label: 'Tiến độ', width: 140, render: (row) => <Text style={styles.cell}>{row.progressStep ? PROGRESS_STEP_LABEL[row.progressStep] : 'Chưa cập nhật'}{row.plannedQuantity !== null && row.unit ? ` · ${fmtQty(row.cumulativeQuantity, row.plannedQuantity, row.unit)}` : ''}</Text> },
-      { key: 'warning', label: 'Cảnh báo', width: 182, render: (row) => <WarningChips warnings={row.warnings} webLayout /> },
+    { key: 'code', label: 'Mã', width: 80, sortValue: (row) => row.code, render: (row) => <Text style={styles.cellStrong}>{row.code}</Text> },
+    { key: 'name', label: 'Tên Công việc', width: 180, sortValue: (row) => row.name, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.name}</Text> },
+    { key: 'area', label: 'Khu vực', width: 90, sortValue: (row) => row.areaCode, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.areaCode} · {row.areaName}</Text> },
+    { key: 'crew', label: 'Tổ', width: 130, sortValue: (row) => row.crewName, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.crewName ?? 'Chưa phân tổ'}</Text> },
+    { key: 'due', label: 'Hạn', width: 110, sortValue: (row) => row.effectiveDueDate, render: (row) => <Text style={styles.cell}>{fmtDue(row)}</Text> },
+    { key: 'status', label: 'Trạng thái', width: 250, sortValue: (row) => TASK_STATUS_LABEL[row.status], render: (row) => <TaskStatusChip status={row.status} /> },
+    { key: 'progress', label: 'Tiến độ', width: 140, sortValue: (row) => row.progressStep ? PROGRESS_STEPS.indexOf(row.progressStep) : null, render: (row) => <Text style={styles.cell}>{row.progressStep ? PROGRESS_STEP_LABEL[row.progressStep] : 'Chưa cập nhật'}{row.plannedQuantity !== null && row.unit ? ` · ${fmtQty(row.cumulativeQuantity, row.plannedQuantity, row.unit)}` : ''}</Text> },
+    {
+      key: 'warning', label: 'Cảnh báo', width: 182,
+      sortValue: ({ warnings }) => [
+        warnings.overdue && WARNING_LABEL.OVERDUE, warnings.dueSoon && WARNING_LABEL.DUE_SOON,
+        warnings.blockingIssue && WARNING_LABEL.BLOCKING_ISSUE, ...warnings.attention.map((warning) => WARNING_LABEL[warning]),
+      ].filter(Boolean).join(' · '),
+      render: (row) => <WarningChips warnings={row.warnings} webLayout />,
+    },
   ];
 
   const hasFilters = Boolean(filters.sectionId || filters.areaId || filters.workTypeId || filters.crewId || filters.status || filters.warning || filters.from || filters.to || filters.q.trim() || firstParam(idsParam));
@@ -203,16 +242,16 @@ export default function TaskTrackingScreen() {
         </View> : null}
       <View style={styles.filterPanel}>
         <View style={[styles.filterRow, narrow && styles.filterRowNarrow]}>
-          <SelectField label="Hạng mục" value={filters.sectionId} options={sectionOptions} placeholder="Tất cả hạng mục" onChange={(value) => {
+          <SelectField label="Hạng mục" value={filters.sectionId} options={sectionOptions} allOptionValue="" onChange={(value) => {
             setFilters((current) => ({ ...current, sectionId: value, areaId: '' })); setPage(1);
           }} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
-          <SelectField label="Khu vực" value={filters.areaId} options={areaOptions} placeholder={canCoordinate ? 'Khu vực phụ trách' : 'Tất cả khu vực'} onChange={(value) => updateFilter('areaId', value)} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
-          <SelectField label="Loại công việc" value={filters.workTypeId} options={workTypeOptions} placeholder="Tất cả loại" onChange={(value) => updateFilter('workTypeId', value)} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
-          <SelectField label="Trạng thái" value={filters.status} options={statusOptions} placeholder="Tất cả trạng thái" onChange={(value) => updateFilter('status', value as TaskStatus | '')} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
-          <SelectField label="Tổ" value={filters.crewId} options={crewOptions} placeholder="Tất cả Tổ" onChange={(value) => updateFilter('crewId', value)} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
+          <SelectField label="Khu vực" value={selectedAreaValue} options={areaOptions} allOptionValue="" onChange={changeArea} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
+          <SelectField label="Loại công việc" value={filters.workTypeId} options={workTypeOptions} allOptionValue="" onChange={(value) => updateFilter('workTypeId', value)} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
+          <SelectField label="Trạng thái" value={filters.status} options={statusOptions} allOptionValue="" onChange={(value) => updateFilter('status', value as TaskStatus | '')} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
+          <SelectField label="Tổ" value={filters.crewId} options={crewOptions} allOptionValue="" onChange={(value) => updateFilter('crewId', value)} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
         </View>
         <View style={[styles.filterRow, narrow && styles.filterRowNarrow]}>
-          <SelectField label="Cảnh báo" value={filters.warning} options={warningOptions} placeholder="Tất cả cảnh báo" onChange={(value) => updateFilter('warning', value as WarningFilter | '')} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
+          <SelectField label="Cảnh báo" value={filters.warning} options={warningOptions} allOptionValue="" onChange={(value) => updateFilter('warning', value as WarningFilter | '')} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
           <DateField label="Từ ngày" value={filters.from} onChangeText={(value) => updateFilter('from', value)} size="compact" style={[styles.dateControl, narrow && styles.dateControlNarrow]} />
           <DateField label="Đến ngày" value={filters.to} onChangeText={(value) => updateFilter('to', value)} size="compact" style={[styles.dateControl, narrow && styles.dateControlNarrow]} />
           <View style={[styles.searchGroup, narrow && styles.searchGroupNarrow]}>
@@ -223,15 +262,17 @@ export default function TaskTrackingScreen() {
       </View>
     </View>
 
-      {trackingQuery.isLoading ? <Text style={styles.muted}>Đang tải danh sách Công việc…</Text> : null}
       <View style={styles.tablePanel}>
         <DataTable
             columns={columns}
             rows={rows}
+            sorting={{ value: sort, onChange: (next) => { setSort(next); setPage(1); } }}
+            pagination={sort ? { page, pageSize } : undefined}
             tableWidth={1152}
             getRowKey={(row) => row.id}
             onRowPress={(row) => router.push(`/web/p/${projectId}/tasks/${row.id}` as never)}
-            emptyLabel={hasFilters ? 'Chưa có Công việc phù hợp với bộ lọc.' : 'Dự án chưa có Công việc nào.'}
+            emptyLabel={trackingQuery.isLoading ? 'Đang tải danh sách Công việc…'
+              : hasFilters ? 'Chưa có Công việc phù hợp với bộ lọc.' : 'Dự án chưa có Công việc nào.'}
         />
         <View style={styles.pagination}>
             <Text style={styles.pageSummary}>{total === 0 ? '0 trên 0' : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} trên ${total}`}</Text>
@@ -282,7 +323,6 @@ const styles = StyleSheet.create({
   pageControlText: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   pageControlDisabled: { color: '#A3A3A3' },
   pageNumber: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
-  muted: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   message: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   error: { color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   notice: { padding: 12, color: '#92400E', backgroundColor: '#FEF3C7', borderRadius: 8, fontFamily: font.family, fontSize: 14, lineHeight: 20 },

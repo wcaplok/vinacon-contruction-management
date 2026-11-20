@@ -165,38 +165,38 @@ export default function WebIssuesReportScreen() {
   if (!canView) return <Text style={styles.state}>Bạn không có quyền xem Báo cáo vướng mắc trên Web.</Text>;
 
   const categoryColumns: DataColumn<CategoryRow>[] = [
-    { key: 'category', label: 'Loại', width: 150, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.label}</Text> },
-    { key: 'count', label: 'Số', width: 80, render: (row) => <LinkedCount count={row.count} ids={row.issueIds} onPress={openIssues} /> },
+    { key: 'category', label: 'Loại', width: 150, sortValue: (row) => row.label, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.label}</Text> },
+    { key: 'count', label: 'Số', width: 80, sortValue: (row) => row.count, render: (row) => <LinkedCount count={row.count} ids={row.issueIds} onPress={openIssues} /> },
   ];
   const levelColumns: DataColumn<LevelRow>[] = [
-    { key: 'level', label: 'Cấp', width: 150, render: (row) => <Text style={styles.tableText}>{row.label}</Text> },
-    { key: 'count', label: 'Số', width: 80, render: (row) => <LinkedCount count={row.count} ids={row.issueIds} onPress={openIssues} /> },
+    { key: 'level', label: 'Cấp', width: 150, sortValue: (row) => row.label, render: (row) => <Text style={styles.tableText}>{row.label}</Text> },
+    { key: 'count', label: 'Số', width: 80, sortValue: (row) => row.count, render: (row) => <LinkedCount count={row.count} ids={row.issueIds} onPress={openIssues} /> },
   ];
   const statusColumns: DataColumn<StatusRow>[] = [
-    { key: 'status', label: 'Trạng thái', width: 150, render: (row) => <Text style={styles.tableText}>{row.label}</Text> },
-    { key: 'count', label: 'Số', width: 80, render: (row) => <LinkedCount count={row.count} ids={row.issueIds} onPress={openIssues} /> },
+    { key: 'status', label: 'Trạng thái', width: 150, sortValue: (row) => row.label, render: (row) => <Text style={styles.tableText}>{row.label}</Text> },
+    { key: 'count', label: 'Số', width: 80, sortValue: (row) => row.count, render: (row) => <LinkedCount count={row.count} ids={row.issueIds} onPress={openIssues} /> },
   ];
   const overdueColumns: DataColumn<OverdueRow>[] = [
-    { key: 'content', label: 'Nội dung', width: 260, render: (row) => <Text numberOfLines={1} style={styles.tableText}>{row.content}</Text> },
-    { key: 'task', label: 'Công việc', width: 90, render: (row) => <Text style={styles.tableText}>{row.taskCode}</Text> },
-    { key: 'category', label: 'Loại', width: 90, render: (row) => <Text style={styles.tableText}>{ISSUE_CATEGORY_LABEL[row.category as (typeof ISSUE_CATEGORIES)[number]]}</Text> },
-    { key: 'level', label: 'Cấp', width: 100, render: (row) => <Text style={styles.tableText}>{ISSUE_LEVEL_LABEL[row.level as (typeof ISSUE_LEVELS)[number]]}</Text> },
-    { key: 'blocking', label: 'Chặn', width: 70, render: (row) => <Text style={styles.tableText}>{row.isBlocking ? 'Có' : 'Không'}</Text> },
-    { key: 'status', label: 'Trạng thái', width: 110, render: (row) => <StatusChip label={ISSUE_STATUS_LABEL[row.status as (typeof ISSUE_STATUSES)[number]]} /> },
-    { key: 'recordedAt', label: 'Ghi lúc', width: 130, render: (row) => <Text style={styles.tableText}>{fmtDateTime(row.recordedAt)}</Text> },
-    { key: 'wait', label: 'Chờ (giờ)', width: 130, render: (row) => <Text style={styles.tableText}>{formatHours(row.waitHours)}</Text> },
-    { key: 'overdue', label: 'Quá hạn (giờ)', width: 100, render: (row) => <Text style={styles.overdueText}>{formatHours(row.overdueHours)}</Text> },
-    { key: 'escalations', label: 'Chuyển cấp', width: 72, render: (row) => <Text style={styles.tableText}>{fmtNumber(row.escalationCount)}</Text> },
+    { key: 'content', label: 'Nội dung', width: 260, sortValue: (row) => row.content, render: (row) => <Text numberOfLines={1} style={styles.tableText}>{row.content}</Text> },
+    { key: 'task', label: 'Công việc', width: 90, sortValue: (row) => row.taskCode, render: (row) => <Text style={styles.tableText}>{row.taskCode}</Text> },
+    { key: 'category', label: 'Loại', width: 90, sortValue: (row) => ISSUE_CATEGORY_LABEL[row.category as (typeof ISSUE_CATEGORIES)[number]], render: (row) => <Text style={styles.tableText}>{ISSUE_CATEGORY_LABEL[row.category as (typeof ISSUE_CATEGORIES)[number]]}</Text> },
+    { key: 'level', label: 'Cấp', width: 100, sortValue: (row) => ISSUE_LEVEL_LABEL[row.level as (typeof ISSUE_LEVELS)[number]], render: (row) => <Text style={styles.tableText}>{ISSUE_LEVEL_LABEL[row.level as (typeof ISSUE_LEVELS)[number]]}</Text> },
+    { key: 'blocking', label: 'Chặn', width: 70, sortValue: (row) => row.isBlocking, render: (row) => <Text style={styles.tableText}>{row.isBlocking ? 'Có' : 'Không'}</Text> },
+    { key: 'status', label: 'Trạng thái', width: 110, sortValue: (row) => ISSUE_STATUS_LABEL[row.status as (typeof ISSUE_STATUSES)[number]], render: (row) => <StatusChip label={ISSUE_STATUS_LABEL[row.status as (typeof ISSUE_STATUSES)[number]]} /> },
+    { key: 'recordedAt', label: 'Ghi lúc', width: 130, sortValue: (row) => Date.parse(row.recordedAt), render: (row) => <Text style={styles.tableText}>{fmtDateTime(row.recordedAt)}</Text> },
+    { key: 'wait', label: 'Chờ (giờ)', width: 130, sortValue: (row) => row.waitHours, render: (row) => <Text style={styles.tableText}>{formatHours(row.waitHours)}</Text> },
+    { key: 'overdue', label: 'Quá hạn (giờ)', width: 100, sortValue: (row) => row.overdueHours, render: (row) => <Text style={styles.overdueText}>{formatHours(row.overdueHours)}</Text> },
+    { key: 'escalations', label: 'Chuyển cấp', width: 72, sortValue: (row) => row.escalationCount, render: (row) => <Text style={styles.tableText}>{fmtNumber(row.escalationCount)}</Text> },
   ];
   const lateTaskColumns: DataColumn<LateTaskRow>[] = [
-    { key: 'task', label: 'Công việc', width: 180, render: (row) => <TaskCell code={row.taskCode} name={row.taskName} /> },
-    { key: 'area', label: 'Khu vực', width: 112, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.areaCode} · {row.areaName}</Text> },
-    { key: 'crew', label: 'Tổ', width: 110, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.crewCode ? `${row.crewCode} · ${row.crewName ?? ''}` : 'Chưa phân Tổ'}</Text> },
-    { key: 'late', label: 'Tình trạng trễ', width: 150, render: (row) => <Text style={row.isOverdue ? styles.overdueText : styles.tableText}>{row.isOverdue ? 'Đang quá hạn' : 'Thi công xong trễ hạn'}</Text> },
-    { key: 'due', label: 'Hạn hiệu lực', width: 112, render: (row) => <Text style={styles.tableText}>{row.effectiveDueDate ? fmtDate(row.effectiveDueDate) : 'Chưa có'}</Text> },
-    { key: 'issues', label: 'Số vướng mắc', width: 106, interactiveContent: true, render: (row) => <LinkedCount count={row.issueCount} ids={row.issueIds} onPress={openIssues} /> },
-    { key: 'openBlocking', label: 'Đang mở / Chặn', width: 112, render: (row) => <Text style={styles.tableText}>{fmtNumber(row.openIssueCount)} / {fmtNumber(row.blockingIssueCount)}</Text> },
-    { key: 'categories', label: 'Loại vướng mắc', width: 196, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.categories.map((item) => ISSUE_CATEGORY_LABEL[item as (typeof ISSUE_CATEGORIES)[number]]).join(', ') || 'Chưa có'}</Text> },
+    { key: 'task', label: 'Công việc', width: 180, sortValue: (row) => row.taskCode, render: (row) => <TaskCell code={row.taskCode} name={row.taskName} /> },
+    { key: 'area', label: 'Khu vực', width: 112, sortValue: (row) => row.areaCode, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.areaCode} · {row.areaName}</Text> },
+    { key: 'crew', label: 'Tổ', width: 110, sortValue: (row) => row.crewCode, render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.crewCode ? `${row.crewCode} · ${row.crewName ?? ''}` : 'Chưa phân Tổ'}</Text> },
+    { key: 'late', label: 'Tình trạng trễ', width: 150, sortValue: (row) => row.isOverdue, render: (row) => <Text style={row.isOverdue ? styles.overdueText : styles.tableText}>{row.isOverdue ? 'Đang quá hạn' : 'Thi công xong trễ hạn'}</Text> },
+    { key: 'due', label: 'Hạn hiệu lực', width: 112, sortValue: (row) => row.effectiveDueDate, render: (row) => <Text style={styles.tableText}>{row.effectiveDueDate ? fmtDate(row.effectiveDueDate) : 'Chưa có'}</Text> },
+    { key: 'issues', label: 'Số vướng mắc', width: 106, interactiveContent: true, sortValue: (row) => row.issueCount, render: (row) => <LinkedCount count={row.issueCount} ids={row.issueIds} onPress={openIssues} /> },
+    { key: 'openBlocking', label: 'Đang mở / Chặn', width: 112, sortValue: (row) => row.openIssueCount, render: (row) => <Text style={styles.tableText}>{fmtNumber(row.openIssueCount)} / {fmtNumber(row.blockingIssueCount)}</Text> },
+    { key: 'categories', label: 'Loại vướng mắc', width: 196, sortValue: (row) => row.categories.map((item) => ISSUE_CATEGORY_LABEL[item as (typeof ISSUE_CATEGORIES)[number]]).join(", "), render: (row) => <Text numberOfLines={2} style={styles.tableText}>{row.categories.map((item) => ISSUE_CATEGORY_LABEL[item as (typeof ISSUE_CATEGORIES)[number]]).join(', ') || 'Chưa có'}</Text> },
   ];
 
   return (
@@ -306,7 +306,7 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
 }
 
 function FilterSelect({ label, value, options, onChange }: { label: string; value: string; options: SelectOption[]; onChange(value: string): void }) {
-  return <View style={styles.filterField}><SelectField label={label} value={value} options={options} onChange={onChange} style={styles.selectInput} /></View>;
+  return <View style={styles.filterField}><SelectField label={label} value={value} options={options} allOptionValue="" onChange={onChange} style={styles.selectInput} /></View>;
 }
 
 function MetricCard({ label, value, detail, ids, onPress }: { label: string; value: string; detail?: string; ids: number[]; onPress(ids: number[]): void }) {

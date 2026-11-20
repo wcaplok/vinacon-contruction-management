@@ -9,6 +9,7 @@ import {
   ROLE_LABEL,
   SCREENS,
   TASK_STATUSES,
+  TASK_STATUS_LABEL,
   timelineItemSchema,
   taskCardSchema,
   taskDetailSchema,
@@ -23,6 +24,7 @@ import { fmtDateTime, fmtNumber } from '../../../../src/format';
 import { useSession } from '../../../../src/session';
 import { Button } from '../../../../src/ui/Button';
 import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
+import type { TableSort } from '../../../../src/ui/table-sort';
 import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
 import { StatusChip } from '../../../../src/ui/StatusChip';
 import { TaskStatusChip } from '../../../../src/ui/TaskStatusChip';
@@ -105,6 +107,7 @@ export default function TraceTaskScreen() {
   const reportMode = Boolean(firstParam(idsParam) || traceFromScreen);
   const listPageSize = reportMode ? 10 : 100;
   const [listPage, setListPage] = useState(1);
+  const [sort, setSort] = useState<TableSort | null>(null);
   const [selectedTaskOverride, setSelectedTaskOverride] = useState<number | null>(null);
   const [selectedInspectionId, setSelectedInspectionId] = useState<number | null>(() => numberParam(inspectionIdParam));
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
@@ -142,7 +145,7 @@ export default function TraceTaskScreen() {
     ...(isCoordinator ? { myAreasOnly: true } : {}),
   }), [projectId, idsParam, status, areaIdParam, sectionIdParam, crewIdParam, workTypeIdParam, warning, fromParam, toParam, queryParam, isCoordinator, reportMode, listPage, listPageSize]);
 
-  const trackingQuery = useQ('TASK_TRACKING', trackingParams, { enabled: validProjectId && canView });
+  const trackingQuery = useQ('TASK_TRACKING', trackingParams, { enabled: validProjectId && canView, allPages: reportMode && sort !== null });
   const trackingResult = trackingSchema.safeParse(trackingQuery.data);
   const tasks = trackingResult.success ? trackingResult.data.items : [];
   const trackingTotal = trackingResult.success ? trackingResult.data.total : 0;
@@ -169,10 +172,10 @@ export default function TraceTaskScreen() {
     ? `Từ ${sourceLabel}${traceMetric && traceMetric !== sourceLabel ? `, bảng ${traceMetric}` : ''}${firstParam(traceFiltersParam) ? ` · Bộ lọc: ${firstParam(traceFiltersParam)}` : ''} · Số liệu tính lúc ${fmtDateTime(new Date().toISOString())}`
     : null;
   const tableColumns: DataColumn<z.infer<typeof taskCardSchema>>[] = [
-    { key: 'code', label: 'Mã', width: 80, render: (item) => <Text numberOfLines={1} style={styles.reportCellText}>{item.code}</Text> },
-    { key: 'name', label: 'Tên Công việc', width: 190, render: (item) => <Text numberOfLines={1} style={styles.reportCellText}>{item.name}</Text> },
-    { key: 'crew', label: 'Tổ', width: 130, render: (item) => <Text numberOfLines={1} style={styles.reportCellText}>{item.crewName ?? 'Chưa phân Tổ'}</Text> },
-    { key: 'status', label: 'Trạng thái', width: 200, render: (item) => <TaskStatusChip status={item.status} /> },
+    { key: 'code', label: 'Mã', width: 80, sortValue: (row) => row.code, render: (item) => <Text numberOfLines={1} style={styles.reportCellText}>{item.code}</Text> },
+    { key: 'name', label: 'Tên Công việc', width: 190, sortValue: (row) => row.name, render: (item) => <Text numberOfLines={1} style={styles.reportCellText}>{item.name}</Text> },
+    { key: 'crew', label: 'Tổ', width: 130, sortValue: (row) => row.crewName, render: (item) => <Text numberOfLines={1} style={styles.reportCellText}>{item.crewName ?? 'Chưa phân Tổ'}</Text> },
+    { key: 'status', label: 'Trạng thái', width: 200, sortValue: (row) => TASK_STATUS_LABEL[row.status], render: (item) => <TaskStatusChip status={item.status} /> },
   ];
   const taskOptions: SelectOption[] = tasks.map((item) => ({ value: String(item.id), label: `${item.code} ${item.name}` }));
   const inspections = task?.points.flatMap((point) => point.inspections.map((item) => ({ ...item, pointName: point.name, timing: point.timing })))
@@ -230,6 +233,8 @@ export default function TraceTaskScreen() {
                 : <DataTable
                   columns={tableColumns}
                   rows={tasks}
+                  sorting={{ value: sort, onChange: (next) => { setSort(next); setListPage(1); } }}
+                  pagination={sort ? { page: listPage, pageSize: listPageSize } : undefined}
                   tableWidth={600}
                   rowHeight={48}
                   getRowKey={(item) => item.id}

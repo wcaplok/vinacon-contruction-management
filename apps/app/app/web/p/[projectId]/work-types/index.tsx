@@ -129,7 +129,6 @@ export default function WorkTypesScreen() {
 
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(filteredWorkTypes.length / pageSize));
-  const visibleWorkTypes = filteredWorkTypes.slice(page * pageSize, (page + 1) * pageSize);
   const firstRow = filteredWorkTypes.length === 0 ? 0 : page * pageSize + 1;
   const lastRow = Math.min((page + 1) * pageSize, filteredWorkTypes.length);
   const tradeOptions: SelectOption[] = [
@@ -252,24 +251,30 @@ export default function WorkTypesScreen() {
       key: 'code',
       label: 'Mã',
       width: 90,
+      sortValue: (row) => row.code,
       render: (workType) => <Text numberOfLines={1} style={styles.cellText}>{workType.code}</Text>,
     },
     {
       key: 'name',
       label: 'Tên',
       width: 200,
+      sortValue: (row) => row.name,
       render: (workType) => <Text numberOfLines={1} style={styles.cellText}>{workType.name}</Text>,
     },
     {
       key: 'trade',
       label: 'Nghề',
       width: 110,
+      sortValue: (row) => row.tradeId === null ? null : tradeNameById.get(row.tradeId),
       render: (workType) => <Text numberOfLines={1} style={styles.cellText}>{workType.tradeId === null ? '—' : tradeNameById.get(workType.tradeId) ?? '—'}</Text>,
     },
     {
       key: 'catalog',
       label: 'Danh mục',
       width: 220,
+      sortValue: (row) => row.openVersion
+        ? statusLabel(row.openVersion.status, row.openVersion.versionNo)
+        : row.effectiveVersionNo === null ? null : statusLabel('EFFECTIVE', row.effectiveVersionNo),
       render: (workType) => {
         const hasEffective = workType.effectiveVersionId !== null;
         if (!hasEffective && !workType.openVersion) return <Text style={styles.muted}>Chưa có danh mục</Text>;
@@ -293,6 +298,7 @@ export default function WorkTypesScreen() {
       key: 'taskCount',
       label: 'Số Công việc',
       width: 110,
+      sortValue: (row) => row.taskCount,
       render: (workType) => <Text style={styles.cellText}>{workType.taskCount}</Text>,
     },
     {
@@ -369,14 +375,14 @@ export default function WorkTypesScreen() {
         <SelectField
           label="Trạng thái phiên bản"
           value={statusFilter}
-          options={statusOptions}
+          options={statusOptions} allOptionValue="ALL"
           onChange={(value) => { setStatusFilter(value as StatusFilter); setPage(0); }}
           style={styles.filterInput}
         />
         <SelectField
           label="Nghề"
           value={tradeFilter}
-          options={tradeOptions}
+          options={tradeOptions} allOptionValue="ALL"
           onChange={(value) => { setTradeFilter(value); setPage(0); }}
           style={styles.filterInput}
         />
@@ -385,7 +391,8 @@ export default function WorkTypesScreen() {
       <View style={styles.tableSection}>
         <DataTable
           columns={columns}
-          rows={visibleWorkTypes}
+          rows={filteredWorkTypes}
+          pagination={{ page: page + 1, pageSize, onSort: () => setPage(0) }}
           tableWidth={1100}
           getRowKey={(workType) => workType.id}
           emptyLabel="Không có Loại công việc phù hợp."

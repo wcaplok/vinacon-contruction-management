@@ -75,15 +75,34 @@ describe('FR-01: Ghi nhớ đăng nhập theo thiết bị', () => {
     const app = await reload();
     const first = { phone: '0900000002', fullName: 'Trần Văn Quang' };
     const second = { phone: '0900000003', fullName: 'Phạm Minh Đức' };
-    await app.saveRememberedAccount(first, true);
-    await app.saveRememberedAccount(second, true);
-    await app.saveRememberedAccount(first, true);
-    await app.storeToken('phien-hien-tai', true);
+    await app.storeToken('phien-quang', true, first);
+    await app.storeToken('phien-duc', true, second);
+    await app.storeToken('phien-hien-tai', true, first);
     await app.clearStoredToken('phien-hien-tai');
     const restored = await reload();
     expect(await restored.getStoredToken()).toBeNull();
     expect(await restored.readRememberedAccounts()).toEqual([first, second]);
-    await restored.saveRememberedAccount(first, false);
+    await restored.storeToken('phien-quang-moi', false, first);
     expect(await restored.readRememberedAccounts()).toEqual([second]);
+  });
+
+  it.each(['web', 'android', 'ios'])('giữ phiên từng tài khoản đã ghi nhớ trên %s', async (os) => {
+    platform.OS = os;
+    const app = await reload();
+    const first = { phone: '0900000002', fullName: 'Trần Văn Quang' };
+    const second = { phone: '0900000003', fullName: 'Phạm Minh Đức' };
+    await app.storeToken('phien-quang', true, first);
+    await app.storeToken('phien-duc', true, second);
+
+    const restored = await reload();
+    expect(await restored.getStoredToken()).toBe('phien-duc');
+    expect(await restored.getRememberedToken(first.phone)).toBe('phien-quang');
+    await restored.clearStoredToken('phien-quang', first.phone);
+    expect(await restored.getRememberedToken(first.phone)).toBeNull();
+    expect(await restored.getStoredToken()).toBe('phien-duc');
+    expect(await restored.readRememberedAccounts()).toEqual([second, first]);
+    await restored.clearStoredToken('phien-duc', second.phone);
+    expect(await (await reload()).getStoredToken()).toBeNull();
+    expect(await restored.getRememberedToken(second.phone)).toBeNull();
   });
 });

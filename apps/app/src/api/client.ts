@@ -71,10 +71,12 @@ export async function runCommand<C extends CommandCode>(
   return request(path, {
     method: def.method,
     ...(hasBody ? { body: JSON.stringify(bodyData) } : {}),
-  }, authToken);
+  }, def.actors === 'PUBLIC' ? null : authToken);
 }
 
-export async function runQuery<Q extends QueryCode>(code: Q, params: QueryParams<Q>, signal?: AbortSignal): Promise<unknown> {
+export async function runQuery<Q extends QueryCode>(
+  code: Q, params: QueryParams<Q>, signal?: AbortSignal, authToken?: string,
+): Promise<unknown> {
   const def = QUERIES[code];
   const parsed = def.params.parse(params) as Record<string, unknown>;
   const path = fillPath(def.path, parsed);
@@ -85,7 +87,7 @@ export async function runQuery<Q extends QueryCode>(code: Q, params: QueryParams
     query.set(key, String(value));
   }
   const suffix = query.size > 0 ? `?${query.toString()}` : '';
-  return request(`${path}${suffix}`, { method: 'GET', signal });
+  return request(`${path}${suffix}`, { method: 'GET', signal }, authToken);
 }
 
 export async function uploadInspectionPhoto(input: {
@@ -151,8 +153,8 @@ function fillPath(path: string, values: Record<string, unknown>): string {
   });
 }
 
-async function request(path: string, init: RequestInit, authToken?: string): Promise<unknown> {
-  const token = authToken ?? await getStoredToken();
+async function request(path: string, init: RequestInit, authToken?: string | null): Promise<unknown> {
+  const token = authToken === undefined ? await getStoredToken() : authToken;
   const channel = Platform.OS === 'web' ? 'WEB' : 'MOBILE';
   const headers: Record<string, string> = {
     'X-Channel': channel,

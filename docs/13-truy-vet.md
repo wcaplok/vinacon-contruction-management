@@ -104,7 +104,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | Màn hình | Tên | Kênh | Vai trò | Đường dẫn | Truy vấn | Lệnh |
 |---|---|---|---|---|---|---|
 | MH-C01 | Đăng nhập | W+M | QTV, QLDA, ĐPV, QC, TT | `/login` |  | AUTH_LOGIN |
-| MH-C02 | Tài khoản của tôi | W+M | QTV, QLDA, ĐPV, QC, TT | `/account` | ME | AUTH_CHANGE_PASSWORD, AUTH_LOGOUT |
+| MH-C02 | Tài khoản của tôi | W+M | QTV, QLDA, ĐPV, QC, TT | `/account` | ME | AUTH_CHANGE_PASSWORD, AUTH_LOGOUT, AUTH_LOGIN |
 | MH-C03 | Thông báo | W+M | QTV, QLDA, ĐPV, QC, TT | `/notifications` | NOTIFICATIONS | NOTIFICATION_MARK_READ, NOTIFICATION_MARK_ALL_READ |
 | MH-W01 | Tài khoản | W | QTV | `/web/accounts` | ACCOUNTS, ACCOUNT_HOLDINGS | ACCOUNT_CREATE, ACCOUNT_UPDATE, ACCOUNT_LOCK, ACCOUNT_UNLOCK, ACCOUNT_RESET_PASSWORD |
 | MH-W02 | Tổ | W | QTV, QLDA, ĐPV | `/web/crews` | CREWS, TRADES, ACCOUNT_OPTIONS | CREW_CREATE, CREW_UPDATE, CREW_DEACTIVATE, CREW_REACTIVATE |

@@ -3,6 +3,7 @@ import { isAbsolute, resolve, sep } from 'node:path';
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
 import { config } from '../config';
+import { isCloudinaryPhotoKey, readCloudinaryPhoto } from '../services/cloudinary-photos';
 import type { QueryHandler } from './types';
 
 export interface PhotoContent {
@@ -16,6 +17,12 @@ export const PHOTO: QueryHandler<'PHOTO'> = async (_ctx, params): Promise<PhotoC
     .where('file_key', '=', params.fileKey)
     .executeTakeFirst();
   if (!photo) throw new ApiError('NOT_FOUND', 'Không tìm thấy tệp ảnh kiểm');
+
+  if (isCloudinaryPhotoKey(photo.fileKey)) {
+    const bytes = await readCloudinaryPhoto(photo.fileKey);
+    if (!bytes) throw new ApiError('NOT_FOUND', 'Không tìm thấy tệp ảnh kiểm');
+    return { bytes, mimeType: photo.mimeType };
+  }
 
   try {
     const storageRoot = await realpath(resolve(config.STORAGE_DIR));

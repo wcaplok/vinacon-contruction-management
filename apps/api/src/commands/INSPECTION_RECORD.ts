@@ -9,6 +9,7 @@ import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
 import { setAction, withAction, type Trx } from '../db/withAction';
 import { config } from '../config';
+import { isCloudinaryPhotoKey, readCloudinaryManifest, readCloudinaryPhoto } from '../services/cloudinary-photos';
 import { countTrailingInspectionFails } from '../services/inspection-fails';
 import { notify } from '../services/notify';
 import type { CommandHandler } from './types';
@@ -253,19 +254,12 @@ async function readPhotoMetadata(
     throw new ApiError('VALIDATION', 'Ảnh kiểm chưa được tải lên hợp lệ');
   }
   try {
-    const root = await realpath(resolve(config.STORAGE_DIR));
-    const path = await realpath(resolve(root, fileKey));
-    if (!path.startsWith(`${root}${sep}`)) throw new Error('invalid path');
-    const bytes = await readFile(path);
+    const { bytes, manifest } = await readUploadedPhoto(fileKey);
     const mimeType = detectMime(bytes);
     if (bytes.byteLength === 0 || bytes.byteLength > 1_000_000 || mimeType === null) {
       throw new ApiError('VALIDATION', 'Ảnh kiểm phải là JPEG, PNG hoặc WebP không quá 1 MB');
     }
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const manifest = JSON.parse(await readFile(`${path}.json`, 'utf8')) as {
-      clientUuid?: string; requestId?: number; accountId?: number; deviceTime?: string;
-      sha256?: string; sizeBytes?: number; mimeType?: string;
-    };
     if (manifest.clientUuid !== clientUuid || manifest.requestId !== requestId || manifest.accountId !== accountId
       || manifest.deviceTime !== takenAt || manifest.sha256 !== sha256
       || manifest.sizeBytes !== bytes.byteLength || manifest.mimeType !== mimeType) {
@@ -276,6 +270,26 @@ async function readPhotoMetadata(
     if (error instanceof ApiError) throw error;
     throw new ApiError('VALIDATION', 'Không tìm thấy ảnh đã tải lên');
   }
+}
+
+async function readUploadedPhoto(fileKey: string) {
+  if (isCloudinaryPhotoKey(fileKey)) {
+    const [bytes, manifest] = await Promise.all([
+      readCloudinaryPhoto(fileKey), readCloudinaryManifest(fileKey),
+    ]);
+    if (!bytes || !manifest) throw new ApiError('VALIDATION', 'Không tìm thấy ảnh đã tải lên');
+    return { bytes, manifest };
+  }
+
+  const root = await realpath(resolve(config.STORAGE_DIR));
+  const path = await realpath(resolve(root, fileKey));
+  if (!path.startsWith(`${root}${sep}`)) throw new ApiError('VALIDATION', 'Ảnh kiểm chưa được tải lên hợp lệ');
+  const bytes = await readFile(path);
+  const manifest = JSON.parse(await readFile(`${path}.json`, 'utf8')) as {
+    clientUuid?: string; requestId?: number; accountId?: number; deviceTime?: string;
+    sha256?: string; sizeBytes?: number; mimeType?: string;
+  };
+  return { bytes, manifest };
 }
 
 function detectMime(bytes: Buffer): string | null {

@@ -244,7 +244,7 @@ Ba lệnh ghi được khi mất kết nối đi qua `services/offline.ts` (docs
 
 ### 5.8 Kiểm tra (QT12, QT13)
 
-**`PHOTO_UPLOAD`** (multipart): nhận tệp ≤ 1 MB, kiểu jpeg, png, webp; tính SHA-256; lưu `storage/inspections/<yyyy>/<mm>/<clientUuid>.<đuôi>`; `file_key` là đường dẫn tương đối đó. Gửi lại cùng `clientUuid` (tệp đã có) trả lại kết quả cũ. Chưa ghi CSDL; dòng `inspection_photo` thêm ở `INSPECTION_RECORD`.
+**`PHOTO_UPLOAD`** (multipart): nhận tệp ≤ 1 MB, kiểu jpeg, png, webp; tính SHA-256. Khi dùng đĩa, lưu tệp ở `storage/inspections/<yyyy>/<mm>/<clientUuid>.<đuôi>`; `file_key` là đường dẫn tương đối tính từ `storage/`. Khi dùng Cloudinary, lưu ảnh `authenticated` cùng thông tin ràng buộc lượt tải; `file_key` có dạng `inspections/cloudinary/<clientUuid>.<đuôi>`. Gửi lại cùng `clientUuid` với cùng ảnh và yêu cầu trả lại kết quả cũ. Dòng `inspection_photo` được thêm ở `INSPECTION_RECORD`.
 
 **`INSPECTION_RECORD`**:
 1. Trùng: đã có `inspection.client_uuid = clientUuid` → `duplicate`.

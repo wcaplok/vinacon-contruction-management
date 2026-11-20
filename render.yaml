@@ -5,9 +5,8 @@
 # "Không tải được ảnh kiểm tra" dù CSDL vẫn còn dòng. Disk dưới đây gắn một ổ ngoài vào /var/data
 # và STORAGE_DIR trỏ vào đó, nên ảnh sống qua các lần deploy.
 #
-# Lưu ý: Disk của Render là tính năng trả phí, gói Free không có. Không gắn được Disk thì phải chấp
-# nhận ảnh mất sau mỗi lần deploy, hoặc chuyển sang lưu ảnh ngoài (S3/MinIO) — việc đổi Q12 phải
-# sửa docs/00 trước.
+# Disk của Render là tính năng trả phí. Service dùng gói Free có thể đặt CLOUDINARY_URL trong
+# Environment theo docs/12 để lưu ảnh mới trên Cloudinary.
 services:
   - type: web
     name: vinacon-api

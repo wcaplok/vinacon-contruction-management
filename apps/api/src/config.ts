@@ -7,6 +7,24 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   WEB_ORIGIN: z.string().url().default('http://localhost:8081'),
   STORAGE_DIR: z.string().default('./storage'),
+  CLOUDINARY_URL: z.string().trim().optional().transform((value, ctx) => {
+    if (!value) return undefined;
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'cloudinary:' && /^[a-z0-9_-]+$/.test(url.hostname)
+        && url.username && url.password && !url.port && (!url.pathname || url.pathname === '/')) {
+        return {
+          cloudName: url.hostname,
+          apiKey: decodeURIComponent(url.username),
+          apiSecret: decodeURIComponent(url.password),
+        };
+      }
+    } catch {
+      // Thông báo lỗi bên dưới không chứa giá trị cấu hình.
+    }
+    ctx.addIssue({ code: 'custom', message: 'CLOUDINARY_URL phải có dạng cloudinary://API_KEY:API_SECRET@CLOUD_NAME' });
+    return z.NEVER;
+  }),
   RUN_JOBS: z.string().default('true').transform((value) => value === 'true'),
   ALLOW_MISSING_HANDLERS: z.string().default('true').transform((value) => value === 'true'),
 });
@@ -26,6 +44,10 @@ export const config = envSchema.parse(process.env);
  *    (Render, Vercel, container không gắn volume) bị xóa mỗi lần deploy — ảnh mất, CSDL vẫn giữ.
  */
 export async function ensureStorage(): Promise<void> {
+  if (config.CLOUDINARY_URL) {
+    console.log('[storage] Ảnh kiểm mới được lưu trên Cloudinary');
+    return;
+  }
   const configured = config.STORAGE_DIR;
   const absolute = resolve(configured);
   if (!isAbsolute(configured)) {

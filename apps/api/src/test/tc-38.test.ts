@@ -1,7 +1,8 @@
 import type { TaskDetailDto } from '@vinacon/shared';
 import { randomUUID } from 'node:crypto';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
+import { config } from '../config';
 import { db } from '../db/kysely';
 import { withAction } from '../db/withAction';
 import { cmd, login, q, useTestDatabase, type Session } from './helpers';
@@ -146,6 +147,55 @@ describe('TC-38: Thực hiện kiểm (FR-38)', () => {
     expect(Number(appliedReinspection.previousId)).toBe(Number(failed.body.id));
     expect((await db.selectFrom('task').select('status').where('id', '=', String(taskId)).executeTakeFirstOrThrow()).status)
       .toBe('PASSED');
+  });
+
+  it('ghi và xem được ảnh QC qua API khi tệp chỉ nằm trên Cloudinary', async () => {
+    const taskId = await createAcceptedTask('TC-38 Lưu ảnh kiểm trên Cloudinary');
+    const requestId = await createRequest(taskId, setup.beforePointId);
+    const photoUuid = randomUUID();
+    const takenAt = new Date().toISOString();
+    const previousConfig = config.CLOUDINARY_URL;
+    config.CLOUDINARY_URL = { cloudName: 'vinacon-test', apiKey: 'khoa-kiem-thu', apiSecret: 'mat-khau-kiem-thu' };
+    let encodedManifest: string | undefined;
+    const cloudinary = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith('/image/upload')) {
+        const form = options?.body as FormData;
+        encodedManifest = String(form.get('context')).split('=')[1];
+        return Response.json({ public_id: `vinacon-anh-kiem-${photoUuid}`, type: 'authenticated' });
+      }
+      if (url.endsWith('?context=true')) return Response.json({ context: { custom: { vinacon_photo: encodedManifest } } });
+      return new Response(Uint8Array.from(pngBytes));
+    });
+    vi.stubGlobal('fetch', cloudinary);
+
+    try {
+      const uploaded = await uploadPhoto(setup.qcMobile, requestId, photoUuid, takenAt);
+      const fileKey = `inspections/cloudinary/${photoUuid}.png`;
+      expect(uploaded.response.status).toBe(200);
+      expect(uploaded.body.fileKey).toBe(fileKey);
+
+      const input = await recordInput(requestId, setup.beforePointId, 'PASS', randomUUID());
+      const recorded = await cmd<Created>(setup.qcMobile, 'INSPECTION_RECORD', {
+        ...input, photos: [{ fileKey, clientUuid: photoUuid, takenAt }],
+      });
+      expect(recorded.response.status).toBe(200);
+
+      const photoUrl = `/api/v1/photos/${fileKey}`;
+      const response = await app.request(photoUrl, { headers: {
+        Authorization: `Bearer ${setup.qcMobile.token}`, 'X-Channel': 'MOBILE',
+      } });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Type')).toBe('image/png');
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(pngBytes);
+
+      const authorizedCalls = cloudinary.mock.calls.length;
+      const anonymous = await app.request(photoUrl, { headers: { 'X-Channel': 'MOBILE' } });
+      expect(anonymous.status).toBe(401);
+      expect(cloudinary).toHaveBeenCalledTimes(authorizedCalls);
+    } finally {
+      vi.unstubAllGlobals();
+      config.CLOUDINARY_URL = previousConfig;
+    }
   });
 
   it('từ chối tiêu chí Không đạt thiếu mô tả và kết luận Không đạt thiếu ảnh', async () => {

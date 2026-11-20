@@ -69,7 +69,8 @@ volumes: { dbdata: {} }
 | `DATABASE_URL` | `postgres://vinacon_api:dev@localhost:5432/vinacon` | Vai trò `vinacon_api` |
 | `PORT` | `3000` | |
 | `WEB_ORIGIN` | `http://localhost:8081` | CORS; phải trùng origin của Web preview, ví dụ đổi sang `http://localhost:8093` khi chạy cổng 8093 |
-| `STORAGE_DIR` | `./storage` | Ảnh kiểm |
+| `STORAGE_DIR` | `./storage` | Thư mục ảnh kiểm lưu trên đĩa |
+| `CLOUDINARY_URL` | `cloudinary://API_KEY:API_SECRET@CLOUD_NAME` | Tùy chọn, chỉ đặt ở backend. Khi có giá trị, ảnh kiểm tải mới được lưu trên Cloudinary |
 | `RUN_JOBS` | `true` | Đúng một bản chạy bật |
 | `EXPO_ACCESS_TOKEN` | — | Gửi thông báo đẩy (không bắt buộc ở dev) |
 | `TZ` | `Asia/Ho_Chi_Minh` | Giờ tiến trình; CSDL vẫn tự tính giờ VN |
@@ -112,9 +113,19 @@ pnpm dev:app                            # w: Web; a: Android
 - CSDL (Render PostgreSQL 16): dịch vụ `vinacon-db`, database `vinacon_db`; ứng dụng kết nối bằng `DATABASE_URL` lưu trong biến môi trường của service API. Không đưa connection string hoặc credential vào GitHub.
 - Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`, version `1.0.0`; APK cài nội bộ được đính kèm ở [GitHub Release v1.0.0](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.0).
 
+### Lưu ảnh kiểm trên Cloudinary
+
+1. Trong [Cloudinary Console](https://console.cloudinary.com/), chọn đúng Product Environment, mở **Settings → API Keys** và sao chép **API Environment Variable**. Chỉ dùng môi trường Cloudinary riêng dành cho kiểm thử khi chạy thử ngoài production.
+2. Mở service backend trên Render, vào **Environment** và thêm biến `CLOUDINARY_URL`. Nếu Cloudinary sao chép cả dòng `CLOUDINARY_URL=cloudinary://…`, chỉ dán phần giá trị bắt đầu bằng `cloudinary://`. Để chạy cục bộ, đặt dòng đầy đủ trong `.env` ở gốc kho mã. Khóa chỉ lưu phía máy chủ, tránh đưa vào Git hoặc biến `EXPO_PUBLIC_*`.
+3. Triển khai commit hỗ trợ Cloudinary rồi kiểm tra log `[storage] Ảnh kiểm mới được lưu trên Cloudinary`. Log này xác nhận đã chọn Cloudinary. Nếu service tạo thủ công và chạy bản dựng `dist`, dùng lệnh khởi động `node --import tsx apps/api/dist/index.js` và cài gói bằng `pnpm install --frozen-lockfile --prod=false` trước khi build. Trên môi trường kiểm thử, QC ghi một kết quả có ảnh, khởi động lại backend và xác nhận vẫn mở được ảnh và xuất được phiếu PDF có ảnh. Trong Media Library, ảnh phải có Delivery Type là `authenticated`.
+
+Ảnh mới dùng khóa `inspections/cloudinary/<clientUuid>.<đuôi>`. API đọc ảnh trên Cloudinary sau khi kiểm quyền. Ảnh cũ vẫn được đọc từ `STORAGE_DIR` khi tệp gốc còn ở đó. Nếu lần kiểm cũ chỉ còn bản ghi trong CSDL, khôi phục tệp từ bản sao lưu về đường dẫn cũ. Giữ `CLOUDINARY_URL` trên backend để tiếp tục đọc các ảnh đã lưu ở Cloudinary.
+
 ## 7. Sao lưu (NFR-11)
 
 `scripts/backup.sh` chạy hằng ngày bằng cron của máy chủ: `pg_dump -Fc` CSDL và `tar` thư mục ảnh vào `backup/<yyyymmdd>/`; giữ 30 bản gần nhất. Khôi phục: `pg_restore` vào CSDL trống, giải nén ảnh vào `STORAGE_DIR`. Thử khôi phục mỗi mốc M11 (TC-64).
+
+Khi dùng Cloudinary, sao lưu riêng ảnh trên dịch vụ này cùng thông tin gắn với ảnh. `scripts/backup.sh` chỉ sao lưu tệp trên đĩa máy chủ.
 
 ## 8. Nhật ký máy chủ
 

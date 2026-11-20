@@ -4,6 +4,7 @@ import { basename, extname, resolve, sep } from 'node:path';
 import { requireContext } from '../authz/authorize';
 import { ApiError } from '../db/errors';
 import { config } from '../config';
+import { uploadCloudinaryPhoto, type UploadManifest } from '../services/cloudinary-photos';
 import type { CommandHandler } from './types';
 
 const maxPhotoBytes = 1_000_000;
@@ -49,6 +50,18 @@ export const PHOTO_UPLOAD: CommandHandler<'PHOTO_UPLOAD'> = async (rawCtx, input
     return { ok: true, duplicate: true, data: photoData(existing.fileKey, priorSha, priorBytes.byteLength, detectMime(priorBytes)) };
   }
 
+  if (config.CLOUDINARY_URL) {
+    const uploaded = await uploadCloudinaryPhoto(bytes, extension, {
+      clientUuid: input.clientUuid, requestId, accountId: ctx.accountId, deviceTime,
+      sha256, sizeBytes: bytes.byteLength, mimeType,
+    });
+    return {
+      ok: true,
+      ...(uploaded.duplicate ? { duplicate: true } : {}),
+      data: photoData(uploaded.fileKey, sha256, bytes.byteLength, mimeType),
+    };
+  }
+
   const now = new Date();
   const fileKey = `inspections/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${input.clientUuid}${extension}`;
   const absolutePath = resolve(storageRoot, fileKey);
@@ -84,16 +97,6 @@ export const PHOTO_UPLOAD: CommandHandler<'PHOTO_UPLOAD'> = async (rawCtx, input
   });
   return { ok: true, data: photoData(fileKey, sha256, bytes.byteLength, mimeType) };
 };
-
-interface UploadManifest {
-  clientUuid: string;
-  requestId: number;
-  accountId: number;
-  deviceTime: string;
-  sha256: string;
-  sizeBytes: number;
-  mimeType: string;
-}
 
 async function assertManifest(absolutePath: string, expected: UploadManifest): Promise<void> {
   const sidecar = `${absolutePath}.json`;

@@ -1,4 +1,7 @@
-import { QUERIES } from '@vinacon/shared';
+import {
+  ISSUE_CATEGORY_LABEL, ISSUE_LEVEL_LABEL, ISSUE_STATUS_LABEL, POINT_TIMING_LABEL, QUERIES,
+  TASK_STATUS_LABEL, WARNING_LABEL,
+} from '@vinacon/shared';
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
 import { createExcelExport, type ExportFile } from '../services/excel';
@@ -38,17 +41,22 @@ export const EXPORT_EXCEL: QueryHandler<'EXPORT_EXCEL'> = async (ctx, input): Pr
   const filterInput = Object.fromEntries(filterKeys
     .filter((key) => input[key] !== undefined)
     .map((key) => [key, input[key]]));
-  const data = await getReportData(ctx, projectId, report, filterInput);
-  const exportedAt = new Date();
+  // EXPORT_EXCEL nhận bộ lọc động qua chuỗi truy vấn, kể cả giá trị false.
+  for (const key of ['myAreasOnly', 'warningsFirst']) {
+    if (filterInput[key] === 'false') filterInput[key] = false;
+  }
+  const { filters, ...reportData } = await getReportData(ctx, projectId, report, filterInput);
+  const areaScoped = ctx.actingRole === 'COORDINATOR' && report !== 'daily-logs'
+    && (!('myAreasOnly' in filters) || filters.myAreasOnly !== false);
+  const filterSummary = await summarizeFilters(projectId, report, filters, areaScoped);
   return createExcelExport({
-    report,
+    ...reportData,
     title: reportTitles[report],
     projectCode: project.code,
     projectName: project.name,
     exporterName: ctx.fullName,
-    exportedAt,
-    filterSummary: summarizeFilters(filterInput),
-    data,
+    exportedAt: new Date(),
+    filterSummary,
   });
 };
 
@@ -57,55 +65,83 @@ async function getReportData(
   projectId: number,
   report: Report,
   filters: Record<string, unknown>,
-): Promise<unknown> {
+) {
   switch (report) {
     case 'overview': {
       const params = QUERIES.OVERVIEW.params.parse({ projectId, ...filters });
-      return OVERVIEW(ctx, params);
+      return { report, data: await OVERVIEW(ctx, params), filters: params };
     }
     case 'tracking': {
       const items: unknown[] = [];
       let page = 1;
       let total = 0;
+      const params = QUERIES.TASK_TRACKING.params.parse({ projectId, ...filters, page, pageSize: 100 });
       do {
-        const params = QUERIES.TASK_TRACKING.params.parse({ projectId, ...filters, page, pageSize: 100 });
-        const result = await TASK_TRACKING(ctx, params) as { items: unknown[]; total: number };
+        const result = await TASK_TRACKING(ctx, { ...params, page }) as { items: unknown[]; total: number };
         items.push(...result.items);
         total = result.total;
         page += 1;
       } while (items.length < total);
-      return { items, total };
+      return { report, data: { items, total }, filters: params };
     }
     case 'progress': {
       const params = QUERIES.REPORT_PROGRESS.params.parse({ projectId, ...filters });
-      return REPORT_PROGRESS(ctx, params);
+      return { report, data: await REPORT_PROGRESS(ctx, params), filters: params };
     }
     case 'quality': {
       const params = QUERIES.REPORT_QUALITY.params.parse({ projectId, ...filters });
-      return REPORT_QUALITY(ctx, params);
+      return { report, data: await REPORT_QUALITY(ctx, params), filters: params };
     }
     case 'issues': {
       const params = QUERIES.REPORT_ISSUES.params.parse({ projectId, ...filters });
-      return REPORT_ISSUES(ctx, params);
+      return { report, data: await REPORT_ISSUES(ctx, params), filters: params };
     }
     case 'daily-logs': {
       const date = filters.date ?? filters.to ?? filters.from ?? new Date().toISOString().slice(0, 10);
       const params = QUERIES.DAILY_LOGS.params.parse({ projectId, ...filters, date });
-      return DAILY_LOGS(ctx, params);
+      return { report, data: await DAILY_LOGS(ctx, params), filters: params };
     }
   }
 }
 
-function summarizeFilters(filters: Record<string, unknown>): string {
+async function summarizeFilters(
+  projectId: number, report: Report, filters: Record<string, unknown>, areaScoped: boolean,
+): Promise<string> {
+  const project = String(projectId);
+  const [section, area, crew, workType] = await Promise.all([
+    filters.sectionId === undefined ? undefined : db.selectFrom('project_section')
+      .select(['code', 'name']).where('project_id', '=', project).where('id', '=', String(filters.sectionId)).executeTakeFirst(),
+    filters.areaId === undefined ? undefined : db.selectFrom('area')
+      .select(['code', 'name']).where('project_id', '=', project).where('id', '=', String(filters.areaId)).executeTakeFirst(),
+    filters.crewId === undefined ? undefined : db.selectFrom('project_crew as pc').innerJoin('crew as c', 'c.id', 'pc.crew_id')
+      .select(['c.code', 'c.name']).where('pc.project_id', '=', project).where('c.id', '=', String(filters.crewId)).executeTakeFirst(),
+    filters.workTypeId === undefined ? undefined : db.selectFrom('work_type')
+      .select(['code', 'name']).where('project_id', '=', project).where('id', '=', String(filters.workTypeId)).executeTakeFirst(),
+  ]);
+  const entities: Record<string, { code: string; name: string } | undefined> = {
+    sectionId: section, areaId: area, crewId: crew, workTypeId: workType,
+  };
+  const valueLabels: Record<string, Readonly<Record<string, string>>> = {
+    period: { DAY: 'Ngày', WEEK: 'Tuần', MONTH: 'Tháng' },
+    timing: POINT_TIMING_LABEL, category: ISSUE_CATEGORY_LABEL, level: ISSUE_LEVEL_LABEL,
+    status: report === 'issues' ? ISSUE_STATUS_LABEL : TASK_STATUS_LABEL, warning: WARNING_LABEL,
+  };
   const labels: Record<string, string> = {
     sectionId: 'Hạng mục', areaId: 'Khu vực', crewId: 'Tổ', workTypeId: 'Loại công việc',
     from: 'Từ ngày', to: 'Đến ngày', period: 'Kỳ', timing: 'Loại mốc', category: 'Loại vướng mắc',
-    level: 'Mức độ', status: 'Trạng thái', date: 'Ngày', warning: 'Cảnh báo',
+    level: 'Cấp', status: 'Trạng thái', date: 'Ngày', warning: 'Cảnh báo',
+    q: 'Từ khóa', ids: 'Danh sách Công việc',
   };
-  const entries = Object.entries(filters)
-    .filter(([key, value]) => labels[key] && value !== '' && value !== undefined)
-    .map(([key, value]) => key === 'myAreasOnly' && value === true
-      ? 'Phạm vi: Khu vực phụ trách'
-      : `${labels[key]}: ${String(value)}`);
-  return entries.length > 0 ? entries.join('; ') : 'Tất cả';
+  const entries = Object.entries(labels).flatMap(([key, label]) => {
+    const value = filters[key];
+    if (value === undefined || value === '') return [];
+    const raw = String(value);
+    const entity = entities[key];
+    let display = valueLabels[key]?.[raw] ?? raw;
+    if (Object.hasOwn(entities, key)) display = entity ? `${entity.code} · ${entity.name}` : 'Không tìm thấy';
+    if (key === 'from' || key === 'to' || key === 'date') display = raw.split('-').reverse().join('/');
+    if (key === 'ids') display = 'Theo danh sách truy vết';
+    return [`${label}: ${display}`];
+  });
+  return [areaScoped ? 'Khu vực phụ trách' : 'Toàn dự án', ...entries].join(' | ');
 }

@@ -1,4 +1,7 @@
 import ExcelJS from 'exceljs';
+import { ISSUE_LEVELS, ISSUE_LEVEL_LABEL, TASK_STATUSES, TASK_STATUS_LABEL } from '@vinacon/shared';
+import type { OVERVIEW } from '../queries/OVERVIEW';
+import type { QueryParsed } from '../queries/types';
 
 export const EXCEL_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -8,16 +11,17 @@ export interface ExportFile {
   fileName: string;
 }
 
-export interface ExcelExportInput {
-  report: string;
+type OverviewData = Awaited<ReturnType<typeof OVERVIEW>>;
+type OtherReport = Exclude<QueryParsed<'EXPORT_EXCEL'>['report'], 'overview'>;
+
+type ExcelExportInput = {
   title: string;
   projectCode: string;
   projectName: string;
   exporterName: string;
   exportedAt: Date;
   filterSummary: string;
-  data: unknown;
-}
+} & ({ report: 'overview'; data: OverviewData } | { report: OtherReport; data: unknown });
 
 export async function createExcelExport(input: ExcelExportInput): Promise<ExportFile> {
   const workbook = new ExcelJS.Workbook();
@@ -25,29 +29,133 @@ export async function createExcelExport(input: ExcelExportInput): Promise<Export
   workbook.created = input.exportedAt;
   workbook.modified = input.exportedAt;
   const sheet = workbook.addWorksheet(input.title.slice(0, 31));
-  sheet.views = [{ state: 'frozen', ySplit: 4 }];
-  sheet.columns = [
-    { key: 'section', width: 28 },
-    { key: 'record', width: 34 },
-    { key: 'field', width: 32 },
-    { key: 'value', width: 54 },
-  ];
-  sheet.mergeCells('A1:D1');
-  sheet.getCell('A1').value = `Xuất bởi ${input.exporterName}, lúc ${formatDateTime(input.exportedAt)}`;
-  sheet.getCell('A1').font = { name: 'Arial', size: 10, color: { argb: 'FF64748B' } };
-  sheet.mergeCells('A2:D2');
-  sheet.getCell('A2').value = `${input.projectCode} · ${input.projectName} · ${input.title} · ${input.filterSummary}`;
-  sheet.getCell('A2').font = { name: 'Arial', size: 10, color: { argb: 'FF334155' } };
+  const overview = input.report === 'overview' ? input.data : null;
+  const widths = overview ? [32, 29, 21, 14, 14, 16, 19] : [28, 34, 32, 54];
+  sheet.columns = widths.map((width) => ({ width }));
+  sheet.views = [{ state: 'frozen', ySplit: overview ? 5 : 4, showGridLines: !overview }];
+  const width = widths.length;
+  addBanner(sheet, width, `Xuất bởi ${input.exporterName}, lúc ${formatDateTime(input.exportedAt)}`).height = 20;
+  const title = addBanner(sheet, width, input.title);
+  title.height = 32;
+  title.font = { name: 'Arial', size: 17, bold: true, color: { argb: 'FFFFFFFF' } };
+  title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } };
+  addBanner(sheet, width, `Dự án: ${input.projectCode} · ${input.projectName}`).height = 24;
+  const filters = addBanner(sheet, width, `Phạm vi: ${input.filterSummary}`);
+  filters.height = 16 * Math.max(2, Math.ceil(String(filters.getCell(1).value).length / 116));
+  if (overview) {
+    addBanner(sheet, width, `Số liệu tính lúc ${formatDateTime(new Date(overview.generatedAt))} (giờ Việt Nam)`).height = 20;
+  }
   sheet.addRow([]);
 
-  appendSections(sheet, input.data);
+  if (overview) appendOverview(sheet, overview, width);
+  else appendSections(sheet, input.data);
   const buffer = await workbook.xlsx.writeBuffer();
   const timestamp = formatFileTimestamp(input.exportedAt);
   return {
     bytes: new Uint8Array(buffer),
     mimeType: EXCEL_MIME_TYPE,
-    fileName: `${safeFileSegment(input.projectCode)}_${safeFileSegment(input.report)}_${timestamp}.xlsx`,
+    fileName: `${safeFileSegment(input.projectCode) || 'Du-an'}_${safeFileSegment(input.title).toLowerCase()}_${timestamp}.xlsx`,
   };
+}
+
+function addBanner(sheet: ExcelJS.Worksheet, width: number, value: string): ExcelJS.Row {
+  const row = sheet.addRow([value]);
+  sheet.mergeCells(row.number, 1, row.number, width);
+  row.font = { name: 'Arial', size: 11, color: { argb: 'FF334155' } };
+  row.alignment = { vertical: 'middle', wrapText: true, indent: 1 };
+  return row;
+}
+
+function appendOverview(sheet: ExcelJS.Worksheet, data: OverviewData, width: number): void {
+  const startSection = (title: string, headers: string[]) => {
+    const band = addBanner(sheet, width, title);
+    styleSectionTitle(band);
+    band.height = 24;
+    const header = sheet.addRow(headers);
+    styleHeader(header);
+    header.alignment = { vertical: 'middle', wrapText: true };
+    header.height = 28;
+    return header;
+  };
+  const addRow = (values: ExcelJS.CellValue[]) => {
+    const row = sheet.addRow(values);
+    row.font = { name: 'Arial', size: 11, color: { argb: 'FF0F172A' } };
+    row.alignment = { vertical: 'middle', wrapText: true };
+    row.height = 32;
+    return row;
+  };
+  const formatPercent = (row: ExcelJS.Row, column: number) => {
+    row.getCell(column).numFmt = '0.00%';
+  };
+
+  const activeCount = data.totalTaskCount - data.cancelledTaskCount;
+  const completed = data.tasksByStatus.COMPLETED;
+  const openIssues = ISSUE_LEVELS.reduce((total, level) => total + data.openIssuesByLevel[level], 0);
+  const firstPass = data.firstPassRateThisWeek;
+  const firstPassWeek = `${dateLabel(firstPass.weekStart)} – ${dateLabel(firstPass.weekEnd)}`;
+  const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+  const highlights: [string, number | string, string][] = [
+    ['Công việc', data.totalTaskCount, `${TASK_STATUS_LABEL.CANCELLED}: ${number.format(data.cancelledTaskCount)}`],
+    [`Tỷ lệ ${TASK_STATUS_LABEL.COMPLETED}`, activeCount > 0 ? completed / activeCount : 'Chưa có',
+      `${number.format(completed)}/${number.format(activeCount)} Công việc, không tính ${TASK_STATUS_LABEL.CANCELLED}`],
+    ['Công việc quá hạn', data.overdueCount, 'Theo hạn hiệu lực'],
+    ['Vướng mắc đang mở', openIssues, `Quá hạn: ${number.format(data.overdueIssues)}`],
+    ['Hàng chờ QC', data.queueCount,
+      `Chờ lâu nhất: ${data.longestWaitHours === null ? 'Chưa có' : `${number.format(data.longestWaitHours)} giờ`}`],
+    ['Đạt ở lần kiểm đầu', firstPass.rate === null ? 'Chưa có' : firstPass.rate / 100,
+      `${number.format(firstPass.passedCount)}/${number.format(firstPass.totalCount)} mốc · Tuần ${firstPassWeek}`],
+  ];
+  const highlightsHeader = startSection('Chỉ số tổng quan', ['Chỉ số', 'Giá trị', 'Diễn giải']);
+  sheet.mergeCells(highlightsHeader.number, 3, highlightsHeader.number, width);
+  highlightsHeader.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
+  highlights.forEach((values, index) => {
+    const row = addRow(values);
+    sheet.mergeCells(row.number, 3, row.number, width);
+    const value = row.getCell(2);
+    value.font = { ...row.font, bold: true, color: { argb: 'FF17365D' } };
+    value.alignment = { vertical: 'middle', horizontal: 'center' };
+    if (index === 1 || index === 5) formatPercent(row, 2);
+  });
+
+  sheet.addRow([]);
+  startSection('Công việc theo trạng thái', ['Trạng thái', 'Số Công việc']);
+  for (const status of TASK_STATUSES) {
+    const count = data.tasksByStatus[status];
+    if (count > 0) addRow([TASK_STATUS_LABEL[status], count]);
+  }
+  if (data.totalTaskCount === 0) addBanner(sheet, width, 'Chưa có Công việc trong phạm vi lọc').height = 22;
+
+  sheet.addRow([]);
+  startSection('Vướng mắc đang mở theo cấp', ['Cấp', 'Đang mở', 'Quá hạn']);
+  for (const level of ISSUE_LEVELS) {
+    addRow([ISSUE_LEVEL_LABEL[level], data.openIssuesByLevel[level], data.overdueIssuesByLevel[level]]);
+  }
+
+  sheet.addRow([]);
+  const areaHeader = startSection(`Tỷ lệ ${TASK_STATUS_LABEL.COMPLETED} theo khu vực`, [
+    'Khu vực', 'Hạng mục', `Công việc\n(không tính ${TASK_STATUS_LABEL.CANCELLED})`, TASK_STATUS_LABEL.COMPLETED,
+    TASK_STATUS_LABEL.CANCELLED, `Tỷ lệ ${TASK_STATUS_LABEL.COMPLETED}`, 'Vướng mắc đang mở',
+  ]);
+  areaHeader.height = 34;
+  for (const area of data.completionByArea) {
+    const row = addRow([
+      `${area.areaCode} · ${area.areaName}`, `${area.sectionCode} · ${area.sectionName}`, area.totalActiveCount,
+      area.completedCount, area.cancelledCount, area.completionRate === null ? 'Chưa có' : area.completionRate / 100,
+      area.openIssueCount,
+    ]);
+    row.height = 15 * Math.max(2, Math.ceil(String(row.getCell(1).value).length / 29), Math.ceil(String(row.getCell(2).value).length / 26));
+    row.getCell(6).alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
+    formatPercent(row, 6);
+  }
+  if (data.completionByArea.length > 0) {
+    sheet.autoFilter = { from: { row: areaHeader.number, column: 1 }, to: { row: sheet.rowCount, column: width } };
+  } else {
+    addBanner(sheet, width, 'Chưa có khu vực trong phạm vi lọc').height = 22;
+  }
+}
+
+function dateLabel(isoDate: string): string {
+  return isoDate.split('-').reverse().join('/');
 }
 
 function appendSections(sheet: ExcelJS.Worksheet, data: unknown): void {
@@ -177,7 +285,9 @@ function humanize(value: string): string {
 }
 
 function safeFileSegment(value: string): string {
-  return value.replace(/[^A-Za-z0-9_-]/g, '_');
+  return value.normalize('NFD').replace(/\p{M}/gu, '')
+    .replaceAll('Đ', 'D').replaceAll('đ', 'd')
+    .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
 function formatDateTime(value: Date): string {

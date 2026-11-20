@@ -2,11 +2,11 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { rename } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { TASK_FORM_PDF_TYPES } from '@vinacon/shared';
+import { ISSUE_LEVEL_LABEL, POINT_TIMING_LABEL, TASK_FORM_PDF_TYPES, TASK_STATUS_LABEL } from '@vinacon/shared';
+import { config } from '../config';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { createInspectionPdf, type InspectionPdfInput } from '../services/pdf';
-import { config } from '../config';
 import { db } from '../db/kysely';
 import { withAction } from '../db/withAction';
 import { createApp } from '../app';
@@ -82,7 +82,8 @@ describe('TC-50: Xuất báo cáo (FR-50)', () => {
     const response = await fileRequest(url, setup.manager);
     expect(response.status, await response.clone().text()).toBe(200);
     expect(response.headers.get('content-type')).toContain('spreadsheetml.sheet');
-    expect(response.headers.get('content-disposition')).toContain('.xlsx');
+    expect(response.headers.get('content-disposition')).toMatch(/filename="NXA_bao-cao-chat-luong_\d{8}-\d{4}\.xlsx"/);
+    expect(response.headers.get('access-control-expose-headers')?.toLowerCase()).toContain('content-disposition');
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect(Array.from(bytes.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
@@ -92,8 +93,8 @@ describe('TC-50: Xuất báo cáo (FR-50)', () => {
     const sheet = workbook.worksheets[0];
     expect(sheet?.name).toBe('Báo cáo chất lượng');
     expect(String(sheet?.getCell('A1').value)).toContain('Xuất bởi');
-    expect(String(sheet?.getCell('A2').value)).toContain(`Từ ngày: ${from}`);
-    expect(String(sheet?.getCell('A2').value)).toContain('Loại mốc: BEFORE');
+    expect(String(sheet?.getCell('A4').value)).toContain(`Từ ngày: ${from.split('-').reverse().join('/')}`);
+    expect(String(sheet?.getCell('A4').value)).toContain(`Loại mốc: ${POINT_TIMING_LABEL.BEFORE}`);
 
     const qcQuality = await fileRequest(url, setup.qc);
     expect(qcQuality.status).toBe(200);
@@ -101,6 +102,43 @@ describe('TC-50: Xuất báo cáo (FR-50)', () => {
     expect(qcTracking.status).toBe(403);
     const outsider = await fileRequest(url, setup.outsider);
     expect(outsider.status).toBe(403);
+  });
+
+  it('xuất tổng quan theo khu vực với chỉ số, nhãn và kiểu ô dễ đọc', async () => {
+    const area = await db.selectFrom('area as a')
+      .innerJoin('project_section as s', 's.id', 'a.section_id')
+      .select(['a.id', 'a.code', 'a.name', 's.code as sectionCode', 's.name as sectionName'])
+      .where('a.project_id', '=', String(setup.projectId)).where('a.code', '=', 'K1')
+      .executeTakeFirstOrThrow();
+    const overviewPath = `/api/v1/projects/${setup.projectId}`;
+    const source = await fileRequest(`${overviewPath}/overview?areaId=${area.id}`, setup.coordinator);
+    expect(source.status).toBe(200);
+    const data = await source.json() as {
+      overdueCount: number;
+      completionByArea: { completionRate: number }[];
+    };
+
+    const response = await fileRequest(`${overviewPath}/exports/overview?areaId=${area.id}`, setup.coordinator);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-disposition')).toMatch(/filename="NXA_bao-cao-tong-quan_\d{8}-\d{4}\.xlsx"/);
+    const workbook = new ExcelJS.Workbook();
+    const buffer = Buffer.from(await response.arrayBuffer()) as unknown as Parameters<typeof workbook.xlsx.load>[0];
+    await workbook.xlsx.load(buffer);
+    const sheet = workbook.getWorksheet('Báo cáo tổng quan')!;
+    expect(sheet.getCell('A2').value).toBe('Báo cáo tổng quan');
+    expect(sheet.getCell('A3').value).toContain('NXA');
+    expect(sheet.getCell('A4').value).toContain(`Khu vực: ${area.code} · ${area.name}`);
+    expect(sheet.getCell('A4').value).toContain('Khu vực phụ trách');
+    const rows = sheet.getSheetValues().filter(Array.isArray);
+    expect(rows.find((row) => row[1] === 'Công việc quá hạn')?.[2]).toBe(data.overdueCount);
+    expect(rows.find((row) => row[1] === TASK_STATUS_LABEL.ACCEPTED)?.[2]).toBeGreaterThan(0);
+    expect(rows.some((row) => row[1] === ISSUE_LEVEL_LABEL.PROJECT)).toBe(true);
+    const areaRow = rows.find((row) => row[1] === `${area.code} · ${area.name}`);
+    expect(areaRow?.[2]).toBe(`${area.sectionCode} · ${area.sectionName}`);
+    expect(areaRow?.[6]).toBe(data.completionByArea[0]!.completionRate / 100);
+    const areas = sheet.getRows(1, sheet.rowCount)?.find((row) => row.getCell(1).value === `${area.code} · ${area.name}`);
+    expect(areas?.getCell(6).numFmt).toBe('0.00%');
+    expect(rows.flat().join(' ')).not.toMatch(/area Id|UNASSIGNED|taskIds|overdueTaskIds|\{"projectId"/);
   });
 
   it('xuất phiếu kiểm PDF có font/ảnh nhúng và giữ quyền PM, ĐPV, QC trên Web', async () => {
@@ -351,7 +389,7 @@ async function prepare(): Promise<Setup> {
 }
 
 async function fileRequest(path: string, session?: Session, channelOverride?: string): Promise<Response> {
-  const headers = new Headers({ 'X-Forwarded-For': '198.51.100.250' });
+  const headers = new Headers({ 'X-Forwarded-For': '198.51.100.250', Origin: config.WEB_ORIGIN });
   if (session) {
     headers.set('Authorization', `Bearer ${session.token}`);
     headers.set('X-Channel', channelOverride ?? session.channel);

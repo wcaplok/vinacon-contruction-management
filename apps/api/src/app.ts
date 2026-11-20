@@ -9,6 +9,7 @@ export function createApp(): Hono {
   app.use('/api/*', cors({
     origin: config.WEB_ORIGIN,
     allowHeaders: ['Authorization', 'Content-Type', 'X-Channel', 'X-App-Version'],
+    exposeHeaders: ['Content-Disposition'],
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   }));
   app.get('/health', (c) => c.json({ ok: true }));

@@ -27,7 +27,7 @@ type TaskFilter = {
 type IssueFilter = { projectId: number; level?: IssueLevel; ids: string };
 type QueueFilter = { projectId: number; areaId?: number; requestIds: string };
 
-export const OVERVIEW: QueryHandler<'OVERVIEW'> = async (ctx, params) => {
+export const OVERVIEW = (async (ctx, params) => {
   const project = await db.selectFrom('project')
     .select('id')
     .where('id', '=', String(params.projectId))
@@ -186,7 +186,7 @@ export const OVERVIEW: QueryHandler<'OVERVIEW'> = async (ctx, params) => {
     if (areaIds !== null) query = query.where('task.area_id', 'in', areaIds.map(String));
     return query.groupBy('task.status');
   }
-};
+}) satisfies QueryHandler<'OVERVIEW'>;
 
 function makeAreaQuery(
   params: QueryParsed<'OVERVIEW'>,

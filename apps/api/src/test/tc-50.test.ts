@@ -1,8 +1,12 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { rename } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { TASK_FORM_PDF_TYPES } from '@vinacon/shared';
 import ExcelJS from 'exceljs';
+import PDFDocument from 'pdfkit';
 import { createInspectionPdf, type InspectionPdfInput } from '../services/pdf';
+import { config } from '../config';
 import { db } from '../db/kysely';
 import { withAction } from '../db/withAction';
 import { createApp } from '../app';
@@ -25,6 +29,7 @@ interface Setup {
   crewLeader: Session;
   outsider: Session;
   inspectionId: number;
+  photoFileKey: string;
 }
 
 let setup: Setup;
@@ -126,6 +131,43 @@ describe('TC-50: Xuất báo cáo (FR-50)', () => {
     expect(crewLeader.status).toBe(403);
     const wrongChannel = await fileRequest(pdfPath, setup.manager, 'MOBILE');
     expect(wrongChannel.status).toBe(403);
+  });
+
+  it('vẫn tải được phiếu PDF và giữ ảnh còn đọc được khi mất một tệp ảnh kiểm', async () => {
+    const filePath = resolve(config.STORAGE_DIR, setup.photoFileKey);
+    const movedPath = `${filePath}.tc-50`;
+    await rename(filePath, movedPath);
+    try {
+      const missingPhoto = await fileRequest(`/api/v1/photos/${setup.photoFileKey}`, setup.manager);
+      expect(missingPhoto.status).toBe(404);
+
+      const response = await fileRequest(`/api/v1/inspections/${setup.inspectionId}/pdf`, setup.manager);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('application/pdf');
+      const pdfText = new TextDecoder('latin1').decode(await response.arrayBuffer());
+      expect(pdfText.startsWith('%PDF-')).toBe(true);
+      expect(pdfText).toContain('/Subtype /Image');
+    } finally {
+      await rename(movedPath, filePath);
+    }
+  });
+
+  it('ghi rõ ảnh mất tệp và ảnh WebP không thể nhúng trên phiếu', async () => {
+    const text = vi.spyOn(PDFDocument.prototype, 'text');
+    const photo = { caption: 'Ảnh kiểm chung', takenAt: new Date('2026-11-18T10:15:00+07:00'), criterionId: null };
+    try {
+      await createInspectionPdf(createPdfInput({
+        photos: [
+          { ...photo, mimeType: 'image/png', bytes: null },
+          { ...photo, mimeType: 'image/webp', bytes: Uint8Array.of(0) },
+        ],
+      }));
+      const labels = text.mock.calls.map(([label]) => label);
+      expect(labels.filter((label) => label === 'Không tìm thấy tệp ảnh gốc khi xuất phiếu.')).toHaveLength(1);
+      expect(labels).toContain('Không thể nhúng ảnh WebP vào phiếu.');
+    } finally {
+      text.mockRestore();
+    }
   });
 
   it('xuất đủ 11 biểu mẫu PDF từ Công việc và kiểm quyền theo dự án', async () => {
@@ -280,11 +322,16 @@ async function prepare(): Promise<Setup> {
   const photoUuid = randomUUID();
   const photoTakenAt = new Date().toISOString();
   const fileKey = await uploadInspectionPhoto(qcMobile, requestId, photoUuid, photoTakenAt);
+  const secondPhotoUuid = randomUUID();
+  const secondPhotoFileKey = await uploadInspectionPhoto(qcMobile, requestId, secondPhotoUuid, photoTakenAt);
   const recorded = await cmd<Created>(qcMobile, 'INSPECTION_RECORD', {
     requestId,
     conclusion: 'PASS',
     criteria: [{ criterionId: Number(criterion.id), result: 'PASS' }],
-    photos: [{ fileKey, criterionId: Number(criterion.id), takenAt: photoTakenAt, clientUuid: photoUuid }],
+    photos: [
+      { fileKey, criterionId: Number(criterion.id), takenAt: photoTakenAt, clientUuid: photoUuid },
+      { fileKey: secondPhotoFileKey, takenAt: photoTakenAt, clientUuid: secondPhotoUuid },
+    ],
     clientUuid: randomUUID(),
     deviceTime: photoTakenAt,
   });
@@ -299,6 +346,7 @@ async function prepare(): Promise<Setup> {
     crewLeader,
     outsider,
     inspectionId: recorded.body.id,
+    photoFileKey: fileKey,
   };
 }
 

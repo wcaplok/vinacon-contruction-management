@@ -16,7 +16,7 @@ services:
     region: singapore
     branch: main
     buildCommand: pnpm install --frozen-lockfile && pnpm --filter @vinacon/api build
-    startCommand: node apps/api/dist/index.js
+    startCommand: pnpm --filter @vinacon/api start
     healthCheckPath: /health
     envVars:
       - key: NODE_VERSION

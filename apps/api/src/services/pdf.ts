@@ -363,7 +363,7 @@ function drawPhotoCard(
   const imageWidth = width - 12;
   const usableImageHeight = imageHeight - 20;
   if (photo.bytes === null) {
-    drawPhotoNotice(doc, imageX, imageY, imageWidth, usableImageHeight, 'Không tìm thấy tệp ảnh; xem bản gốc trong hồ sơ điện tử');
+    drawPhotoNotice(doc, imageX, imageY, imageWidth, usableImageHeight, 'Không tìm thấy tệp ảnh gốc khi xuất phiếu.');
     return;
   }
   if (photo.mimeType === 'image/jpeg' || photo.mimeType === 'image/png') {
@@ -377,8 +377,7 @@ function drawPhotoCard(
       drawPhotoNotice(doc, imageX, imageY, imageWidth, usableImageHeight, 'Không thể đọc ảnh; xem bản gốc trong hồ sơ điện tử');
     }
   } else {
-    // docs/09 mục 7: WebP không nhúng vào PDF, ghi chú mở bản gốc trong hồ sơ điện tử.
-    drawPhotoNotice(doc, imageX, imageY, imageWidth, usableImageHeight, 'Ảnh WebP · mở trong hồ sơ điện tử');
+    drawPhotoNotice(doc, imageX, imageY, imageWidth, usableImageHeight, 'Không thể nhúng ảnh WebP vào phiếu.');
   }
 }
 
@@ -400,7 +399,7 @@ function drawPhotoCaption(
 
 /**
  * Chuẩn hóa ảnh trước khi vẽ: pdfkit chỉ giải mã JPEG/PNG nên ảnh WebP được chuyển sang PNG.
- * Ảnh không chuyển được giữ `bytes: null` để phiếu ghi chú thay vì hỏng cả phiếu.
+ * Giữ ảnh WebP khi chuyển đổi thất bại để phiếu ghi đúng lý do ảnh không được nhúng.
  */
 async function preparePhotos(
   photos: InspectionPdfInput['photos'],
@@ -408,7 +407,7 @@ async function preparePhotos(
   return Promise.all(photos.map(async (photo) => {
     if (photo.bytes === null || photo.mimeType !== 'image/webp') return photo;
     const png = await webpToPng(photo.bytes);
-    return png === null ? { ...photo, bytes: null } : { ...photo, bytes: png, mimeType: 'image/png' };
+    return png === null ? photo : { ...photo, bytes: png, mimeType: 'image/png' };
   }));
 }
 

@@ -97,7 +97,7 @@ pnpm dev:app                            # w: Web; a: Android
 
 ## 6. Triển khai (một máy chủ, SRS 3.5)
 
-- Docker Compose production: `db` (PostgreSQL 16, volume), `api` (Node 22, `node dist/index.js`), `caddy` (HTTPS tự cấp chứng chỉ – NFR-13; phục vụ thư mục `web-dist` là bản Web xuất bằng `npx expo export --platform web`, chuyển `/api/*` sang `api:3000`).
+- Docker Compose production: `db` (PostgreSQL 16, volume), `api` (Node 22, `pnpm --filter @vinacon/api start` sau khi build), `caddy` (HTTPS tự cấp chứng chỉ – NFR-13; phục vụ thư mục `web-dist` là bản Web xuất bằng `npx expo export --platform web`, chuyển `/api/*` sang `api:3000`).
 - Ảnh: volume `storage` gắn vào `api`.
 - Android: `eas build -p android --profile preview` ra APK cài nội bộ (DP-03); iOS dựng khi có tài khoản Apple Developer.
 
@@ -105,6 +105,7 @@ pnpm dev:app                            # w: Web; a: Android
 
 - Web (Vercel): https://vinacon-web.vercel.app
 - API (Render): https://vinacon-api.onrender.com; kiểm tra sức khỏe tại `/health`. `WEB_ORIGIN` được đặt theo origin của Web. Gói Render Free có thể cold-start sau thời gian nhàn rỗi.
+- Khi cấu hình service trực tiếp trong Render Dashboard, đặt Start Command là `pnpm --filter @vinacon/api start` như trong `render.yaml`. Lệnh này dùng `tsx` để Node phân giải các import của bản build.
 - Ảnh kiểm trên Render: hệ tệp của service API là tạm thời, mỗi lần deploy lại hoặc khởi động lại sẽ xóa ảnh trong `STORAGE_DIR`, còn bản ghi `inspection_photo` trong CSDL vẫn giữ nên ảnh hiện "Không tải được ảnh kiểm tra". Cách chặn: `render.yaml` ở gốc kho mã khai báo Disk `vinacon-storage` gắn tại `/var/data` và đặt `STORAGE_DIR=/var/data/storage`; Disk là tính năng trả phí, gói Free không có. Chỉ ảnh chụp sau khi gắn Disk mới được giữ; ảnh đã mất chỉ khôi phục được từ `backup/` (mục 7).
 - Kiểm chứng sau khi deploy: log khởi động của service API phải có dòng `[storage] Thư mục ảnh kiểm: /var/data/storage`. Nếu thấy `[storage] STORAGE_DIR="..." là đường dẫn tương đối` thì Disk chưa gắn và ảnh vẫn sẽ mất sau lần deploy kế tiếp. Nếu thấy `[storage] Không ghi được thư mục ảnh kiểm` thì ổ đã gắn nhưng service không có quyền ghi.
 - `ensureStorage()` trong `apps/api/src/config.ts` chạy trước khi mở cổng: tạo thư mục, ghi thử rồi đọc lại, in đường dẫn tuyệt đối và cảnh báo khi `STORAGE_DIR` là đường dẫn tương đối. Cấu hình sai hiện ra lúc khởi động thay vì đợi tới lúc QC mở ảnh.

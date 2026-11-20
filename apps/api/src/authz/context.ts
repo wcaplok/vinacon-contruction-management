@@ -14,6 +14,7 @@ export interface RequestCtx {
   accountId: number;
   fullName: string;
   phone: string;
+  jobTitle: string | null;
   isAdmin: boolean;
   mustChangePassword: boolean;
   channel: Channel;

@@ -13,6 +13,7 @@ export interface LoginResponse {
     accountId: number;
     fullName: string;
     phone: string;
+    jobTitle: string | null;
     isAdmin: boolean;
     mustChangePassword: boolean;
     channel: 'WEB' | 'MOBILE';
@@ -30,7 +31,7 @@ export interface LoginResponse {
 
 type LoginOutcome =
   | { failure: 'LOGIN_FAILED' | 'LOGIN_THROTTLED' | 'ACCOUNT_LOCKED' | 'WRONG_CHANNEL_ADMIN' | 'WRONG_CHANNEL_LEADER' }
-  | { token: string; accountId: number; sessionId: string; fullName: string; phone: string; isAdmin: boolean; mustChangePassword: boolean };
+  | { token: string; accountId: number; sessionId: string; fullName: string; phone: string; jobTitle: string | null; isAdmin: boolean; mustChangePassword: boolean };
 
 export const AUTH_LOGIN: CommandHandler<'AUTH_LOGIN'> = async (_ctx, input): Promise<LoginResponse> => {
   const token = randomBytes(32).toString('base64url');
@@ -38,7 +39,7 @@ export const AUTH_LOGIN: CommandHandler<'AUTH_LOGIN'> = async (_ctx, input): Pro
   const outcome = await withAction({ accountId: null, actingRole: 'SYSTEM' }, 'LOGIN', async (trx): Promise<LoginOutcome> => {
     const account = await trx
       .selectFrom('account')
-      .select(['id', 'phone', 'full_name', 'is_admin', 'status', 'password_hash', 'must_change_password', 'failed_login_count', 'login_blocked_until'])
+      .select(['id', 'phone', 'full_name', 'job_title', 'is_admin', 'status', 'password_hash', 'must_change_password', 'failed_login_count', 'login_blocked_until'])
       .where('phone', '=', input.phone)
       .forUpdate()
       .executeTakeFirst();
@@ -97,6 +98,7 @@ export const AUTH_LOGIN: CommandHandler<'AUTH_LOGIN'> = async (_ctx, input): Pro
       sessionId: session.id,
       fullName: account.full_name,
       phone: account.phone,
+      jobTitle: account.job_title,
       isAdmin: account.is_admin,
       mustChangePassword: account.must_change_password,
     };
@@ -117,6 +119,7 @@ export const AUTH_LOGIN: CommandHandler<'AUTH_LOGIN'> = async (_ctx, input): Pro
       accountId: outcome.accountId,
       fullName: outcome.fullName,
       phone: outcome.phone,
+      jobTitle: outcome.jobTitle,
       isAdmin: outcome.isAdmin,
       mustChangePassword: outcome.mustChangePassword,
       channel: input.channel,

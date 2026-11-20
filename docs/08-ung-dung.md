@@ -167,6 +167,8 @@ Trên MH-C03, nút **Đánh dấu tất cả đã đọc** xuất hiện khi tà
 | MH-M15 | Chỉ camera trong ứng dụng (`expo-camera`), không chọn ảnh từ thư viện; nén bằng `expo-image-manipulator` về cạnh dài 1600 px, JPEG chất lượng giảm dần đến ≤ 1 MB (NFR-04); ghi `takenAt` |
 | MH-M20 | Hai phần: Chờ gửi; Không áp dụng được và lỗi (kèm lý do); không có nút xóa mục chờ gửi |
 
+Trong **Tài khoản của tôi** (MH-C02), phần thông tin cá nhân hiện họ tên, số điện thoại và chức danh lấy từ hồ sơ tài khoản.
+
 ## 8. Thông báo đẩy trên máy
 
 Sau đăng nhập Mobile: xin quyền thông báo (`expo-notifications`), lấy Expo push token, gọi `AUTH_SET_PUSH_TOKEN`. Chạm thông báo đẩy: đọc `data.objectType`, `data.objectId`, `data.projectId`, đổi dự án đang chọn nếu khác, mở màn hình theo docs/05 mục 5, gọi `NOTIFICATION_MARK_READ`.

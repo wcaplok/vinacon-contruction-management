@@ -319,6 +319,7 @@ async function contextForAccount(accountId: number): Promise<RequestCtx> {
     accountId,
     phone: account.phone,
     fullName: account.fullName,
+    jobTitle: null,
     isAdmin: account.isAdmin,
     mustChangePassword: account.mustChangePassword,
     channel: 'MOBILE',

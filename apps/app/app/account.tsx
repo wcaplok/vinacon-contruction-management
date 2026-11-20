@@ -88,7 +88,8 @@ export default function AccountScreen() {
               <View style={styles.identity}>
                 <Text style={styles.title}>Tài khoản của tôi</Text>
                 <Text style={styles.name}>{me.fullName}</Text>
-                <Text style={styles.phone}>{me.phone}</Text>
+                <Text style={styles.identityDetail}>{me.phone}</Text>
+                <Text style={styles.identityDetail}>{`Chức danh: ${me.jobTitle?.trim() || MESSAGES.EMPTY}`}</Text>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Đóng" onPress={closeAccount} hitSlop={8} style={styles.closeButton}>
                 <Text style={styles.closeText}>×</Text>
@@ -162,7 +163,7 @@ const styles = StyleSheet.create({
   identity: { flex: 1, gap: 4 },
   title: { color: color.text, fontSize: 24, lineHeight: 32, fontWeight: '700' },
   name: { marginTop: 4, color: color.text, fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  phone: { color: color.textMuted, fontSize: 14, lineHeight: 20 },
+  identityDetail: { color: color.textMuted, fontSize: 14, lineHeight: 20 },
   closeButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 16 },
   closeText: { color: color.textMuted, fontSize: 28, lineHeight: 30 },
   notice: { padding: 12, color: '#92400E', backgroundColor: '#FEF3C7', borderRadius: 8 },

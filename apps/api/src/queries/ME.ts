@@ -4,6 +4,7 @@ export const ME: QueryHandler<'ME'> = async (ctx) => ({
   accountId: ctx.accountId,
   fullName: ctx.fullName,
   phone: ctx.phone,
+  jobTitle: ctx.jobTitle,
   isAdmin: ctx.isAdmin,
   mustChangePassword: ctx.mustChangePassword,
   channel: ctx.channel,

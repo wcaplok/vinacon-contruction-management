@@ -72,6 +72,7 @@ function contextForRole(role: Role | null, channel: Channel): RequestCtx {
     accountId: 1,
     fullName: 'Tài khoản kiểm quyền',
     phone: '0900000000',
+    jobTitle: null,
     isAdmin: role === 'ADMIN',
     mustChangePassword: false,
     channel,

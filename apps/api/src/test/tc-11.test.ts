@@ -356,6 +356,7 @@ describe('TC-11: Quản lý thành viên dự án và vai trò', () => {
       accountId: 3,
       fullName: 'Phạm Minh Đức',
       phone: '0900000003',
+      jobTitle: null,
       isAdmin: false,
       mustChangePassword: false,
       channel: 'WEB',

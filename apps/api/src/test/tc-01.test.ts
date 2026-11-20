@@ -7,6 +7,25 @@ import { cmd, expectError, getError, login, q, request, sessionIdForToken, uniqu
 useTestDatabase();
 
 describe('TC-01: Đăng nhập, phiên và quyền nền', () => {
+  it.each([
+    { platform: 'Web', phone: '0900000002', channel: 'WEB', expectedTitle: 'Chỉ huy trưởng' },
+    { platform: 'Android', phone: '0900000011', channel: 'MOBILE', devicePlatform: 'ANDROID', expectedTitle: 'Tổ trưởng cốt thép' },
+    { platform: 'iOS', phone: '0900000005', channel: 'MOBILE', devicePlatform: 'IOS', expectedTitle: 'Kỹ sư QA/QC' },
+  ] as const)('trả chức danh của tài khoản khi đăng nhập và khôi phục phiên trên $platform', async ({
+    platform: _platform, expectedTitle, ...input
+  }) => {
+    const signedIn = await cmd<{ token: string; me: { accountId: number; jobTitle: string | null } }>(
+      null, 'AUTH_LOGIN', { ...input, password: 'Vinacon2026' },
+    );
+    expect(signedIn.response.status).toBe(200);
+    expect(signedIn.body.me.jobTitle).toBe(expectedTitle);
+    const me = await q<{ jobTitle: string | null }>({
+      token: signedIn.body.token, channel: input.channel, accountId: signedIn.body.me.accountId,
+    }, 'ME');
+    expect(me.response.ok).toBe(true);
+    expect(me.body.jobTitle).toBe(expectedTitle);
+  });
+
   it('chỉ trả dự án được phân công và dùng chung thông báo khi sai thông tin', async () => {
     const manager = await login('0900000002');
     const me = await q<{ projects: Array<{ id: number }> }>(manager, 'ME');
@@ -33,8 +52,9 @@ describe('TC-01: Đăng nhập, phiên và quyền nền', () => {
     expect(created.response.ok).toBe(true);
     const tempPassword = created.body.data.tempPassword;
     const newUser = await login(phone, tempPassword);
-    const me = await q<{ mustChangePassword: boolean }>(newUser, 'ME');
+    const me = await q<{ mustChangePassword: boolean; jobTitle: string | null }>(newUser, 'ME');
     expect(me.body.mustChangePassword).toBe(true);
+    expect(me.body.jobTitle).toBeNull();
     await expectError(q(newUser, 'PROJECTS'), 'PASSWORD_CHANGE_REQUIRED');
 
     const changed = await cmd(newUser, 'AUTH_CHANGE_PASSWORD', {

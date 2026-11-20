@@ -46,6 +46,7 @@ export const meSchema = z.object({
   accountId: z.number(),
   fullName: z.string(),
   phone: z.string(),
+  jobTitle: z.string().nullable().default(null),
   isAdmin: z.boolean(),
   mustChangePassword: z.boolean(),
   channel: z.enum(['WEB', 'MOBILE']),

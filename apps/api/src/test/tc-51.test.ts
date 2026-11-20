@@ -107,6 +107,12 @@ describe('TC-51: Thông báo (FR-51)', () => {
       .where('id', '=', sessionId).executeTakeFirstOrThrow();
     expect(stored).toEqual({ devicePlatform: 'ANDROID', pushToken });
 
+    const cleared = await cmd(setup.leader, 'AUTH_SET_PUSH_TOKEN', { devicePlatform: 'ANDROID', pushToken: null });
+    expect(cleared.response.status).toBe(200);
+    const clearedSession = await db.selectFrom('auth_session').select(['device_platform as devicePlatform', 'push_token as pushToken'])
+      .where('id', '=', sessionId).executeTakeFirstOrThrow();
+    expect(clearedSession).toEqual({ devicePlatform: null, pushToken: null });
+
     const web = await cmd(setup.coordinator, 'AUTH_SET_PUSH_TOKEN', { devicePlatform: 'IOS', pushToken: 'ExponentPushToken[TC51-web]' });
       expect(web.response.status).toBe(403);
     expect(web.body).toMatchObject({ error: { code: 'WRONG_CHANNEL' } });
@@ -191,6 +197,52 @@ describe('TC-51: Thông báo (FR-51)', () => {
         else expect(row.pushError).toContain('sau 3 lần');
       }
       expect((await q<NotificationFeed>(setup.leader, 'NOTIFICATIONS', { page: 1, pageSize: 20 })).body.items.some((item) => item.id === Number(transient.id))).toBe(true);
+  });
+
+  it('đẩy tới mọi thiết bị, gộp các phiên cùng thiết bị và bỏ phiên đã đăng xuất', async () => {
+    const firstToken = 'ExponentPushToken[TC51-multi-first]';
+    const secondToken = 'ExponentPushToken[TC51-multi-second]';
+    const secondSession = await login('0900000011', 'Vinacon2026', 'MOBILE');
+    const duplicateDeviceSession = await login('0900000011', 'Vinacon2026', 'MOBILE');
+    expect((await cmd(setup.leader, 'AUTH_SET_PUSH_TOKEN', { devicePlatform: 'ANDROID', pushToken: firstToken })).response.ok).toBe(true);
+    expect((await cmd(secondSession, 'AUTH_SET_PUSH_TOKEN', { devicePlatform: 'ANDROID', pushToken: secondToken })).response.ok).toBe(true);
+    expect((await cmd(duplicateDeviceSession, 'AUTH_SET_PUSH_TOKEN', { devicePlatform: 'ANDROID', pushToken: firstToken })).response.ok).toBe(true);
+
+    const notifications = await withAction({ accountId: null, actingRole: 'SYSTEM' }, 'TC_51_MULTI_DEVICE', async (trx) => trx
+      .insertInto('notification')
+      .values([
+        { recipient_id: String(setup.leader.accountId), project_id: '1', event_code: 'TASK_ASSIGNED', object_type: 'task', object_id: String(setup.taskId), content: 'TC51 nhiều thiết bị cần đẩy', needs_push: true },
+        { recipient_id: String(setup.leader.accountId), project_id: '1', event_code: 'TASK_ACCEPTED', object_type: 'task', object_id: String(setup.taskId), content: 'TC51 chỉ trong ứng dụng', needs_push: false },
+      ])
+      .returning(['id', 'content'])
+      .execute());
+    const messages: ExpoPushMessage[] = [];
+    const result = await sendPendingPushes(async (batch) => {
+      messages.push(...batch);
+      return batch.map((message) => ({ status: 'ok' as const, id: `ticket-${message.to}` }));
+    });
+
+    expect(messages.map((message) => message.to).sort()).toEqual([firstToken, secondToken].sort());
+    expect(result.sent).toBe(1);
+    const [pushedRow, inAppOnlyRow] = await Promise.all(notifications.map((row) => db.selectFrom('notification')
+      .select(['pushed_at as pushedAt', 'push_error as pushError'])
+      .where('id', '=', String(row.id))
+      .executeTakeFirstOrThrow()));
+    expect(pushedRow?.pushedAt).not.toBeNull();
+    expect(inAppOnlyRow).toEqual({ pushedAt: null, pushError: null });
+
+    await cmd(secondSession, 'AUTH_LOGOUT', {});
+    await withAction({ accountId: null, actingRole: 'SYSTEM' }, 'TC_51_LOGGED_OUT_DEVICE', async (trx) => trx
+      .insertInto('notification')
+      .values({ recipient_id: String(setup.leader.accountId), project_id: '1', event_code: 'TASK_ASSIGNED', object_type: 'task', object_id: String(setup.taskId), content: 'TC51 thiết bị đã đăng xuất', needs_push: true })
+      .execute());
+    const afterLogoutMessages: ExpoPushMessage[] = [];
+    await sendPendingPushes(async (batch) => {
+      afterLogoutMessages.push(...batch);
+      return batch.map(() => ({ status: 'ok' as const, id: 'ticket-tc51-after-logout' }));
+    });
+    expect(afterLogoutMessages.map((message) => message.to)).toEqual([firstToken]);
+    await cmd(duplicateDeviceSession, 'AUTH_LOGOUT', {});
   });
 
   it('ánh xạ đủ loại đối tượng tới đúng màn hình theo kênh và vai trò hiện tại', () => {

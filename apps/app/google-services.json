@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "848821443861",
+    "project_id": "vinacon-construction-qc",
+    "storage_bucket": "vinacon-construction-qc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:848821443861:android:a9a0db00e76fff4952dd1c",
+        "android_client_info": {
+          "package_name": "vn.vinacon.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAxx8CooWEpdUBIVVwR4lNUKN-xURyaQR4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

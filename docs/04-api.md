@@ -197,10 +197,10 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 ### 6.2 Ghi chú cài đặt của lệnh
 
 - `AUTH_LOGIN`: Sai kênh: Quản trị viên chỉ Web, người chỉ có vai trò Tổ trưởng chỉ Mobile (mẫu 4.3). 5 lần sai liên tiếp khóa đăng nhập 15 phút (NFR-12).
-- `AUTH_SET_PUSH_TOKEN`: Chỉ phiên Mobile.
+- `AUTH_SET_PUSH_TOKEN`: Chỉ phiên Mobile; pushToken = null gỡ thiết bị khỏi danh sách nhận thông báo đẩy.
 - `ACCOUNT_CREATE`: Sinh mật khẩu tạm, must_change_password = true; trả mật khẩu tạm một lần trong phản hồi (MH-W01).
 - `ACCOUNT_LOCK`: Trả danh sách việc đang giữ (Tổ trưởng hiệu lực, vai trò dự án, vướng mắc đang xử lý). Không tự gỡ phân công; chuyển người xử lý vướng mắc theo SRS 3.6.2.
-- `ACCOUNT_RESET_PASSWORD`: Sinh mật khẩu tạm, buộc đổi ở lần đăng nhập sau (FR-03 (2)). Không kết thúc phiên đang mở (NFR-12: phiên Mobile giữ đến khi đăng xuất hoặc bị khóa). Kết thúc phiên khi đặt lại: Cần xác thực khi khảo sát thực tế.
+- `ACCOUNT_RESET_PASSWORD`: Sinh mật khẩu tạm, buộc đổi ở lần đăng nhập sau (FR-03 (2)); gỡ mã push khỏi mọi phiên Mobile đang mở nhưng không kết thúc phiên.
 - `CREW_CREATE`: Cùng giao dịch: thêm crew rồi dòng crew_member LEADER (valid_from = vn_today()).
 - `CREW_DEACTIVATE`: Bị chặn thì trả BLOCKED kèm crew_open_tasks().
 - `CREW_CHANGE_LEADER`: Một giao dịch: đặt valid_to = vn_today() cho dòng LEADER cũ, thêm dòng LEADER mới. Chuyển quyền vướng mắc của Tổ trưởng cũ theo 3.6.2.

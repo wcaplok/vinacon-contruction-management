@@ -30,6 +30,7 @@
     },
     "android": {
       "package": "vn.vinacon.app",
+      "googleServicesFile": "./google-services.json",
       "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/vinacon-icon.png",

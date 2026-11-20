@@ -84,29 +84,33 @@ export async function sendPendingPushes(sendFn: PushTransport = sendExpoPushes):
       .where('ended_at', 'is', null)
       .where('push_token', 'is not', null)
       .execute() as PushSession[];
-    const sessionsByRecipient = new Map<string, PushSession[]>();
+    const sessionsByRecipient = new Map<string, Map<string, PushSession[]>>();
     for (const session of activeSessions) {
-      const sessions = sessionsByRecipient.get(session.accountId) ?? [];
+      const sessionsByToken = sessionsByRecipient.get(session.accountId) ?? new Map<string, PushSession[]>();
+      const sessions = sessionsByToken.get(session.pushToken) ?? [];
       sessions.push(session);
-      sessionsByRecipient.set(session.accountId, sessions);
+      sessionsByToken.set(session.pushToken, sessions);
+      sessionsByRecipient.set(session.accountId, sessionsByToken);
     }
 
     const outcomes = new Map<string, PushOutcome>();
     const deadSessionIds = new Set<string>();
     const messages: ExpoPushMessage[] = [];
-    const messageRows: Array<{ rowId: string; sessionId: string }> = [];
+    const messageRows: Array<{ rowId: string; sessionIds: string[] }> = [];
     for (const row of pending) {
       const outcome: PushOutcome = { row, sent: false, skippedNoToken: false, permanentErrors: [], transientErrors: [] };
       outcomes.set(row.id, outcome);
-      const sessions = sessionsByRecipient.get(row.recipientId) ?? [];
-      if (sessions.length === 0) {
+      const sessionsByToken = sessionsByRecipient.get(row.recipientId);
+      if (!sessionsByToken || sessionsByToken.size === 0) {
         outcome.skippedNoToken = true;
         continue;
       }
 
-      for (const session of sessions) {
+      for (const sessions of sessionsByToken.values()) {
+        const session = sessions[0];
+        if (!session) continue;
         if (!Expo.isExpoPushToken(session.pushToken)) {
-          deadSessionIds.add(session.id);
+          for (const duplicate of sessions) deadSessionIds.add(duplicate.id);
           outcome.permanentErrors.push('Expo Push token không hợp lệ');
           continue;
         }
@@ -127,7 +131,7 @@ export async function sendPendingPushes(sendFn: PushTransport = sendExpoPushes):
             projectId: row.projectId === null ? null : Number(row.projectId),
           },
         });
-        messageRows.push({ rowId: row.id, sessionId: session.id });
+        messageRows.push({ rowId: row.id, sessionIds: sessions.map(({ id }) => id) });
       }
     }
 
@@ -154,7 +158,7 @@ export async function sendPendingPushes(sendFn: PushTransport = sendExpoPushes):
         } else if (ticket.status === 'ok') {
           outcome.sent = true;
         } else if (ticket.details?.error === 'DeviceNotRegistered') {
-          deadSessionIds.add(item.sessionId);
+          for (const sessionId of item.sessionIds) deadSessionIds.add(sessionId);
           outcome.permanentErrors.push(ticket.message);
         } else {
           outcome.transientErrors.push(ticket.message);

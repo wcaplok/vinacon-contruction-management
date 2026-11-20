@@ -163,10 +163,10 @@ export const COMMANDS = {
     method: 'POST',
     path: '/auth/push-token',
     actors: 'ANY',
-    input: z.object({ devicePlatform: z.enum(DEVICE_PLATFORMS), pushToken: z.string().min(1).max(255) }),
+    input: z.object({ devicePlatform: z.enum(DEVICE_PLATFORMS), pushToken: z.string().min(1).max(255).nullable() }),
     dbActions: ['SET_PUSH_TOKEN'],
     events: [],
-    notes: 'Chỉ phiên Mobile.',
+    notes: 'Chỉ phiên Mobile; pushToken = null gỡ thiết bị khỏi danh sách nhận thông báo đẩy.',
   }),
   ACCOUNT_CREATE: def({
     title: 'Tạo tài khoản',
@@ -210,7 +210,7 @@ export const COMMANDS = {
     input: z.object({ accountId: id }),
     dbActions: ['ACCOUNT_RESET_PASSWORD'],
     events: [],
-    notes: 'Sinh mật khẩu tạm, buộc đổi ở lần đăng nhập sau (FR-03 (2)). Không kết thúc phiên đang mở (NFR-12: phiên Mobile giữ đến khi đăng xuất hoặc bị khóa). Kết thúc phiên khi đặt lại: Cần xác thực khi khảo sát thực tế.',
+    notes: 'Sinh mật khẩu tạm, buộc đổi ở lần đăng nhập sau (FR-03 (2)); gỡ mã push khỏi mọi phiên Mobile đang mở nhưng không kết thúc phiên.',
   }),
 
   // =================================================================== QT02 Tổ

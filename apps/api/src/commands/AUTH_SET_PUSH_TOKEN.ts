@@ -12,7 +12,9 @@ export const AUTH_SET_PUSH_TOKEN: CommandHandler<'AUTH_SET_PUSH_TOKEN'> = async 
 
   const updated = await withAction(actionContext(ctx), 'SET_PUSH_TOKEN', async (trx) => trx
     .updateTable('auth_session')
-    .set({ device_platform: input.devicePlatform, push_token: input.pushToken })
+    .set(input.pushToken
+      ? { device_platform: input.devicePlatform, push_token: input.pushToken }
+      : { device_platform: null, push_token: null })
     .where('id', '=', ctx.sessionId)
     .where('account_id', '=', String(ctx.accountId))
     .where('channel', '=', 'MOBILE')

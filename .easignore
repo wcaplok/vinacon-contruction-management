@@ -5,6 +5,8 @@ dist/
 storage/
 backup/
 .expo/
+.avd/
+.runtime/
 web-dist/
 .maestro/
 
@@ -22,3 +24,8 @@ web-dist/
 *.bak
 /apps/app/android/
 /apps/app/ios/
+**/android/
+**/ios/
+**/.avd/
+**/.runtime/
+**/.git/**

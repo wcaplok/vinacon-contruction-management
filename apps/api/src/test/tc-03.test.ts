@@ -41,6 +41,12 @@ describe('TC-03: Đổi và đặt lại mật khẩu', () => {
     expect(accountAfterChange.password_hash).not.toBe('StrongPass8');
     expect(await bcrypt.compare('StrongPass8', accountAfterChange.password_hash)).toBe(true);
 
+    const mobile = await login(phone, 'StrongPass8', 'MOBILE');
+    expect((await cmd(mobile, 'AUTH_SET_PUSH_TOKEN', {
+      devicePlatform: 'ANDROID',
+      pushToken: 'ExponentPushToken[TC03-reset-password]',
+    })).response.ok).toBe(true);
+
     const reset = await cmd<{ data: { tempPassword: string } }>(admin, 'ACCOUNT_RESET_PASSWORD', { accountId });
     expect(reset.response.ok).toBe(true);
     const resetPassword = reset.body.data.tempPassword;
@@ -52,6 +58,14 @@ describe('TC-03: Đổi và đặt lại mật khẩu', () => {
     const resetUser = await login(phone, resetPassword);
     const me = await q<{ mustChangePassword: boolean }>(resetUser, 'ME');
     expect(me.body.mustChangePassword).toBe(true);
+
+    const mobileSessions = await db.selectFrom('auth_session')
+      .select(['device_platform as devicePlatform', 'push_token as pushToken'])
+      .where('account_id', '=', String(accountId))
+      .where('channel', '=', 'MOBILE')
+      .where('ended_at', 'is', null)
+      .execute();
+    expect(mobileSessions).toEqual([{ devicePlatform: null, pushToken: null }]);
 
     const auditRows = await db.selectFrom('audit_log').select(['old_values', 'new_values']).where('object_type', '=', 'account').where('object_id', '=', String(accountId)).execute();
     const audit = JSON.stringify(auditRows);

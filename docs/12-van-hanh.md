@@ -101,6 +101,7 @@ pnpm dev:app                            # w: Web; a: Android
 - Docker Compose production: `db` (PostgreSQL 16, volume), `api` (Node 22, `pnpm --filter @vinacon/api start` sau khi build), `caddy` (HTTPS tự cấp chứng chỉ – NFR-13; phục vụ thư mục `web-dist` là bản Web xuất bằng `npx expo export --platform web`, chuyển `/api/*` sang `api:3000`).
 - Ảnh: volume `storage` gắn vào `api`.
 - Android: `eas build -p android --profile preview` ra APK cài nội bộ (DP-03); iOS dựng khi có tài khoản Apple Developer.
+- Expo Push trên Android cần `apps/app/google-services.json` của Firebase Android app `vn.vinacon.app` và khóa tài khoản dịch vụ FCM V1 được lưu trong EAS Credentials. Không lưu khóa tài khoản dịch vụ trong Git.
 
 ### Môi trường production hiện hành (12/11/2026)
 

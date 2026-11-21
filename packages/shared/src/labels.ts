@@ -34,6 +34,9 @@ import type {
 } from './enums';
 import type { TaskFormPdfType } from './queries';
 
+/** Danh sách đơn vị dùng chung cho khối lượng Công việc. */
+export const TASK_UNITS = ['tấn', 'kg', 'm³', 'm²', 'm', 'cái', 'bộ'] as const;
+
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   UNASSIGNED: 'Chưa phân tổ',
   AWAITING_ACCEPTANCE: 'Chờ Tổ trưởng tổ chức thực hiện',

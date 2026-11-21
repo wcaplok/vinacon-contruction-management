@@ -17,6 +17,7 @@ import {
   REVIEW_PROPOSAL_LABEL,
   REVIEW_REASON_LABEL,
   SCREENS,
+  TASK_UNITS,
   TASK_ACTION_RULES,
   TASK_STATUSES,
   TASK_STATUS_LABEL,
@@ -50,6 +51,7 @@ import { color, font } from '../../../../../src/ui/theme';
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W16')!;
 
 const crewOptionsSchema = z.array(z.object({ crewId: z.number(), code: z.string(), name: z.string() }));
+const unitOptions: SelectOption[] = TASK_UNITS.map((unit) => ({ value: unit, label: unit }));
 const issuePageSchema = z.object({ items: z.array(issueSchema), total: z.number() });
 const crewReportPrefillSchema = z.object({
   summary: z.string(),
@@ -205,6 +207,7 @@ export default function WebTaskDetailScreen() {
     }
     const parsedCrewReportPrefill = crewReportPrefillSchema.safeParse(crewReportPrefillQuery.data);
   const canViewDependents = canCoordinate || Boolean(project?.roles.includes('PROJECT_MANAGER'));
+  const hasProgressUpdates = Boolean(task?.progressUpdates.length);
   const dependentsQuery = useQ('TASK_DEPENDENTS', { taskId }, {
       enabled: taskId > 0 && canViewDependents && (cancelOpen || reopenOpen || task?.status === 'CANCELLED'),
   });
@@ -436,13 +439,18 @@ export default function WebTaskDetailScreen() {
       if (!dueDate) errors.dueDate = 'Chọn hạn theo định dạng dd/mm/yyyy.';
       else if (plannedStartDate && dueDate < plannedStartDate) errors.dueDate = 'Hạn không được trước ngày bắt đầu dự kiến.';
       const quantityText = changePlanValues.plannedQuantity.trim();
-      const quantity = quantityText ? Number(quantityText.replace(',', '.')) : null;
-      if (quantityText && (quantity === null || !Number.isFinite(quantity) || quantity <= 0)) {
-        errors.plannedQuantity = 'Khối lượng dự kiến phải là số dương.';
+      const validQuantityText = /^\d+(?:,\d{1,2})?$/.test(quantityText);
+      const quantity = quantityText && validQuantityText ? Number(quantityText.replace(',', '.')) : null;
+      if (quantityText && !validQuantityText) {
+        errors.plannedQuantity = 'Dùng dấu phẩy cho phần thập phân, tối đa hai chữ số.';
+      } else if (quantityText && (quantity === null || !Number.isFinite(quantity) || quantity <= 0)) {
+        errors.plannedQuantity = 'Khối lượng dự kiến phải lớn hơn 0.';
       } else if (!quantityText && task.plannedQuantity !== null) {
         errors.plannedQuantity = 'Nhập khối lượng dự kiến hoặc giữ lại giá trị hiện tại.';
       }
-      if (quantity !== null && !changePlanValues.unit.trim()) errors.unit = 'Nhập đơn vị khi có khối lượng dự kiến.';
+      if (quantityText && !changePlanValues.unit) errors.unit = 'Chọn đơn vị khi đã nhập khối lượng dự kiến.';
+      if (!quantityText && task.plannedQuantity === null && changePlanValues.unit) errors.unit = 'Chỉ chọn đơn vị khi có khối lượng dự kiến.';
+      if (hasProgressUpdates && changePlanValues.unit !== task.unit) errors.unit = 'Không thể đổi đơn vị sau khi đã cập nhật tiến độ.';
       if (!changePlanValues.reason.trim()) errors.reason = 'Nhập lý do điều chỉnh.';
       setChangePlanErrors(errors);
       return Object.values(errors).every((error) => !error);
@@ -1030,8 +1038,11 @@ export default function WebTaskDetailScreen() {
                     <Field label="Tên Công việc" required value={changePlanValues.name} onChangeText={(value) => updateChangePlanValue('name', value)} error={changePlanErrors.name} maxLength={200} />
                     <View style={[styles.changePlanDateRow, narrow && styles.changePlanDateRowNarrow]}>
                       <Field label="Khối lượng dự kiến" value={changePlanValues.plannedQuantity} onChangeText={(value) => updateChangePlanValue('plannedQuantity', value)} error={changePlanErrors.plannedQuantity} keyboardType="decimal-pad" maxLength={24} />
-                      <Field label="Đơn vị" value={changePlanValues.unit} onChangeText={(value) => updateChangePlanValue('unit', value)} error={changePlanErrors.unit} maxLength={20} />
+                      {hasProgressUpdates
+                        ? <Field label="Đơn vị" value={changePlanValues.unit} editable={false} style={styles.input} />
+                        : <SelectField label="Đơn vị" required={Boolean(changePlanValues.plannedQuantity.trim())} value={changePlanValues.unit} options={unitOptions} onChange={(value) => updateChangePlanValue('unit', value)} error={changePlanErrors.unit} style={styles.planDateField} />}
                     </View>
+                    {hasProgressUpdates ? <Text style={styles.dialogDescription}>Đơn vị không đổi được sau khi đã có cập nhật tiến độ.</Text> : null}
                     <Field label="Yêu cầu kỹ thuật" value={changePlanValues.technicalRequirements} onChangeText={(value) => updateChangePlanValue('technicalRequirements', value)} multiline maxLength={4000} style={styles.planDescription} />
                     <Field label="Tài liệu tham chiếu" value={changePlanValues.referenceDocuments} onChangeText={(value) => updateChangePlanValue('referenceDocuments', value)} multiline maxLength={4000} style={styles.planDescription} />
                   </> : null}

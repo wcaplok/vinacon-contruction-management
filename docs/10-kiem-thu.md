@@ -54,7 +54,7 @@ Một Công việc lấy từ danh mục mẫu chạy lần lượt dòng 1, 2, 
 | 4 | ĐPV | MH-W16 | `TASK_CHANGE_PLAN` hạn 16/10 → 17/10, lý do | Lịch sử có giá trị cũ, mới, lý do |
 | 5 | TT | MH-M03 | `CHECKLIST_SAVE` mọi mục Đạt | — |
 | 6 | TT | MH-M01 | `TASK_START` | Đang thực hiện |
-| 7 | TT | MH-M05 | `PROGRESS_UPDATE` 50%, 2 tấn, nhật ký | 2,0/4,2 tấn |
+| 7 | TT | MH-M05 | `PROGRESS_UPDATE` 50%, 2 tấn, nhật ký | Cộng dồn 2,0 / 4,2 tấn; kiểm tra xác nhận khi nhập vượt dự kiến |
 | 8 | TT | MH-M11 | `ISSUE_CREATE` Thiếu 20 con kê đệm, có chặn | Mới, người xử lý ĐPV |
 | 9 | TT | MH-M01 | `TASK_REPORT_DONE` | Thi công xong; QC nhận thông báo |
 | 10 | Nguyễn Văn Bình (QC) | MH-M14, M15 | `INSPECTION_RECORD` Không đạt "Thiếu con kê góc A1 móng M3" + ảnh | Yêu cầu làm lại |

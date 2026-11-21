@@ -72,7 +72,7 @@ export function SelectField({
       anchorRef.current?.measureInWindow((x, y, anchorWidth, anchorHeight) => {
         const popupWidth = Math.max(anchorWidth, 180);
         const popupContentHeight = Math.max(1, options.length) * 48 + (showSearch ? 65 : 0) + 8;
-        const popupHeight = Math.min(popupContentHeight, 280, screenHeight * 0.6);
+        const popupHeight = Math.min(popupContentHeight, screenHeight * 0.6);
         const left = Math.max(12, Math.min(x, screenWidth - popupWidth - 12));
         const below = y + anchorHeight + 4;
         const top = below + popupHeight <= screenHeight - 12 ? below : Math.max(12, y - popupHeight - 4);
@@ -182,6 +182,7 @@ export function SelectField({
             <ScrollView
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={visibleOptions.length > 6}
+              style={styles.dropdownScroll}
               contentContainerStyle={styles.dropdownContent}
             >
               {visibleOptions.length === 0 && (!pinned || Boolean(searchText.trim())) ? (
@@ -230,6 +231,8 @@ const styles = StyleSheet.create({
 
   webDropdown: {
     position: 'absolute',
+    display: 'flex',
+    flexDirection: 'column',
     borderWidth: 1,
     borderColor: '#D4D4D4',
     borderRadius: 8,
@@ -247,6 +250,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
   },
+  dropdownScroll: { flex: 1 },
   dropdownContent: { paddingVertical: 4 },
   searchBox: {
     paddingHorizontal: 10,

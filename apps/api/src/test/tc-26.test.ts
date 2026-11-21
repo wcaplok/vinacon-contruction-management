@@ -2,7 +2,7 @@ import type { ErrorBody, TaskDetailDto } from '@vinacon/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { db } from '../db/kysely';
 import { withAction } from '../db/withAction';
-import { cmd, login, q, useTestDatabase, type Session } from './helpers';
+import { cmd, expectError, login, q, useTestDatabase, type Session } from './helpers';
 
 useTestDatabase();
 
@@ -71,7 +71,7 @@ describe('TC-26: Cập nhật tiến độ (FR-26)', () => {
     })]);
   });
 
-  it('giữ nguyên trạng thái khi chọn Gần xong và chống ghi trùng theo clientUuid', async () => {
+  it('giữ nguyên trạng thái khi chọn bước tiến độ Hoàn tất và chống ghi trùng theo clientUuid', async () => {
     const taskId = await createRunningTask('TC-26.2');
     const input = {
       taskId,
@@ -205,6 +205,30 @@ describe('TC-26: Cập nhật tiến độ (FR-26)', () => {
     expect(result.response.status).toBe(400);
     expect(result.body.error.code).toBe('VALIDATION');
   });
+
+  it('từ chối khối lượng hôm nay có hơn hai chữ số thập phân', async () => {
+    const taskId = await createRunningTask('TC-26.8');
+    const result = await cmd<ErrorBody>(setup.leader, 'PROGRESS_UPDATE', {
+      taskId,
+      step: 'P25',
+      quantityToday: 1.234,
+      clientUuid: '26000000-0000-4000-8000-000000000009',
+      deviceTime: '2026-11-09T08:00:00+07:00',
+    });
+    expect(result.response.status).toBe(400);
+    expect(result.body.error.code).toBe('VALIDATION');
+  });
+
+  it('không nhận khối lượng nếu Công việc chưa có khối lượng dự kiến', async () => {
+    const taskId = await createRunningTask('TC-26.9', null);
+    await expectError(cmd(setup.leader, 'PROGRESS_UPDATE', {
+      taskId,
+      step: 'P25',
+      quantityToday: 0.5,
+      clientUuid: '26000000-0000-4000-8000-000000000010',
+      deviceTime: '2026-11-10T08:00:00+07:00',
+    }), 'VALIDATION');
+  });
 });
 
 async function prepare(suffix: string): Promise<Setup> {
@@ -242,7 +266,7 @@ async function prepare(suffix: string): Promise<Setup> {
   return { projectId, areaId: Number(area.id), crewId: Number(crew.id), manager, coordinator, qc, leader, workTypeId: workType.body.id };
 }
 
-async function createRunningTask(name: string): Promise<number> {
+async function createRunningTask(name: string, plannedQuantity: number | null = 4.2): Promise<number> {
   const created = await cmd<Created>(setup.coordinator, 'TASK_CREATE', {
     projectId: setup.projectId,
     areaId: setup.areaId,
@@ -250,8 +274,7 @@ async function createRunningTask(name: string): Promise<number> {
     name,
     plannedStartDate: '2026-11-02',
     dueDate: '2026-11-06',
-    plannedQuantity: 4.2,
-    unit: 'tấn',
+    ...(plannedQuantity === null ? {} : { plannedQuantity, unit: 'tấn' }),
     predecessorIds: [],
   });
   expect(created.response.status).toBe(200);

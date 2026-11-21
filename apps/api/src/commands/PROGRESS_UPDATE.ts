@@ -23,11 +23,16 @@ export const PROGRESS_UPDATE: CommandHandler<'PROGRESS_UPDATE'> = async (rawCtx,
     findDuplicate: () => findProgressUpdate(db, input.clientUuid),
     canApply: async (trx) => {
       const task = await trx.selectFrom('task')
-        .select(['id', 'status'])
+        .select(['id', 'status', 'planned_quantity as plannedQuantity'])
         .where('id', '=', String(input.taskId))
         .forUpdate()
         .executeTakeFirst();
       if (!task) throw new ApiError('NOT_FOUND', 'Không tìm thấy Công việc');
+      if (input.quantityToday !== undefined && task.plannedQuantity === null) {
+        throw new ApiError('VALIDATION', 'Công việc chưa khai báo khối lượng dự kiến.', {
+          fields: { quantityToday: 'Không nhập khối lượng khi Công việc chưa có khối lượng dự kiến.' },
+        });
+      }
       if (task.status === 'SUSPENDED') return { ok: false, reason: 'Công việc đang Tạm dừng' };
       if (task.status === 'CANCELLED') return { ok: false, reason: 'Công việc đã bị hủy' };
       const assignment = await trx.selectFrom('crew_assignment as assignment')

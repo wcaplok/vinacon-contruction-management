@@ -9,7 +9,7 @@ import { useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
 import { readOutbox, enqueueOutboxItem, subscribeOutbox } from '../../../../src/offline/queue';
 import { flushOutbox } from '../../../../src/offline/sync';
-import { fmtDate, fmtQty } from '../../../../src/format';
+import { fmtDate, fmtNumber, fmtQty } from '../../../../src/format';
 import { Button } from '../../../../src/ui/Button';
 import { color, font } from '../../../../src/ui/theme';
 
@@ -65,25 +65,8 @@ export default function ProgressUpdateScreen() {
     return () => { active = false; unsubscribe(); network(); };
   }, [me]);
 
-  async function saveProgress() {
+  async function persistProgress(quantityToday: number | undefined, workers: number | undefined, projectedCumulative: number | null) {
     if (!task || !me || saving) return;
-    const normalizedQuantity = quantity.trim().replace(',', '.');
-    const quantityToday = normalizedQuantity ? Number(normalizedQuantity) : undefined;
-    const normalizedWorkers = workerCount.trim();
-    const workers = normalizedWorkers ? Number(normalizedWorkers) : undefined;
-    if (quantityToday !== undefined && (!Number.isFinite(quantityToday) || quantityToday <= 0)) {
-      Alert.alert('Khối lượng chưa hợp lệ', 'Nhập khối lượng lớn hơn 0.');
-      return;
-    }
-    if (workers !== undefined && (!Number.isSafeInteger(workers) || workers <= 0)) {
-      Alert.alert('Số người chưa hợp lệ', 'Nhập số người là số nguyên lớn hơn 0.');
-      return;
-    }
-    if (workers !== undefined && !logContent.trim()) {
-      Alert.alert('Thiếu nhật ký', 'Nhập nội dung hôm nay trước khi ghi số người.');
-      return;
-    }
-
     const deviceTime = new Date().toISOString();
     const clientUuid = Crypto.randomUUID();
     let input: Record<string, unknown>;
@@ -114,18 +97,96 @@ export default function ProgressUpdateScreen() {
         attempts: 0,
         label: `Cập nhật tiến độ · ${task.code}`,
       });
-      if (connected) void flushOutbox(me.accountId, token);
-      void queryClient.invalidateQueries({ queryKey: ['TASK', { taskId }] });
-      void queryClient.invalidateQueries({ queryKey: ['MY_CREW_TASKS'] });
-      Alert.alert('Đã lưu cập nhật tiến độ', connected
-        ? 'Dữ liệu đã được đưa vào hàng chờ và sẽ tự đồng bộ.'
-        : 'Đang mất kết nối. Dữ liệu sẽ tự gửi khi có mạng.');
+      if (connected) {
+        void flushOutbox(me.accountId, token).finally(() => {
+          void queryClient.invalidateQueries({ queryKey: ['TASK', { taskId }] });
+          void queryClient.invalidateQueries({ queryKey: ['MY_CREW_TASKS'] });
+        });
+      }
+      const cumulativeMessage = projectedCumulative !== null && task.plannedQuantity !== null && task.unit
+        ? `Cộng dồn ${fmtNumber(projectedCumulative)} / ${fmtNumber(task.plannedQuantity)} ${task.unit}${connected ? '.' : ' (đang chờ gửi).'}`
+        : '';
+      Alert.alert('Đã lưu cập nhật tiến độ', [
+        cumulativeMessage,
+        connected ? 'Dữ liệu đã được đưa vào hàng chờ và sẽ tự đồng bộ.' : 'Đang mất kết nối. Dữ liệu sẽ tự gửi khi có mạng.',
+      ].filter(Boolean).join('\n'));
       router.back();
     } catch (error) {
       Alert.alert('Chưa lưu được', error instanceof Error ? error.message : 'Không thể lưu vào hàng chờ trên thiết bị.');
     } finally {
       setSaving(false);
     }
+  }
+
+  async function saveProgress() {
+    if (!task || !me || saving) return;
+    const quantityText = quantity.trim();
+    const validQuantityText = /^\d+(?:,\d{1,2})?$/.test(quantityText);
+    const quantityToday = quantityText && validQuantityText ? Number(quantityText.replace(',', '.')) : undefined;
+    const normalizedWorkers = workerCount.trim();
+    const workers = normalizedWorkers ? Number(normalizedWorkers) : undefined;
+    if (quantityText && !validQuantityText) {
+      Alert.alert('Khối lượng chưa hợp lệ', 'Dùng dấu phẩy cho phần thập phân, tối đa hai chữ số.');
+      return;
+    }
+    if (quantityToday !== undefined && (!Number.isFinite(quantityToday) || quantityToday <= 0)) {
+      Alert.alert('Khối lượng chưa hợp lệ', 'Nhập khối lượng lớn hơn 0.');
+      return;
+    }
+    if (workers !== undefined && (!Number.isSafeInteger(workers) || workers <= 0)) {
+      Alert.alert('Số người chưa hợp lệ', 'Nhập số người là số nguyên lớn hơn 0.');
+      return;
+    }
+    if (workers !== undefined && !logContent.trim()) {
+      Alert.alert('Thiếu nhật ký', 'Nhập nội dung hôm nay trước khi ghi số người.');
+      return;
+    }
+
+    const queued = await readOutbox(me.accountId);
+    const pendingQuantity = queued
+      .filter((item) => item.command === 'PROGRESS_UPDATE'
+        && item.input.taskId === taskId
+        && (item.status === 'PENDING' || item.status === 'SENDING'))
+      .reduce((total, item) => total + (typeof item.input.quantityToday === 'number' ? item.input.quantityToday : 0), 0);
+    const projectedCumulative = task.plannedQuantity !== null && quantityToday !== undefined
+      ? task.cumulativeQuantity + pendingQuantity + quantityToday
+      : null;
+    const quantityExceedsPlan = task.plannedQuantity !== null && quantityToday !== undefined && quantityToday > task.plannedQuantity;
+    const totalExceedsPlan = task.plannedQuantity !== null && projectedCumulative !== null && projectedCumulative > task.plannedQuantity;
+
+    const saveAfterConfirmations = () => {
+      if (!quantityExceedsPlan) {
+        void persistProgress(quantityToday, workers, projectedCumulative);
+        return;
+      }
+      Alert.alert(
+        'Khối lượng hôm nay vượt dự kiến',
+        `Khối lượng của một lần nhập (${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(quantityToday ?? 0)} ${task.unit}) lớn hơn toàn bộ khối lượng dự kiến. Xác nhận lần hai để lưu.`,
+        [
+          { text: 'Quay lại', style: 'cancel' },
+          { text: 'Xác nhận lần hai', onPress: () => void persistProgress(quantityToday, workers, projectedCumulative) },
+        ],
+      );
+    };
+
+    if (totalExceedsPlan && task.plannedQuantity !== null && task.unit && projectedCumulative !== null) {
+      const percentage = ((projectedCumulative - task.plannedQuantity) / task.plannedQuantity) * 100;
+      const percentageText = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(percentage);
+      Alert.alert(
+        'Khối lượng cộng dồn vượt dự kiến',
+        `Cộng dồn sẽ là ${fmtNumber(projectedCumulative)} / ${fmtNumber(task.plannedQuantity)} ${task.unit}, vượt ${percentageText}%. Vẫn lưu?`,
+        [
+          { text: 'Quay lại', style: 'cancel' },
+          { text: 'Tiếp tục', onPress: saveAfterConfirmations },
+        ],
+      );
+      return;
+    }
+    if (quantityExceedsPlan) {
+      saveAfterConfirmations();
+      return;
+    }
+    await persistProgress(quantityToday, workers, projectedCumulative);
   }
 
   if (!SCREEN || !validTaskId) return <Text style={styles.state}>Không tìm thấy Công việc.</Text>;
@@ -181,8 +242,8 @@ export default function ProgressUpdateScreen() {
               );
             })}
           </View>
-            <Text style={styles.label}>Khối lượng hôm nay</Text>
           {task.plannedQuantity !== null && task.unit ? <>
+            <Text style={styles.label}>Khối lượng hôm nay</Text>
             <Text style={styles.help}>Đã thực hiện cộng dồn {fmtQty(task.cumulativeQuantity, task.plannedQuantity, task.unit)}.</Text>
             <View style={styles.quantityInputRow}>
               <TextInput
@@ -191,11 +252,16 @@ export default function ProgressUpdateScreen() {
                 onChangeText={setQuantity}
                 keyboardType="decimal-pad"
                 placeholder="Ví dụ: 2,5"
+                maxLength={24}
                 style={[styles.input, styles.quantityInput]}
               />
               <Text style={styles.unit}>{task.unit}</Text>
             </View>
-          </> : <Text style={styles.help}>Công việc chưa khai báo khối lượng dự kiến.</Text>}
+            {task.plannedQuantity !== null && quantity.trim() && Number.isFinite(Number(quantity.trim().replace(',', '.')))
+              && Number(quantity.trim().replace(',', '.')) > task.plannedQuantity
+              ? <Text accessibilityRole="alert" style={styles.quantityWarning}>Khối lượng hôm nay lớn hơn khối lượng dự kiến.</Text>
+              : null}
+          </> : null}
             <Text style={styles.label}>Hôm nay làm gì</Text>
           <TextInput
               accessibilityLabel="Nội dung công việc hôm nay"
@@ -262,6 +328,7 @@ const styles = StyleSheet.create({
   quantityInputRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   quantityInput: { flex: 1 },
   unit: { minWidth: 44, color: color.textMuted, fontFamily: font.family, fontSize: 16 },
+  quantityWarning: { color: '#B91C1C', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   inputDisabled: { backgroundColor: '#E5E7EB', color: '#9CA3AF' },
   bottomBar: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderTopWidth: 1, borderColor: color.border, backgroundColor: color.bg },
   saveButton: { minHeight: 48 },

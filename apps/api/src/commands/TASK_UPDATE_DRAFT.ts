@@ -9,11 +9,21 @@ export const TASK_UPDATE_DRAFT: CommandHandler<'TASK_UPDATE_DRAFT'> = async (raw
   const taskId = await withAction(actionContext(ctx), 'TASK_UPDATE_DRAFT', async (trx) => {
     const current = await trx
       .selectFrom('task')
-      .select(['id', 'project_id as projectId', 'work_type_id as workTypeId', 'catalog_version_id as catalogVersionId'])
+      .select(['id', 'project_id as projectId', 'work_type_id as workTypeId', 'catalog_version_id as catalogVersionId', 'planned_quantity as plannedQuantity', 'unit'])
       .where('id', '=', String(input.taskId))
       .forUpdate()
       .executeTakeFirst();
     if (!current) throw new ApiError('NOT_FOUND', 'Không tìm thấy Công việc');
+
+    if (input.plannedQuantity !== undefined || input.unit !== undefined) {
+      const nextQuantity = input.plannedQuantity === undefined ? current.plannedQuantity : String(input.plannedQuantity);
+      const nextUnit = input.unit === undefined ? current.unit : input.unit;
+      if ((nextQuantity === null) !== (nextUnit === null)) {
+        throw new ApiError('VALIDATION', nextQuantity === null
+          ? 'Chỉ chọn đơn vị khi có khối lượng dự kiến.'
+          : 'Chọn đơn vị khi đã nhập khối lượng dự kiến.', { fields: { unit: 'Khối lượng và đơn vị phải cùng được khai báo.' } });
+      }
+    }
 
     const workTypeId = input.workTypeId ?? Number(current.workTypeId);
     let catalogVersionId = current.catalogVersionId;

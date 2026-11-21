@@ -1,7 +1,7 @@
 // MH-W14 Lập, sửa, nhân bản Công việc
 import { useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { SCREENS, TASK_STATUSES, TASK_STATUS_LABEL, type TaskStatus } from '@vinacon/shared';
+import { SCREENS, TASK_STATUSES, TASK_STATUS_LABEL, TASK_UNITS, type TaskStatus } from '@vinacon/shared';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../../src/api/hooks';
@@ -17,6 +17,7 @@ import { RejectDialog } from '../../../../../src/ui/RejectDialog';
 import { color, font } from '../../../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W14')!;
+const unitOptions: SelectOption[] = TASK_UNITS.map((unit) => ({ value: unit, label: unit }));
 
 const structureSchema = z.object({
   sections: z.array(z.object({
@@ -222,9 +223,13 @@ export default function TaskEditScreen() {
     if (!values.plannedStartDate) errors.plannedStartDate = 'Chọn ngày bắt đầu.';
     if (!values.dueDate) errors.dueDate = 'Chọn hạn.';
     if (values.plannedStartDate && values.dueDate && values.dueDate < values.plannedStartDate) errors.dueDate = 'Hạn phải từ ngày bắt đầu trở đi.';
-    const quantity = values.plannedQuantity.trim() ? Number(values.plannedQuantity.trim().replace(',', '.')) : null;
-    if (quantity !== null && (!Number.isFinite(quantity) || quantity <= 0)) errors.plannedQuantity = 'Khối lượng dự kiến phải là số dương.';
-    if (quantity !== null && !values.unit.trim()) errors.unit = 'Nhập đơn vị khi đã có khối lượng dự kiến.';
+    const quantityText = values.plannedQuantity.trim();
+    const validQuantityText = /^\d+(?:,\d{1,2})?$/.test(quantityText);
+    const quantity = quantityText && validQuantityText ? Number(quantityText.replace(',', '.')) : null;
+    if (quantityText && !validQuantityText) errors.plannedQuantity = 'Dùng dấu phẩy cho phần thập phân, tối đa hai chữ số.';
+    else if (quantityText && (quantity === null || !Number.isFinite(quantity) || quantity <= 0)) errors.plannedQuantity = 'Khối lượng dự kiến phải lớn hơn 0.';
+    if (quantityText && !values.unit) errors.unit = 'Chọn đơn vị khi đã nhập khối lượng dự kiến.';
+    if (!quantityText && values.unit) errors.unit = 'Chỉ chọn đơn vị khi có khối lượng dự kiến.';
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
   }
@@ -399,7 +404,7 @@ export default function TaskEditScreen() {
           </View>
           <View style={[styles.row, narrow && styles.rowNarrow]}>
             <Field label="Khối lượng dự kiến" value={values.plannedQuantity} editable={!predecessorMode} onChangeText={(value) => updateValue('plannedQuantity', value)} error={fieldErrors.plannedQuantity} keyboardType="decimal-pad" placeholder="Ví dụ: 4,2" style={[styles.compactInput, predecessorMode && styles.lockedInput]} />
-            <Field label="Đơn vị (bắt buộc khi có khối lượng)" value={values.unit} editable={!predecessorMode} onChangeText={(value) => updateValue('unit', value)} error={fieldErrors.unit} maxLength={20} style={[styles.compactInput, predecessorMode && styles.lockedInput]} />
+            <SelectField label="Đơn vị" required={Boolean(values.plannedQuantity.trim())} value={values.unit} options={unitOptions} disabled={predecessorMode} onChange={(value) => updateValue('unit', value)} error={fieldErrors.unit} style={styles.compactControl} />
           </View>
           <View style={[styles.row, narrow && styles.rowNarrow]}>
             <Field label="Nội dung" value={values.description} editable={!predecessorMode} onChangeText={(value) => updateValue('description', value)} multiline numberOfLines={3} maxLength={4000} style={[styles.textArea, predecessorMode && styles.lockedInput]} />

@@ -1,3 +1,4 @@
+import type { TaskDetailDto } from '@vinacon/shared';
 import { describe, expect, it } from 'vitest';
 import { db } from '../db/kysely';
 import { cmd, expectError, login, q, useTestDatabase, type Session } from './helpers';
@@ -56,6 +57,34 @@ interface NotificationFeed {
 }
 
 describe('TC-34: Đổi lịch, đổi hạn, đổi nội dung (FR-34)', () => {
+  it('không cho đổi đơn vị sau lần cập nhật tiến độ đầu tiên', async () => {
+    const setup = await prepare();
+    const taskId = await createTask(setup, `TC-34 khóa đơn vị ${Date.now()}`);
+    expect((await cmd(setup.coordinator, 'TASK_ASSIGN', { taskIds: [taskId], crewId: setup.crewId })).response.status).toBe(200);
+    expect((await cmd(setup.leader, 'TASK_ACCEPT', { taskId })).response.status).toBe(200);
+
+    const detail = await q<TaskDetailDto>(setup.leader, 'TASK', { taskId });
+    expect(detail.response.status).toBe(200);
+    expect((await cmd(setup.leader, 'CHECKLIST_SAVE', {
+      taskId,
+      items: detail.body.checklist.filter((item) => item.isMandatory).map((item) => ({ checklistItemId: item.itemId, result: 'PASS' })),
+    })).response.status).toBe(200);
+    expect((await cmd(setup.leader, 'TASK_START', { taskId })).response.status).toBe(200);
+    expect((await cmd(setup.leader, 'PROGRESS_UPDATE', {
+      taskId,
+      step: 'P25',
+      quantityToday: 0.5,
+      clientUuid: '34000000-0000-4000-8000-000000000001',
+      deviceTime: '2026-11-10T08:00:00+07:00',
+    })).response.status).toBe(200);
+
+    await expectError(cmd(setup.coordinator, 'TASK_CHANGE_PLAN', {
+      taskId,
+      unit: 'kg',
+      reason: 'Đổi đơn vị sau lần ghi tiến độ',
+    }), 'RULE', 'FR-34');
+  });
+
   it('bắt buộc lý do, chỉ cho đổi sau khi đã giao, lưu lịch sử cũ/mới và báo Tổ trưởng', async () => {
     const setup = await prepare();
     const taskId = await createTask(setup, `TC-34 ${Date.now()}`);

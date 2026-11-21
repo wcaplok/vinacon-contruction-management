@@ -9,7 +9,7 @@ export const TASK_CHANGE_PLAN: CommandHandler<'TASK_CHANGE_PLAN'> = async (rawCt
   const ctx = requireContext(rawCtx);
   const taskId = await withAction(actionContext(ctx), 'TASK_CHANGE_PLAN', async (trx) => {
     const task = await trx.selectFrom('task')
-      .select(['id', 'planned_start_date as plannedStartDate', 'due_date as dueDate'])
+      .select(['id', 'planned_start_date as plannedStartDate', 'due_date as dueDate', 'planned_quantity as plannedQuantity', 'unit'])
       .where('id', '=', String(input.taskId))
       .forUpdate()
       .executeTakeFirst();
@@ -21,6 +21,26 @@ export const TASK_CHANGE_PLAN: CommandHandler<'TASK_CHANGE_PLAN'> = async (rawCt
       .executeTakeFirst();
     if (!assignment) {
       throw new ApiError('RULE', 'Công việc chưa từng giao cho Tổ; hãy dùng chức năng Sửa Công việc.', { rule: 'FR-34' });
+    }
+
+    if (input.plannedQuantity !== undefined || input.unit !== undefined) {
+      const nextQuantity = input.plannedQuantity === undefined ? task.plannedQuantity : String(input.plannedQuantity);
+      const nextUnit = input.unit === undefined ? task.unit : input.unit;
+      if ((nextQuantity === null) !== (nextUnit === null)) {
+        throw new ApiError('VALIDATION', nextQuantity === null
+          ? 'Chỉ chọn đơn vị khi có khối lượng dự kiến.'
+          : 'Chọn đơn vị khi đã nhập khối lượng dự kiến.', { fields: { unit: 'Khối lượng và đơn vị phải cùng được khai báo.' } });
+      }
+    }
+
+    if (input.unit !== undefined && input.unit !== task.unit) {
+      const progressUpdate = await trx.selectFrom('progress_update')
+        .select('id')
+        .where('task_id', '=', task.id)
+        .executeTakeFirst();
+      if (progressUpdate) {
+        throw new ApiError('RULE', 'Không thể đổi đơn vị sau khi Tổ đã cập nhật tiến độ.', { rule: 'FR-34' });
+      }
     }
 
     const nextStart = input.plannedStartDate ?? formatDate(task.plannedStartDate);

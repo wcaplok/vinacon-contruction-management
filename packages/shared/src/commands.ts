@@ -29,6 +29,7 @@ import {
   type Role,
 } from './enums';
 import type { EventCode } from './events';
+import { TASK_UNITS } from './labels';
 import {
   id,
   ids,
@@ -99,6 +100,15 @@ const QC_W: CommandActor = { role: 'QC', channels: W, scope: 'PROJECT' };
 const QC_M: CommandActor = { role: 'QC', channels: M, scope: 'PROJECT' };
 const TT: CommandActor = { role: 'CREW_LEADER', channels: M, scope: 'CREW_OF_TASK' };
 
+const quantityNumber = positiveNumber.refine(
+  (value) => Number(value.toFixed(2)) === value,
+  'Khối lượng tối đa hai chữ số thập phân',
+);
+const taskUnit = z.preprocess(
+  (value) => value === '' ? undefined : value,
+  z.enum(TASK_UNITS).optional(),
+);
+
 function def<S extends z.ZodTypeAny>(d: CommandDef<S>): CommandDef<S> {
   return d;
 }
@@ -108,8 +118,8 @@ const taskPlanFields = {
   description: optText(4000),
   plannedStartDate: isoDate,
   dueDate: isoDate,
-  plannedQuantity: positiveNumber.optional(),
-  unit: optText(20),
+  plannedQuantity: quantityNumber.optional(),
+  unit: taskUnit,
   technicalRequirements: optText(4000),
   referenceDocuments: optText(4000),
 };
@@ -449,10 +459,18 @@ export const COMMANDS = {
     actors: [CO_W],
     input: z
       .object({ projectId: id, areaId: id, workTypeId: id, ...taskPlanFields, predecessorIds: ids.default([]) })
-      .refine((v) => v.dueDate >= v.plannedStartDate, { message: 'Hạn không được trước ngày bắt đầu', path: ['dueDate'] }),
+      .refine((v) => v.dueDate >= v.plannedStartDate, { message: 'Hạn không được trước ngày bắt đầu', path: ['dueDate'] })
+      .refine((v) => v.plannedQuantity === undefined || v.unit !== undefined, {
+        message: 'Chọn đơn vị khi đã nhập khối lượng dự kiến',
+        path: ['unit'],
+      })
+      .refine((v) => v.plannedQuantity !== undefined || v.unit === undefined, {
+        message: 'Chỉ chọn đơn vị khi có khối lượng dự kiến',
+        path: ['unit'],
+      }),
     dbActions: ['CREATE', 'ADD_PREDECESSOR'],
     events: [],
-    notes: 'Không gửi code (GD-15). catalog_version_id = phiên bản EFFECTIVE của Loại công việc tại thời điểm lập.',
+    notes: 'Không gửi code (GD-15). Khối lượng tùy chọn; nếu có, lớn hơn 0, tối đa hai chữ số thập phân và phải chọn đơn vị trong TASK_UNITS. catalog_version_id = phiên bản EFFECTIVE của Loại công việc tại thời điểm lập.',
   }),
   TASK_UPDATE_DRAFT: def({
     title: 'Sửa Công việc chưa từng giao',
@@ -463,7 +481,7 @@ export const COMMANDS = {
     input: z.object({ taskId: id, areaId: id.optional(), workTypeId: id.optional(), ...taskPlanFields }).partial().required({ taskId: true }),
     dbActions: ['TASK_UPDATE_DRAFT'],
     events: [],
-    notes: 'Chỉ khi chưa có crew_assignment nào. Đổi Loại công việc thì gắn lại phiên bản EFFECTIVE.',
+    notes: 'Chỉ khi chưa có crew_assignment nào. Khối lượng và đơn vị phải cùng có hoặc cùng trống. Đổi Loại công việc thì gắn lại phiên bản EFFECTIVE.',
   }),
   TASK_DELETE: def({ title: 'Xóa Công việc chưa từng giao', fr: ['FR-16'], method: 'DELETE', path: '/tasks/:taskId', actors: [CO_W], input: z.object({ taskId: id }), dbActions: ['DELETE_TASK'], events: [] }),
   TASK_CLONE: def({
@@ -638,7 +656,7 @@ export const COMMANDS = {
       .object({
         taskId: id,
         step: z.enum(PROGRESS_STEPS),
-        quantityToday: positiveNumber.optional(),
+        quantityToday: quantityNumber.optional(),
         logContent: optText(2000),
         workerCount: positiveInt.optional(),
         ...offlineMeta,
@@ -647,7 +665,7 @@ export const COMMANDS = {
     dbActions: ['PROGRESS'],
     events: ['SYNC_NOT_APPLIED'],
     offline: true,
-    notes: 'Một progress_update và, nếu có chữ, một daily_log nối progress_update_id; log_date = ngày của deviceTime theo giờ VN.',
+    notes: 'Một progress_update và, nếu có chữ, một daily_log nối progress_update_id; khối lượng tùy chọn, lớn hơn 0, tối đa hai chữ số thập phân; log_date = ngày của deviceTime theo giờ VN.',
   }),
   DAILY_LOG_CREATE: def({
     title: 'Ghi nhật ký, ghi đính chính',
@@ -815,6 +833,7 @@ export const COMMANDS = {
     input: z.object({ taskId: id, ...taskPlanFields, reason }).partial().required({ taskId: true, reason: true }),
     dbActions: ['TASK_CHANGE_PLAN'],
     events: ['TASK_PLAN_CHANGED'],
+    notes: 'Khối lượng và đơn vị phải cùng có hoặc cùng trống; sau khi có progress_update thì không được đổi đơn vị.',
   }),
   TASK_SUSPEND: def({
     title: 'Tạm dừng',

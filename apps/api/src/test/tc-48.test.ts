@@ -128,6 +128,8 @@ describe('TC-48: Truy vết Công việc (FR-48)', () => {
       name: `TC-48 đủ nhóm sự kiện ${Date.now()}`,
       plannedStartDate: '2026-11-02',
       dueDate: '2026-11-06',
+      plannedQuantity: 4.2,
+      unit: 'tấn',
       predecessorIds: [predecessorTaskId],
     });
     expect(task.response.status).toBe(200);

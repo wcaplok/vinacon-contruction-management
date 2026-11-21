@@ -219,8 +219,8 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 - `WORK_TYPE_DELETE`: Chỉ khi chưa có Công việc và chưa có phiên bản đã gửi (GD-06, PH-28: phiên bản đã ban hành là hồ sơ tự kiểm; SRS FR-13 (4) chỉ đòi chưa có Công việc – Cần xác thực khi khảo sát thực tế); xóa kèm bản Nháp.
 - `CATALOG_DRAFT_CREATE`: version_no = max + 1; sao chép nội dung từ fromVersionId nếu có.
 - `CATALOG_DRAFT_SAVE`: Thay toàn bộ nội dung bản Nháp (xóa con rồi thêm lại theo thứ tự, sort_order theo vị trí).
-- `TASK_CREATE`: Không gửi code (GD-15). catalog_version_id = phiên bản EFFECTIVE của Loại công việc tại thời điểm lập.
-- `TASK_UPDATE_DRAFT`: Chỉ khi chưa có crew_assignment nào. Đổi Loại công việc thì gắn lại phiên bản EFFECTIVE.
+- `TASK_CREATE`: Không gửi code (GD-15). Khối lượng tùy chọn; nếu có, lớn hơn 0, tối đa hai chữ số thập phân và phải chọn đơn vị trong TASK_UNITS. catalog_version_id = phiên bản EFFECTIVE của Loại công việc tại thời điểm lập.
+- `TASK_UPDATE_DRAFT`: Chỉ khi chưa có crew_assignment nào. Khối lượng và đơn vị phải cùng có hoặc cùng trống. Đổi Loại công việc thì gắn lại phiên bản EFFECTIVE.
 - `TASK_CLONE`: Mỗi khu vực đích phải thuộc khu vực phụ trách; không sao chép Tổ, việc tiền nhiệm, trạng thái.
 - `TASK_SET_PREDECESSORS`: So danh sách hiện có, xóa dòng bỏ rồi thêm dòng mới; vòng chờ nhau do trigger chặn (FR-17).
 - `TASK_ASSIGN`: Mỗi Công việc: thêm crew_assignment rồi đổi trạng thái AWAITING_ACCEPTANCE. Một Công việc lỗi thì hủy cả lần giao.
@@ -231,7 +231,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 - `INSPECTION_REQUEST_WITHDRAW`: Chỉ yêu cầu BEFORE đang WAITING; withdraw_reason = "Tổ trưởng rút".
 - `EXCEPTION_DECIDE`: Duyệt: ghi waived_by_exception_id cho các mục checklist (thêm dòng NOT_PASS nếu chưa có).
 - `TASK_START`: Lỗi FR-25 trả BLOCKED với start_blockers().
-- `PROGRESS_UPDATE`: Một progress_update và, nếu có chữ, một daily_log nối progress_update_id; log_date = ngày của deviceTime theo giờ VN.
+- `PROGRESS_UPDATE`: Một progress_update và, nếu có chữ, một daily_log nối progress_update_id; khối lượng tùy chọn, lớn hơn 0, tối đa hai chữ số thập phân; log_date = ngày của deviceTime theo giờ VN.
 - `DAILY_LOG_CREATE`: Cần kết nối (GD-07). logDate mặc định vn_today().
 - `TASK_REPORT_DONE`: Đổi trạng thái rồi thêm inspection_request AFTER cho mỗi mốc sau thi công chưa Đạt.
 - `TASK_WITHDRAW_DONE`: Về from_status của lần báo gần nhất; rút các yêu cầu AFTER/REINSPECT đang chờ.
@@ -240,6 +240,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 - `ISSUE_ESCALATE`: Lên hoặc xuống cấp; trạng thái giữ nguyên; người xử lý đổi theo cấp mới.
 - `ISSUE_RESOLVE`: Người xử lý cũng là người ghi nhận thì chuyển luôn Đã đóng trong cùng giao dịch.
 - `ISSUE_MARK_EXTERNAL`: Chỉ vướng mắc gắn lần kiểm (ck_issue_external_insp). Tổ trưởng không đánh dấu được (RL-18).
+- `TASK_CHANGE_PLAN`: Khối lượng và đơn vị phải cùng có hoặc cùng trống; sau khi có progress_update thì không được đổi đơn vị.
 - `TASK_SUSPEND`: Yêu cầu kiểm WAITING → ON_HOLD.
 - `TASK_RESUME`: ON_HOLD → WAITING; áp dụng lần kiểm HELD theo thứ tự ghi (docs/02 mục 5.9).
 - `TASK_CANCEL`: Rút yêu cầu kiểm, yêu cầu xem xét, ngoại lệ đang chờ; trả danh sách Công việc phụ thuộc.

@@ -101,11 +101,11 @@ Ký hiệu: `setAction(X, lý do)` trước bước, "→ notify E" là gọi `n
 | `AUTH_LOGIN` | 1. Tìm `account` theo `phone`; không có → 401 câu `LOGIN_FAILED`. 2. `login_blocked_until > now()` → `LOGIN_THROTTLED`. 3. So mật khẩu (bcrypt). Sai: `failed_login_count + 1`; đến 5 thì `login_blocked_until = now() + 15 phút`, `failed_login_count = 0`; trả `LOGIN_FAILED` (lần thứ 5 trả `LOGIN_THROTTLED`). 4. Đúng mà `status = 'LOCKED'` → `ACCOUNT_LOCKED`. 5. Kiểm kênh (docs/03 mục 4) → `WRONG_CHANNEL`. 6. `failed_login_count = 0`; thêm `auth_session` (`channel`; Web: `expires_at = now() + 8 giờ`; Mobile: `device_platform`, `push_token`, `expires_at = NULL`); mã phiên 32 byte ngẫu nhiên, lưu SHA-256. 7. Trả `{ token, me }`. Ghi bằng `withAction` với `actingRole = 'SYSTEM'` |
 | `AUTH_LOGOUT` | `ended_at = now()`, `end_reason = 'LOGOUT'` cho phiên hiện tại |
 | `AUTH_CHANGE_PASSWORD` | So mật khẩu hiện tại; lưu băm mới; `must_change_password = false`. Được gọi khi đang `must_change_password` |
-| `AUTH_SET_PUSH_TOKEN` | Cập nhật `push_token`, `device_platform` của phiên Mobile hiện tại |
+| `AUTH_SET_PUSH_TOKEN` | Cập nhật `push_token`, `device_platform` của phiên Mobile hiện tại; `pushToken = null` gỡ thiết bị khỏi danh sách nhận thông báo đẩy khi người dùng tắt quyền |
 | `ACCOUNT_CREATE` | Sinh mật khẩu tạm 10 ký tự có chữ và số; thêm `account` với `must_change_password = true`; trả mật khẩu tạm trong `data.tempPassword` (chỉ lần này) |
 | `ACCOUNT_LOCK` | ⚠ Trước khi khóa, đọc việc đang giữ (truy vấn `ACCOUNT_HOLDINGS`). `status = 'LOCKED'`, `lock_reason`, `locked_at = now()` (trigger kết thúc mọi phiên). Gọi `issueHandler.reassignForAccount(trx, accountId)` (mục 5.6). → notify `ACCOUNT_LOCKED_WITH_HOLDINGS` cho Quản lý dự án của từng dự án liên quan. Không gỡ phân công Tổ, không kết thúc vai trò |
 | `ACCOUNT_UNLOCK` | `status = 'ACTIVE'`, `lock_reason = NULL`, `locked_at = NULL`, `failed_login_count = 0`, `login_blocked_until = NULL` |
-| `ACCOUNT_RESET_PASSWORD` | Mật khẩu tạm mới; `must_change_password = true`, `failed_login_count = 0`, `login_blocked_until = NULL`. Không kết thúc phiên đang mở (FR-03 (2), NFR-12); kết thúc phiên khi đặt lại (giá trị `PASSWORD_RESET` có sẵn trong CSDL): Cần xác thực khi khảo sát thực tế |
+| `ACCOUNT_RESET_PASSWORD` | Mật khẩu tạm mới; `must_change_password = true`, `failed_login_count = 0`, `login_blocked_until = NULL`; xóa `push_token`, `device_platform` của mọi phiên Mobile đang mở để ngừng gửi đẩy, nhưng giữ phiên đăng nhập (FR-03 (2), NFR-12) |
 
 ### 5.2 Tổ, dự án, danh mục (QT02–QT04)
 
@@ -132,9 +132,9 @@ Ký hiệu: `setAction(X, lý do)` trước bước, "→ notify E" là gọi `n
 
 ### 5.3 Lập, giao, thu hồi (QT05–QT07)
 
-**`TASK_CREATE`**: lấy `catalog_version_id` = phiên bản EFFECTIVE của Loại công việc; thêm `task` không có `code` (M07 cấp mã); `setAction('ADD_PREDECESSOR')` rồi thêm `task_predecessor` cho từng việc tiền nhiệm. Trả `{ id, data: { code } }`.
+**`TASK_CREATE`**: khối lượng tùy chọn; nếu nhập thì phải dương, tối đa hai chữ số thập phân và có một đơn vị trong danh sách cố định. Không nhận đơn vị nếu thiếu khối lượng. Lấy `catalog_version_id` = phiên bản EFFECTIVE của Loại công việc; thêm `task` không có `code` (M07 cấp mã); `setAction('ADD_PREDECESSOR')` rồi thêm `task_predecessor` cho từng việc tiền nhiệm. Trả `{ id, data: { code } }`.
 
-**`TASK_UPDATE_DRAFT`**: chỉ khi chưa có dòng `crew_assignment` nào; đổi Loại công việc thì gắn lại phiên bản EFFECTIVE.
+**`TASK_UPDATE_DRAFT`**: chỉ khi chưa có dòng `crew_assignment` nào; khối lượng và đơn vị phải cùng có hoặc cùng trống; đổi Loại công việc thì gắn lại phiên bản EFFECTIVE.
 
 **`TASK_CLONE`**: với mỗi khu vực đích (đều trong khu vực phụ trách): thêm `task` sao chép Loại công việc, phiên bản EFFECTIVE hiện tại, tên, nội dung, ngày, khối lượng, đơn vị, yêu cầu kỹ thuật, tài liệu; không sao chép Tổ, việc tiền nhiệm, trạng thái.
 
@@ -179,7 +179,7 @@ Ký hiệu: `setAction(X, lý do)` trước bước, "→ notify E" là gọi `n
 
 Ba lệnh ghi được khi mất kết nối đi qua `services/offline.ts` (docs/07): kiểm trùng theo `clientUuid`, rồi quyết định áp dụng.
 
-**`PROGRESS_UPDATE`**:
+**`PROGRESS_UPDATE`**: `quantityToday` nếu có phải dương, không quá hai chữ số thập phân; chỉ chấp nhận khi Công việc có khối lượng dự kiến. Mọi dòng trong ngày đều cộng dồn. Vượt dự kiến không chặn ghi, nhưng Mobile xác nhận số vượt trước khi lưu; nếu một lần nhập vượt cả khối lượng dự kiến thì yêu cầu xác nhận lần hai.
 1. Trùng: đã có `progress_update.client_uuid = clientUuid` → trả `{ ok, duplicate: true }`.
 2. Áp dụng được khi: Công việc ở IN_PROGRESS hoặc REWORK_REQUIRED, người gửi vẫn là Tổ trưởng hiệu lực của Tổ đang giữ Công việc.
 3. `setAction('PROGRESS')` với `deviceTime`, `clientUuid`; thêm `progress_update(task_id, step, quantity_today, recorded_by, recorded_at = deviceTime, is_applied, client_uuid)`. Trigger cộng dồn khi `is_applied`.
@@ -237,7 +237,7 @@ Ba lệnh ghi được khi mất kết nối đi qua `services/offline.ts` (docs
 
 | Lệnh | Các bước |
 |---|---|
-| `TASK_CHANGE_PLAN` | `setAction('TASK_CHANGE_PLAN', reason)`; cập nhật các trường gửi lên (trigger M08 đòi lý do, chặn ở Hoàn tất, Đã hủy). → notify `TASK_PLAN_CHANGED` |
+| `TASK_CHANGE_PLAN` | Kiểm tra cặp khối lượng/đơn vị; nếu đơn vị khác hiện tại thì từ chối khi đã có bất kỳ dòng `progress_update`. `setAction('TASK_CHANGE_PLAN', reason)`; cập nhật các trường gửi lên (trigger M08 đòi lý do, chặn ở Hoàn tất, Đã hủy). → notify `TASK_PLAN_CHANGED` |
 | `TASK_SUSPEND` | `setAction('SUSPEND', reason)`; `status = 'SUSPENDED'`; `inspection_request` WAITING → `ON_HOLD`. → notify `TASK_SUSPENDED` |
 | `TASK_RESUME` | Đọc `from_status` của dòng SUSPEND gần nhất; `setAction('RESUME')`; `status = from_status` (trigger cộng ngày dừng); `inspection_request` ON_HOLD → WAITING; rồi áp dụng các lần kiểm `HELD` (mục 5.9). → notify `TASK_RESUMED` |
 | `TASK_CANCEL` | `setAction('CANCEL', reason)`; `status = 'CANCELLED'`; `setAction('CANCEL_CLEANUP', reason)`: yêu cầu kiểm WAITING, ON_HOLD → WITHDRAWN; yêu cầu xem xét PENDING → WITHDRAWN; ngoại lệ PENDING → WITHDRAWN. Đọc Công việc phụ thuộc (`task_predecessor.predecessor_id = taskId`). → notify `TASK_CANCELLED`; trả `data.dependents`. Vướng mắc chưa đóng giữ nguyên (FR-36 (4)) |

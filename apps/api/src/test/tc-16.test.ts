@@ -72,6 +72,10 @@ describe('TC-16: Lập Công việc (FR-16)', () => {
 
     await expectError(cmd(coordinator, 'TASK_CREATE', { ...plan, areaId: outOfScopeArea.body.id }), 'FORBIDDEN');
     await expectError(cmd(coordinator, 'TASK_CREATE', { ...plan, dueDate: '2026-10-29' }), 'VALIDATION');
+    await expectError(cmd(coordinator, 'TASK_CREATE', { ...plan, plannedQuantity: 4.25, unit: undefined }), 'VALIDATION');
+    await expectError(cmd(coordinator, 'TASK_CREATE', { ...plan, plannedQuantity: undefined, unit: 'tấn' }), 'VALIDATION');
+    await expectError(cmd(coordinator, 'TASK_CREATE', { ...plan, plannedQuantity: 4.234 }), 'VALIDATION');
+    await expectError(cmd(coordinator, 'TASK_CREATE', { ...plan, unit: 'm3' }), 'VALIDATION');
 
     const created = await cmd<{ ok: true; id: number; data?: { code?: string } }>(coordinator, 'TASK_CREATE', plan);
     expect(created.response.status).toBe(200);
@@ -80,6 +84,15 @@ describe('TC-16: Lập Công việc (FR-16)', () => {
     expect(source.code).toMatch(/^K1-\d{3}$/);
     expect(source.status).toBe('UNASSIGNED');
     expect(source.catalog_version_id).toBe(String(workType!.effectiveVersionId));
+
+    const unplanned = await cmd<{ ok: true; id: number }>(coordinator, 'TASK_CREATE', {
+      ...plan,
+      name: `Công việc chưa khai báo khối lượng TC-16 ${Date.now()}`,
+      plannedQuantity: undefined,
+      unit: undefined,
+    });
+    expect(unplanned.response.status).toBe(200);
+    await expectError(cmd(coordinator, 'TASK_UPDATE_DRAFT', { taskId: unplanned.body.id, unit: 'm³' }), 'VALIDATION');
 
     const draftDetail = await q<{ id: number; code: string; name: string; areaId: number; workTypeId: number; plannedStartDate: string; dueDate: string; everAssigned: boolean; allowedActions: Array<{ action: string }> }>(
       coordinator,

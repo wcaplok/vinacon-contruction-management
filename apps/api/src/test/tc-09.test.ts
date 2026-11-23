@@ -6,6 +6,25 @@ import { cmd, expectError, getError, login, q, useTestDatabase, type ApiErrorBod
 useTestDatabase();
 
 describe('TC-09: Quản lý dự án', () => {
+  it('TP-09 ưu tiên thời điểm tạo và chỉ dùng ID để phân thứ tự khi trùng thời điểm', async () => {
+    const admin = await login('0900000001');
+    const manager = await login('0900000002');
+    const [first, second, older] = await withAction({ accountId: admin.accountId, actingRole: 'ADMIN' }, 'PROJECT_CREATE', async (trx) => {
+      const rows = await trx.insertInto('project').values([
+        { code: 'TP09-A', name: 'Khu A', created_at: '2026-10-10T08:00:00Z', created_by: String(admin.accountId) },
+        { code: 'TP09-B', name: 'Khu B', created_at: '2026-10-10T08:00:00Z', created_by: String(admin.accountId) },
+        { code: 'TP09-C', name: 'Khu C', created_at: '2026-10-09T08:00:00Z', created_by: String(admin.accountId) },
+      ]).returning('id').execute();
+      await trx.insertInto('project_member').values(rows.map(row => ({
+        project_id: row.id, account_id: String(manager.accountId), role: 'PROJECT_MANAGER',
+      }))).execute();
+      return rows.map(row => Number(row.id));
+    });
+    const expected = [second, first, older];
+    const response = await q<{ projects: { id: number }[] }>(manager, 'ME');
+    expect(response.body.projects.map(p => p.id).filter(id => expected.includes(id))).toEqual(expected);
+  });
+
   it('tạo, cập nhật, kích hoạt, tạm dừng, tiếp tục, kết thúc và mở lại dự án', async () => {
     const admin = await login('0900000001');
     const manager = await login('0900000002');
@@ -19,6 +38,12 @@ describe('TC-09: Quản lý dự án', () => {
     expect(created.response.status).toBe(200);
     expect(created.body.ok).toBe(true);
     const projectId = created.body.id;
+    const newest = (await q<{ projects: { id: number }[] }>(manager, 'ME')).body.projects;
+    expect(newest[0]?.id).toBe(projectId);
+    const mobileLogin = await cmd<{ me: { projects: { id: number }[] } }>(null, 'AUTH_LOGIN', {
+      phone: '0900000002', password: 'Vinacon2026', channel: 'MOBILE', devicePlatform: 'ANDROID',
+    });
+    expect(mobileLogin.body.me.projects.map(project => project.id)).toEqual(newest.map(project => project.id));
 
     const projectRow = await db.selectFrom('project').select(['status', 'created_by']).where('id', '=', String(projectId)).executeTakeFirstOrThrow();
     expect(projectRow.status).toBe('PREPARING');

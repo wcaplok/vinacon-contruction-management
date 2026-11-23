@@ -8,7 +8,7 @@ import { getMobileTabsForRoles, resolveMobileTabRoute } from '../src/ui/mobile-t
 const IMPLEMENTED_WEB_SCREENS = ['MH-W01', 'MH-W02', 'MH-W03', 'MH-W04', 'MH-W05', 'MH-W06', 'MH-W07', 'MH-W08', 'MH-W09', 'MH-W10', 'MH-W11', 'MH-W12', 'MH-W13', 'MH-W14', 'MH-W15', 'MH-W16', 'MH-W17'];
 
 export default function IndexScreen() {
-  const { isReady, token, me } = useSession();
+  const { isReady, token, me, selectedProjectId } = useSession();
 
   if (!isReady) return <ActivityIndicator style={{ flex: 1 }} />;
   if (!token || !me) return <Redirect href="/login" />;
@@ -17,7 +17,8 @@ export default function IndexScreen() {
 
   // Issue 54: tài khoản chưa được phân công dự án (hoặc có dự án nhưng chưa có vai trò)
   // dừng ở màn hình chặn có nút Đăng xuất, không rơi vào hộp thoại /account không có màn nền.
-  const project = me.projects.find((item) => item.roles.length > 0);
+  const project = me.projects.find((item) => item.id === selectedProjectId && item.roles.length > 0)
+    ?? me.projects.find((item) => item.roles.length > 0);
   if (!project) return <NoProjectScreen />;
 
   const role = ROLE_PRIORITY.find((candidate) => project.roles.includes(candidate));

@@ -82,7 +82,7 @@ Một thành phần một tệp, tên theo mã. Màn hình không tự vẽ thà
 | TP-06 | `NetworkStrip.tsx` | — | Đọc NetInfo và hàng chờ; chạm mở MH-M20 |
 | TP-07 | `Timeline.tsx` | `TimelineItem[]` | Hiện cả "ghi trên máy" và "máy chủ nhận" khi có |
 | TP-08 | `WarningChips.tsx` | `warnings` | Quá hạn đỏ; Sắp đến hạn, Có vướng mắc chặn, Cần chú ý cam; luôn có chữ |
-| TP-09 | `ProjectPicker.tsx` | — | Dự án từ `ME`; dự án Đã kết thúc ghi "chỉ xem" |
+| TP-09 | `ProjectPicker.tsx` | — | Một dự án hiện trực tiếp. Từ hai dự án có danh sách để đổi, từ sáu dự án có ô tìm theo mã hoặc tên, hỗ trợ gõ không dấu. Web và Mobile xếp theo thời điểm tạo từ mới đến cũ, trùng thời điểm thì ID lớn hơn đứng trước. Dự án hiện tại có dấu ✓ Đang chọn ở đúng vị trí trong danh sách. Mobile mở bảng sát đáy màn hình và mở rộng khi tìm. Khi đăng nhập lại, ứng dụng mở dự án vừa chọn nếu tài khoản còn quyền, nếu không thì mở dự án mới nhất trong phạm vi. |
 | TP-10 | `DataTable.tsx` | cột, dòng, phân trang | Web. Nhấn tiêu đề có mũi tên để lần lượt sắp xếp tăng, giảm và trở về mặc định. Chọn cột khác bắt đầu từ tăng dần. Mỗi lần đổi áp dụng cho toàn bộ kết quả đã lọc và đưa bảng phân trang về trang đầu. |
 | TP-11 | `Field.tsx`, `SelectField.tsx`, `DateField.tsx`, `NumberField.tsx` | react-hook-form | Nhãn trên ô, `*` cho bắt buộc, lỗi dưới ô; tập đóng là danh sách chọn từ `labels.ts` |
 | Nút | `Button.tsx` | `kind: 'primary' | 'secondary' | 'disabled'` | Mobile tối thiểu 48 × 48 dp |

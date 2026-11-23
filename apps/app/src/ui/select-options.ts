@@ -7,6 +7,6 @@ export function getSelectOptions(options: SelectOption[], search: string, allOpt
   return { pinned, items };
 }
 
-function normalizeSearchText(value: string): string {
+export function normalizeSearchText(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
 }

@@ -5,6 +5,7 @@ import { db } from '../db/kysely';
 import { withAction } from '../db/withAction';
 import { ApiError } from '../db/errors';
 import { loadProjectAccess } from '../auth/session';
+import { sessionProjects } from '../services/session-projects';
 import type { CommandHandler } from './types';
 
 export interface LoginResponse {
@@ -123,15 +124,7 @@ export const AUTH_LOGIN: CommandHandler<'AUTH_LOGIN'> = async (_ctx, input): Pro
       isAdmin: outcome.isAdmin,
       mustChangePassword: outcome.mustChangePassword,
       channel: input.channel,
-      projects: [...projects.entries()].map(([id, project]) => ({
-        id,
-        code: project.code,
-        name: project.name,
-        status: project.status,
-        roles: [...project.roles],
-        crewIds: [...project.crewIds],
-        areaIds: [...project.areaIds],
-      })),
+      projects: await sessionProjects(projects),
     },
   };
 };

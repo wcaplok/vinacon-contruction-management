@@ -5,7 +5,7 @@ import { z } from 'zod';
 const tokenKey = 'vinacon.session';
 const nativeTokenKey = 'vinacon.session.active';
 const accountsKey = 'vinacon.remembered-accounts';
-const rememberedAccountsSchema = z.array(z.object({ phone: z.string().regex(/^\d+$/), fullName: z.string() }));
+const rememberedAccountsSchema = z.array(z.object({ phone: z.string().regex(/^\d+$/), fullName: z.string(), accountId: z.number().optional() }));
 export type RememberedAccount = z.infer<typeof rememberedAccountsSchema>[number];
 export type LoginAccount = RememberedAccount & { hasSavedSession: boolean };
 
@@ -149,10 +149,10 @@ async function writeRememberedToken(phone: string, token: string | null): Promis
 async function writeRememberedAccount(account: RememberedAccount, token: string | null): Promise<void> {
   const savedAccounts = await readRememberedAccounts();
   const recent = savedAccounts[0];
-  if (token && recent?.phone === account.phone && recent.fullName === account.fullName
+  if (token && recent?.phone === account.phone && recent.fullName === account.fullName && recent.accountId === account.accountId
     && await getRememberedToken(account.phone) === token) return;
   const accounts = savedAccounts.filter((saved) => saved.phone !== account.phone);
-  if (token) accounts.unshift({ phone: account.phone, fullName: account.fullName });
+  if (token) accounts.unshift({ phone: account.phone, fullName: account.fullName, accountId: account.accountId });
   // Giới hạn danh sách gần đây để phù hợp dung lượng lưu của SecureStore trên thiết bị.
   const limit = 5;
   await writeRememberedToken(account.phone, token);
@@ -174,8 +174,33 @@ export function removeRememberedAccount(phone: string, expectedToken: string | n
     if (current && current !== expectedToken) return false;
     if (current) await writeRememberedToken(phone, null);
     const accounts = await readRememberedAccounts();
+    const accountId = accounts.find(account => account.phone === phone)?.accountId;
+    if (accountId !== undefined) {
+      const key = projectKey(accountId);
+      if (Platform.OS === 'web') globalThis.localStorage?.removeItem(key);
+      else await SecureStore.deleteItemAsync(key);
+    }
     await saveAccountList(accounts.filter((account) => account.phone !== phone));
     return true;
+  });
+}
+
+function projectKey(accountId: number) {
+  return `vinacon.project.${accountId}`;
+}
+
+export async function readLastProject(accountId: number): Promise<number | null> {
+  await writes;
+  const key = projectKey(accountId);
+  const raw = Platform.OS === 'web' ? globalThis.localStorage?.getItem(key) : await SecureStore.getItemAsync(key);
+  return raw && Number.isSafeInteger(Number(raw)) ? Number(raw) : null;
+}
+
+export function saveLastProject(accountId: number, projectId: number): Promise<void> {
+  return writeSession(async () => {
+    const key = projectKey(accountId);
+    if (Platform.OS === 'web') globalThis.localStorage?.setItem(key, String(projectId));
+    else await SecureStore.setItemAsync(key, String(projectId));
   });
 }
 

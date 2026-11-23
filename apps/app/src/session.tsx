@@ -6,8 +6,9 @@ import { ApiClientError, registerSessionInvalidHandler, runQuery } from './api/c
 import { assignLegacyInspectionDrafts } from './offline/inspection-draft';
 import {
   clearRememberedToken, clearStoredToken, getRememberedToken, getStoredToken,
-  isLegacyNativeSession, rememberActiveAccount, storeToken,
+  isLegacyNativeSession, readLastProject, rememberActiveAccount, saveLastProject, storeToken,
 } from './session-storage';
+import { availableProjectId } from './ui/project-options';
 
 interface SessionValue {
   token: string | null;
@@ -42,22 +43,27 @@ export function SessionProvider({ children }: PropsWithChildren) {
     const result = meSchema.parse(await runQuery('ME', {}, undefined, requestToken));
     if (requestToken && activeToken.current === requestToken) {
       setMe(result);
-      setSelectedProjectId((current) => result.projects.some((project) => project.id === current) ? current : result.projects[0]?.id ?? null);
+      setSelectedProjectId((current) => availableProjectId(result.projects, current));
     }
     return result;
   }, []);
 
   const acceptSession = useCallback(async (newToken: string, newMe: MeDto, remember: boolean) => {
     await storeToken(newToken, remember, newMe);
+    const preferred = await readLastProject(newMe.accountId).catch(() => null);
     activeToken.current = newToken;
     queryClient.clear();
     setToken(newToken);
     setMe(newMe);
-    setSelectedProjectId(newMe.projects[0]?.id ?? null);
+    setSelectedProjectId(availableProjectId(newMe.projects, preferred));
     setSessionNotice(null);
   }, [queryClient]);
 
-  const selectProject = useCallback((projectId: number) => setSelectedProjectId(projectId), []);
+  const selectProject = useCallback((projectId: number) => {
+    if (!me?.projects.some(project => project.id === projectId)) return;
+    setSelectedProjectId(projectId);
+    void saveLastProject(me.accountId, projectId).catch(() => undefined);
+  }, [me]);
 
   const resetSession = useCallback((notice: string | null) => {
     activeToken.current = null;
@@ -147,10 +153,11 @@ export function SessionProvider({ children }: PropsWithChildren) {
             .then(() => storeToken(legacyToken, true)).catch(() => undefined);
         }
         await rememberActiveAccount(current, stored).catch(() => undefined);
+        const preferred = await readLastProject(current.accountId).catch(() => null);
         if (!active || activeToken.current !== stored) return;
         setToken(stored);
         setMe(current);
-        setSelectedProjectId(current.projects[0]?.id ?? null);
+        setSelectedProjectId(availableProjectId(current.projects, preferred));
       } catch (error) {
         if (!active) return;
         if (stored && error instanceof ApiClientError && error.status === 401) {

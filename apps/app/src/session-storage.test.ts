@@ -38,6 +38,19 @@ afterEach(() => {
 });
 
 describe('FR-01: Ghi nhớ đăng nhập theo thiết bị', () => {
+  it.each(['web', 'android', 'ios'])('TP-09: nhớ đúng dự án theo tài khoản và xóa cùng bản lưu trên %s', async (os) => {
+    platform.OS = os;
+    const app = await reload();
+    const manager = { phone: '0900000002', fullName: 'Trần Văn Quang', accountId: 2 };
+    await app.storeToken('phien-quang', true, manager);
+    await Promise.all([app.saveLastProject(2, 3), app.saveLastProject(2, 4), app.saveLastProject(5, 7)]);
+    const reopened = await reload();
+    expect(await reopened.readLastProject(2)).toBe(4);
+    expect(await reopened.readLastProject(5)).toBe(7);
+    await reopened.removeRememberedAccount(manager.phone, 'phien-quang');
+    expect(await reopened.readLastProject(2)).toBeNull();
+    expect(await reopened.readLastProject(5)).toBe(7);
+  });
   it('giữ phiên cũ khi nâng cấp và ghim phiên của trang đang mở', async () => {
     localStorage.setItem('vinacon.session', 'phien-cu');
     const firstTab = await reload();

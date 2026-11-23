@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { COMMANDS } from '@vinacon/shared';
 import { ApiClientError } from '../api/client';
-import { readRememberedAccounts, type RememberedAccount } from '../session-storage';
 
 interface LoginFormProps {
-  accountAction?: { kind: 'add'; existingPhones: readonly string[] } | { kind: 'reauthenticate'; phone: string };
+  accountAction?: { kind: 'add'; existingPhones: readonly string[] } | { kind: 'reauthenticate' | 'remembered'; phone: string };
   sessionNotice?: string | null;
   onInputChange?(): void;
   onBusyChange?(busy: boolean): void;
@@ -13,12 +12,12 @@ interface LoginFormProps {
 }
 
 export function LoginForm({ accountAction, sessionNotice, onInputChange, onBusyChange, onSubmit }: LoginFormProps) {
-  const showRememberOptions = !accountAction;
-  const phoneLocked = accountAction?.kind === 'reauthenticate';
+  const selectedAccount = accountAction?.kind === 'remembered';
+  const showRememberOptions = !accountAction || selectedAccount;
+  const phoneLocked = accountAction !== undefined && accountAction.kind !== 'add';
   const [phone, setPhone] = useState(() => phoneLocked ? accountAction.phone : '');
   const [password, setPassword] = useState('');
-  const [remember, setRemember] = useState(!showRememberOptions);
-  const [rememberedAccounts, setRememberedAccounts] = useState<RememberedAccount[]>([]);
+  const [remember, setRemember] = useState(Boolean(accountAction));
   const [showPassword, setShowPassword] = useState(false);
   const [focusedField, setFocusedField] = useState<'phone' | 'password' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -27,28 +26,10 @@ export function LoginForm({ accountAction, sessionNotice, onInputChange, onBusyC
   const submission = useRef(false);
   const passwordInput = useRef<TextInput>(null);
 
-  useEffect(() => {
-    if (!showRememberOptions) return;
-    let active = true;
-    void readRememberedAccounts().then((accounts) => {
-      if (active) setRememberedAccounts(accounts);
-    }).catch(() => undefined);
-    return () => { active = false; };
-  }, [showRememberOptions]);
-
-  function chooseAccount(account: RememberedAccount) {
-    setPhone(account.phone);
-    setPassword('');
-    setShowPassword(false);
-    setRemember(true);
-    setMessage(null);
-    onInputChange?.();
-  }
-
   async function submit() {
     if (submission.current) return;
     if (!phone.trim() || !password) {
-      setMessage('Vui lòng nhập tên đăng nhập và mật khẩu.');
+      setMessage(phoneLocked ? 'Vui lòng nhập mật khẩu.' : 'Vui lòng nhập tên đăng nhập và mật khẩu.');
       return;
     }
 
@@ -75,26 +56,7 @@ export function LoginForm({ accountAction, sessionNotice, onInputChange, onBusyC
 
   return (
     <View style={[styles.form, isWeb && styles.webForm]}>
-      {showRememberOptions && rememberedAccounts.length > 0 ? (
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Tài khoản đã ghi nhớ</Text>
-          {rememberedAccounts.map((account) => (
-            <Pressable
-              key={account.phone}
-              accessibilityRole="button"
-              accessibilityLabel={`Chọn ${account.fullName}, ${account.phone}`}
-              accessibilityState={{ selected: phone === account.phone, disabled: busy }}
-              disabled={busy}
-              onPress={() => chooseAccount(account)}
-              style={[styles.savedAccount, phone === account.phone && styles.savedAccountSelected]}
-            >
-              <Text style={styles.accountName}>{account.fullName}</Text>
-              <Text style={styles.subtitle}>{account.phone}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-      <View style={styles.fieldGroup}>
+      {!selectedAccount ? <View style={styles.fieldGroup}>
         <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Tên đăng nhập</Text>
         <TextInput
           value={phone}
@@ -110,7 +72,7 @@ export function LoginForm({ accountAction, sessionNotice, onInputChange, onBusyC
           onSubmitEditing={() => passwordInput.current?.focus()}
           style={[styles.input, isWeb ? styles.webInput : styles.mobileInput, focusedField === 'phone' && styles.inputFocused]}
         />
-      </View>
+      </View> : null}
       <View style={styles.fieldGroup}>
         <Text style={[styles.label, isWeb ? styles.webLabel : styles.mobileLabel]}>Mật khẩu</Text>
         <View style={styles.passwordField}>
@@ -124,6 +86,7 @@ export function LoginForm({ accountAction, sessionNotice, onInputChange, onBusyC
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="current-password"
+            autoFocus={selectedAccount}
             editable={!busy}
             accessibilityLabel="Mật khẩu"
             onSubmitEditing={() => void submit()}
@@ -146,7 +109,8 @@ export function LoginForm({ accountAction, sessionNotice, onInputChange, onBusyC
       </View>
       {showRememberOptions ? <Pressable
         accessibilityRole="checkbox"
-        accessibilityLabel="Ghi nhớ đăng nhập"
+        accessibilityLabel="Ghi nhớ đăng nhập trên thiết bị này"
+        aria-checked={remember}
         accessibilityState={{ checked: remember, disabled: busy }}
         disabled={busy}
         onPress={() => setRemember((current) => !current)}
@@ -155,7 +119,7 @@ export function LoginForm({ accountAction, sessionNotice, onInputChange, onBusyC
         <View style={[styles.checkbox, remember && styles.checkboxChecked]}>
           {remember ? <Text aria-hidden style={styles.checkmark}>✓</Text> : null}
         </View>
-        <Text style={styles.label}>Ghi nhớ đăng nhập</Text>
+        <Text style={[styles.label, styles.rememberCopy]}>Ghi nhớ đăng nhập trên thiết bị này</Text>
       </Pressable> : null}
       {message || sessionNotice ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.error}>{message ?? sessionNotice}</Text></View> : null}
       <Pressable
@@ -175,11 +139,7 @@ export function LoginForm({ accountAction, sessionNotice, onInputChange, onBusyC
 const styles = StyleSheet.create({
   form: { gap: 16 },
   webForm: { gap: 12 },
-  subtitle: { color: '#5C5C5C', fontFamily: 'Arial', fontWeight: '400' },
   fieldGroup: { gap: 6 },
-  savedAccount: { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8 },
-  savedAccountSelected: { borderColor: '#1D4ED8', backgroundColor: '#EFF6FF' },
-  accountName: { color: '#1A1A1A', fontFamily: 'Arial', fontSize: 14, fontWeight: '600' },
   label: { color: '#1A1A1A', fontFamily: 'Arial', fontSize: 14, lineHeight: 20 },
   webLabel: { fontWeight: '400' },
   mobileLabel: { fontWeight: '500' },
@@ -194,6 +154,7 @@ const styles = StyleSheet.create({
   eyeImage: { width: 24, height: 24, tintColor: '#5C5C5C' },
   eyeSlash: { position: 'absolute', width: 27, height: 2, backgroundColor: '#5C5C5C', transform: [{ rotate: '45deg' }] },
   rememberControl: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 10 },
+  rememberCopy: { flex: 1 },
   checkbox: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#6B7280', borderRadius: 4 },
   checkboxChecked: { borderColor: '#1D4ED8', backgroundColor: '#1D4ED8' },
   checkmark: { color: '#FFFFFF', fontSize: 14, lineHeight: 18, fontWeight: '700' },

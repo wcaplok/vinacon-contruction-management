@@ -1,10 +1,15 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MESSAGES } from '@vinacon/shared';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 vi.mock('expo-constants', () => ({ default: {} }));
 vi.mock('expo-file-system', () => ({ File: class {} }));
-vi.mock('../session-storage', () => ({ getStoredToken: async () => 'phien-hien-tai' }));
+const saved = vi.hoisted(() => ({
+  getRememberedToken: vi.fn<(phone: string) => Promise<string | null>>(),
+  clearRememberedToken: vi.fn<(phone: string, token: string) => Promise<void>>(),
+  removeRememberedAccount: vi.fn<(phone: string, token: string | null) => Promise<boolean>>(),
+}));
+vi.mock('../session-storage', () => ({ getStoredToken: async () => 'phien-hien-tai', ...saved }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -46,4 +51,106 @@ it('kiểm tra tài khoản đã ghi nhớ bằng phiên của chính tài kho�
     expect.stringMatching(/\/me$/),
     expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer phien-da-ghi-nho' }) }),
   );
+});
+
+describe('TC-01: tiếp tục bằng tài khoản đã ghi nhớ', () => {
+  const phone = '0900000002';
+  const token = 'phien-da-ghi-nho';
+  const me = { accountId: 2, phone, fullName: 'Trần Văn Quang', jobTitle: null, channel: 'WEB', projects: [], isAdmin: false, mustChangePassword: false };
+  const request = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv('EXPO_PUBLIC_API_URL', 'http://localhost:3000/api/v1');
+    vi.stubGlobal('fetch', request);
+    saved.getRememberedToken.mockResolvedValue(token);
+  });
+
+  it('dùng lại phiên sau khi máy chủ xác nhận đúng người, chỉ gọi ME một lần', async () => {
+    const { restoreRememberedAccount } = await import('./auth');
+    request.mockResolvedValue(Response.json(me));
+    expect(await restoreRememberedAccount(phone)).toEqual({ token, me });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith(expect.stringMatching(/\/me$/),
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: `Bearer ${token}` }) }));
+  });
+
+  it('tài khoản chỉ còn tên thì chuyển tới mật khẩu ngay trên máy', async () => {
+    const { restoreRememberedAccount } = await import('./auth');
+    saved.getRememberedToken.mockResolvedValue(null);
+    expect(await restoreRememberedAccount(phone)).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each(['SESSION_EXPIRED', 'UNAUTHENTICATED'])('yêu cầu mật khẩu khi máy chủ trả về %s', async (code) => {
+    const { restoreRememberedAccount } = await import('./auth');
+    request.mockResolvedValue(Response.json({ error: { code, message: MESSAGES.SESSION_ENDED } }, { status: 401 }));
+    expect(await restoreRememberedAccount(phone)).toBeNull();
+    expect(saved.clearRememberedToken).toHaveBeenCalledWith(phone, token);
+  });
+
+  it('yêu cầu mật khẩu nếu phiên lưu nhầm danh tính', async () => {
+    const { restoreRememberedAccount } = await import('./auth');
+    request.mockResolvedValue(Response.json({ ...me, phone: '0900000003' }));
+    expect(await restoreRememberedAccount(phone)).toBeNull();
+    expect(saved.clearRememberedToken).toHaveBeenCalledWith(phone, token);
+  });
+
+  it('bỏ kết quả trả về muộn nếu thẻ khác đã thay phiên', async () => {
+    const { restoreRememberedAccount } = await import('./auth');
+    saved.getRememberedToken.mockResolvedValueOnce(token).mockResolvedValue('phien-moi');
+    request.mockResolvedValue(Response.json(me));
+    expect(await restoreRememberedAccount(phone)).toBeNull();
+    expect(saved.clearRememberedToken).not.toHaveBeenCalled();
+  });
+
+  it('giữ phiên để chọn lại sau khi mất mạng', async () => {
+    const { restoreRememberedAccount } = await import('./auth');
+    request.mockRejectedValueOnce(new TypeError('Mất kết nối')).mockResolvedValueOnce(Response.json(me));
+    await expect(restoreRememberedAccount(phone)).rejects.toThrow('Mất kết nối');
+    expect(saved.clearRememberedToken).not.toHaveBeenCalled();
+    expect(await restoreRememberedAccount(phone)).toEqual({ token, me });
+  });
+});
+
+describe('TC-01: quên tài khoản trên thiết bị này', () => {
+  const phone = '0900000003';
+  const token = 'phien-can-quen';
+  const request = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv('EXPO_PUBLIC_API_URL', 'http://localhost:3000/api/v1');
+    vi.stubGlobal('fetch', request);
+    saved.getRememberedToken.mockResolvedValue(token);
+    saved.removeRememberedAccount.mockResolvedValue(true);
+  });
+
+  it('chỉ còn tên thì quên được ngay khi mất mạng', async () => {
+    const { forgetLoginAccount } = await import('./auth');
+    saved.getRememberedToken.mockResolvedValue(null);
+    expect(await forgetLoginAccount(phone)).toBe(true);
+    expect(request).not.toHaveBeenCalled();
+    expect(saved.removeRememberedAccount).toHaveBeenCalledWith(phone, null);
+  });
+
+  it.each([200, 401])('gỡ bản lưu sau khi kết thúc phiên hoặc phiên đã hết hiệu lực, HTTP %s', async (status) => {
+    const { forgetLoginAccount } = await import('./auth');
+    request.mockResolvedValue(Response.json(status === 200 ? { ok: true }
+      : { error: { code: 'UNAUTHENTICATED', message: MESSAGES.SESSION_ENDED } }, { status }));
+    expect(await forgetLoginAccount(phone)).toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith(expect.stringMatching(/\/auth\/logout$/), expect.objectContaining({
+      method: 'POST', headers: expect.objectContaining({ Authorization: `Bearer ${token}` }),
+    }));
+    expect(saved.removeRememberedAccount).toHaveBeenCalledWith(phone, token);
+  });
+
+  it('còn mã phiên thì cho thử lại nếu chưa liên lạc được với máy chủ', async () => {
+    const { forgetLoginAccount } = await import('./auth');
+    request.mockRejectedValueOnce(new TypeError('Mất kết nối')).mockResolvedValueOnce(Response.json({ ok: true }));
+    await expect(forgetLoginAccount(phone)).rejects.toThrow('Mất kết nối');
+    expect(saved.removeRememberedAccount).not.toHaveBeenCalled();
+    expect(await forgetLoginAccount(phone)).toBe(true);
+  });
 });

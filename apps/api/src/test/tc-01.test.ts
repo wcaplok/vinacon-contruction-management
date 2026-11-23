@@ -117,6 +117,24 @@ describe('TC-01: Đăng nhập, phiên và quyền nền', () => {
     expect(stillActive.body.accountId).toBe(mobile.accountId);
   });
 
+  it('đăng xuất kết thúc đúng phiên, tài khoản khác đã đăng nhập trên cùng thiết bị vẫn dùng được', async () => {
+    const manager = await login('0900000002');
+    const coordinator = await login('0900000003');
+    expect((await cmd(coordinator, 'AUTH_LOGOUT', {})).response.ok).toBe(true);
+    await expectError(q(coordinator, 'ME'), 'UNAUTHENTICATED');
+    const current = await q<{ accountId: number }>(manager, 'ME');
+    expect(current.response.ok).toBe(true);
+    expect(current.body.accountId).toBe(manager.accountId);
+  });
+
+  it('kết thúc phiên được quên ở Web, phiên Mobile của cùng tài khoản vẫn dùng được', async () => {
+    const browser = await login('0900000003');
+    const mobile = await login('0900000003', 'Vinacon2026', 'MOBILE');
+    expect((await cmd(browser, 'AUTH_LOGOUT', {})).response.ok).toBe(true);
+    await expectError(q(browser, 'ME'), 'UNAUTHENTICATED');
+    expect((await q(mobile, 'ME')).response.ok).toBe(true);
+  });
+
   it('từ chối gọi trực tiếp truy vấn quản trị từ người không có quyền', async () => {
     const manager = await login('0900000002');
     await expectError(q(manager, 'ACCOUNTS'), 'FORBIDDEN');

@@ -7,6 +7,7 @@ const nativeTokenKey = 'vinacon.session.active';
 const accountsKey = 'vinacon.remembered-accounts';
 const rememberedAccountsSchema = z.array(z.object({ phone: z.string().regex(/^\d+$/), fullName: z.string() }));
 export type RememberedAccount = z.infer<typeof rememberedAccountsSchema>[number];
+export type LoginAccount = RememberedAccount & { hasSavedSession: boolean };
 
 let activeToken: string | null | undefined;
 let restore: Promise<string | null> | undefined;
@@ -15,7 +16,13 @@ let writes = Promise.resolve();
 
 async function readToken(): Promise<string | null> {
   if (Platform.OS === 'web') {
-    return globalThis.sessionStorage?.getItem(tokenKey) ?? globalThis.localStorage?.getItem(tokenKey) ?? null;
+    const tab = globalThis.sessionStorage;
+    const pinned = tab?.getItem(tokenKey);
+    // Chuỗi rỗng đánh dấu thẻ đã đăng xuất, kể cả khi thiết bị còn tài khoản khác.
+    if (pinned != null) return pinned || null;
+    const remembered = globalThis.localStorage?.getItem(tokenKey) ?? null;
+    if (remembered) tab?.setItem(tokenKey, remembered);
+    return remembered;
   }
   const stored = await SecureStore.getItemAsync(nativeTokenKey);
   if (stored) return stored;
@@ -47,9 +54,9 @@ export async function isRememberedNativeSession(token: string): Promise<boolean>
   return Platform.OS !== 'web' && await isRememberedSession(token);
 }
 
-function writeSession(write: () => Promise<void>): Promise<void> {
+function writeSession<T>(write: () => Promise<T>): Promise<T> {
   const next = writes.then(write);
-  writes = next.catch(() => undefined);
+  writes = next.then(() => undefined, () => undefined);
   return next;
 }
 
@@ -58,11 +65,9 @@ export function storeToken(token: string, remember: boolean, account?: Remembere
     if (account) await writeRememberedAccount(account, remember ? token : null);
     if (Platform.OS === 'web') {
       const persistent = globalThis.localStorage;
-      const temporary = globalThis.sessionStorage;
-      const target = remember ? persistent : temporary;
-      const other = remember ? temporary : persistent;
-      target?.setItem(tokenKey, token);
-      other?.removeItem(tokenKey);
+      globalThis.sessionStorage?.setItem(tokenKey, token);
+      if (remember) persistent?.setItem(tokenKey, token);
+      else persistent?.removeItem(tokenKey);
     } else {
       if (remember) await SecureStore.setItemAsync(nativeTokenKey, token);
       else await SecureStore.deleteItemAsync(nativeTokenKey);
@@ -80,17 +85,23 @@ export async function clearStoredToken(token: string, phone?: string): Promise<v
     for (const savedPhone of phones) {
       if (await getRememberedToken(savedPhone) === token) await writeRememberedToken(savedPhone, null);
     }
-    if (Platform.OS === 'web') {
-      for (const storage of [globalThis.localStorage, globalThis.sessionStorage]) {
-        if (storage?.getItem(tokenKey) === token) storage.removeItem(tokenKey);
-      }
-      return;
-    }
-    for (const key of [nativeTokenKey, tokenKey]) {
-      if (await SecureStore.getItemAsync(key) === token) await SecureStore.deleteItemAsync(key);
-    }
-    if (legacyNativeToken === token) legacyNativeToken = null;
+    await clearActiveTokenCopies(token);
   });
+}
+
+async function clearActiveTokenCopies(token: string): Promise<void> {
+  if (activeToken === token) activeToken = null;
+  if (Platform.OS === 'web') {
+    const tab = globalThis.sessionStorage;
+    if (tab?.getItem(tokenKey) === token) tab.setItem(tokenKey, '');
+    const persistent = globalThis.localStorage;
+    if (persistent?.getItem(tokenKey) === token) persistent.removeItem(tokenKey);
+    return;
+  }
+  for (const key of [nativeTokenKey, tokenKey]) {
+    if (await SecureStore.getItemAsync(key) === token) await SecureStore.deleteItemAsync(key);
+  }
+  if (legacyNativeToken === token) legacyNativeToken = null;
 }
 
 export async function readRememberedAccounts(): Promise<RememberedAccount[]> {
@@ -104,6 +115,14 @@ export async function readRememberedAccounts(): Promise<RememberedAccount[]> {
   } catch {
     return [];
   }
+}
+
+export async function readLoginAccounts(): Promise<LoginAccount[]> {
+  const accounts = await readRememberedAccounts();
+  return Promise.all(accounts.map(async (account) => ({
+    ...account,
+    hasSavedSession: Boolean(await getRememberedToken(account.phone)),
+  })));
 }
 
 function accountTokenKey(phone: string): string {
@@ -128,15 +147,36 @@ async function writeRememberedToken(phone: string, token: string | null): Promis
 }
 
 async function writeRememberedAccount(account: RememberedAccount, token: string | null): Promise<void> {
-  const accounts = (await readRememberedAccounts()).filter((saved) => saved.phone !== account.phone);
+  const savedAccounts = await readRememberedAccounts();
+  const recent = savedAccounts[0];
+  if (token && recent?.phone === account.phone && recent.fullName === account.fullName
+    && await getRememberedToken(account.phone) === token) return;
+  const accounts = savedAccounts.filter((saved) => saved.phone !== account.phone);
   if (token) accounts.unshift({ phone: account.phone, fullName: account.fullName });
   // Giới hạn danh sách gần đây để phù hợp dung lượng lưu của SecureStore trên thiết bị.
   const limit = 5;
   await writeRememberedToken(account.phone, token);
   for (const evicted of accounts.slice(limit)) await writeRememberedToken(evicted.phone, null);
-  const value = JSON.stringify(accounts.slice(0, limit));
+  await saveAccountList(accounts.slice(0, limit));
+}
+
+async function saveAccountList(accounts: RememberedAccount[]): Promise<void> {
+  const value = JSON.stringify(accounts);
   if (Platform.OS === 'web') globalThis.localStorage?.setItem(accountsKey, value);
   else await SecureStore.setItemAsync(accountsKey, value);
+}
+
+export function removeRememberedAccount(phone: string, expectedToken: string | null): Promise<boolean> {
+  return writeSession(async () => {
+    if (expectedToken) await clearActiveTokenCopies(expectedToken);
+    const current = await getRememberedToken(phone);
+    // Trong lúc kết thúc phiên, một thẻ khác có thể đã ghi nhớ một phiên mới của cùng tài khoản.
+    if (current && current !== expectedToken) return false;
+    if (current) await writeRememberedToken(phone, null);
+    const accounts = await readRememberedAccounts();
+    await saveAccountList(accounts.filter((account) => account.phone !== phone));
+    return true;
+  });
 }
 
 export function rememberActiveAccount(account: RememberedAccount, token: string): Promise<void> {

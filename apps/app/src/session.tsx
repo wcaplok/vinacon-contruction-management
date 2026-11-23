@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { MESSAGES, meSchema, type MeDto } from '@vinacon/shared';
-import { signInWithPassword } from './api/auth';
-import { ApiClientError, registerSessionInvalidHandler, runCommand, runQuery } from './api/client';
+import { endSessionToken, restoreRememberedAccount, signInWithPassword } from './api/auth';
+import { ApiClientError, registerSessionInvalidHandler, runQuery } from './api/client';
 import { assignLegacyInspectionDrafts } from './offline/inspection-draft';
 import {
   clearRememberedToken, clearStoredToken, getRememberedToken, getStoredToken,
@@ -26,14 +26,6 @@ interface SessionValue {
 
 const SessionContext = createContext<SessionValue | null>(null);
 
-async function endSessionToken(token: string): Promise<void> {
-  try {
-    await runCommand('AUTH_LOGOUT', {}, token);
-  } catch (error) {
-    if (!(error instanceof ApiClientError) || error.status !== 401) throw error;
-  }
-}
-
 export function SessionProvider({ children }: PropsWithChildren) {
   const queryClient = useQueryClient();
   const [token, setToken] = useState<string | null>(null);
@@ -42,7 +34,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const [isReady, setIsReady] = useState(false);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const activeToken = useRef<string | null>(null);
-  const switchingToken = useRef<string | null>(null);
+  const accountChange = useRef<{ previousToken: string | null } | null>(null);
 
   const refreshMe = useCallback(async () => {
     const requestToken = activeToken.current;
@@ -77,7 +69,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   }, [queryClient]);
 
   const clearSession = useCallback((code: 'SESSION_EXPIRED' | 'UNAUTHENTICATED', requestToken: string) => {
-    if (activeToken.current !== requestToken || switchingToken.current === requestToken) return;
+    if (activeToken.current !== requestToken || accountChange.current?.previousToken === requestToken) return;
     void clearStoredToken(requestToken).catch(() => undefined);
     resetSession(code === 'SESSION_EXPIRED' ? MESSAGES.SESSION_EXPIRED : MESSAGES.SESSION_ENDED);
   }, [resetSession]);
@@ -86,20 +78,20 @@ export function SessionProvider({ children }: PropsWithChildren) {
 
   const changeAccount = useCallback(async (authenticate: () => Promise<{ token: string; me: MeDto } | null>) => {
     const previousToken = activeToken.current;
-    if (!previousToken || !me || switchingToken.current) throw new Error(MESSAGES.SESSION_ENDED);
-    switchingToken.current = previousToken;
+    if (accountChange.current) throw new Error(MESSAGES.SESSION_ENDED);
+    accountChange.current = { previousToken };
     try {
-      const previousSaved = await getRememberedToken(me.phone) === previousToken;
+      const previousSaved = me && await getRememberedToken(me.phone) === previousToken;
       const next = await authenticate();
       if (!next) return false;
       if (activeToken.current !== previousToken) throw new Error(MESSAGES.SESSION_ENDED);
       await acceptSession(next.token, next.me, true);
-      if (!previousSaved) {
+      if (previousToken && !previousSaved) {
         void endSessionToken(previousToken).catch(() => undefined);
       }
       return true;
     } finally {
-      switchingToken.current = null;
+      accountChange.current = null;
     }
   }, [acceptSession, me]);
 
@@ -120,29 +112,20 @@ export function SessionProvider({ children }: PropsWithChildren) {
     }
   }, [changeAccount]);
 
-  const resumeAccount = useCallback((phone: string) => changeAccount(async () => {
-    const saved = await getRememberedToken(phone);
-    if (!saved) return null;
-    try {
-      const savedMe = meSchema.parse(await runQuery('ME', {}, undefined, saved));
-      if (savedMe.phone === phone) return { token: saved, me: savedMe };
-    } catch (error) {
-      if (!(error instanceof ApiClientError) || error.status !== 401) throw error;
-    }
-    await clearRememberedToken(phone, saved);
-    return null;
-  }), [changeAccount]);
+  const resumeAccount = useCallback((phone: string) => (
+    changeAccount(() => restoreRememberedAccount(phone))
+  ), [changeAccount]);
 
   const signOut = useCallback(async () => {
     const current = activeToken.current;
-    if (!current || switchingToken.current) return;
-    switchingToken.current = current;
+    if (!current || accountChange.current) return;
+    accountChange.current = { previousToken: current };
     try {
       await endSessionToken(current);
       await clearStoredToken(current, me?.phone).catch(() => undefined);
       if (activeToken.current === current) resetSession(null);
     } finally {
-      switchingToken.current = null;
+      accountChange.current = null;
     }
   }, [me?.phone, resetSession]);
 
@@ -173,7 +156,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
         if (stored && error instanceof ApiClientError && error.status === 401) {
           clearSession(error.body.error.code === 'SESSION_EXPIRED' ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED', stored);
         } else {
-          resetSession('Chưa kiểm tra được phiên đã ghi nhớ. Vui lòng kiểm tra kết nối và mở lại ứng dụng.');
+          resetSession('Chưa kiểm tra được phiên đã lưu. Vui lòng kiểm tra kết nối rồi thử lại.');
         }
       } finally {
         if (active) setIsReady(true);

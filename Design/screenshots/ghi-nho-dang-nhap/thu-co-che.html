@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VINACON · Thử cơ chế ghi nhớ đăng nhập</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f3f5f8; color: #192841; font: 16px/1.45 Arial, sans-serif }
+  main { max-width: 710px; margin: 5vh auto; padding: 24px }
+  h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); line-height: 1.2 }
+  h2 { font-size: 17px; margin: 0 0 12px }
+  p { margin: 10px 0 20px }
+  section { background: #fff; border: 1px solid #d8dfe8; border-radius: 12px; padding: 20px; margin-top: 16px }
+  .options { display: flex; flex-wrap: wrap; gap: 8px }
+  button { font: inherit; border: 1px solid #9ba8b9; border-radius: 7px; min-height: 42px; padding: 7px 14px; color: inherit; background: white; cursor: pointer }
+  button[aria-pressed="true"], button.primary { background: #1d4ed8; color: white; border-color: #1d4ed8 }
+  button:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px }
+  dl { margin: 0 }
+  dl div { display: grid; grid-template-columns: minmax(95px, 1fr) 2fr; gap: 16px; padding: 9px 0; border-bottom: 1px solid #e1e5ec }
+  dt { color: #536176 }
+  dd { margin: 0; font-weight: 600 }
+  #feedback { min-height: 2.9em; margin: 16px 0; color: #233f74 }
+</style>
+<main>
+  <h1>Khi nào chỉ cần chọn tài khoản?</h1>
+  <p>Bản mô phỏng chạy trên máy. Chọn một tình huống để thử các bước đăng nhập bằng dữ liệu tạm.</p>
+  <section>
+    <h2>Tình huống ban đầu</h2>
+    <div class="options" id="cases" role="group" aria-label="Chọn tình huống"></div>
+  </section>
+  <section>
+    <h2>Điều xảy ra trên thiết bị</h2>
+    <dl>
+      <div><dt>Thiết bị lưu</dt><dd id="saved"></dd></div>
+      <div><dt>Phiên ở máy chủ</dt><dd id="server"></dd></div>
+      <div><dt>Kết nối</dt><dd id="network"></dd></div>
+      <div><dt>Màn hình</dt><dd id="screen"></dd></div>
+    </dl>
+    <p role="status" id="feedback"></p>
+    <div class="options">
+      <button class="primary" id="next"></button>
+      <button id="reset">Thử lại từ đầu</button>
+    </div>
+  </section>
+</main>
+<script>
+  const cases = {
+    valid: { title: 'Còn phiên', token: true, valid: true, online: true },
+    logout: { title: 'Đã đăng xuất', token: false, valid: false, online: true },
+    expired: { title: 'Hết hạn', token: true, valid: false, online: true },
+    offline: { title: 'Mất kết nối', token: true, valid: true, online: false },
+  };
+  const screens = { choose: 'Chọn tài khoản', password: 'Nhập mật khẩu', home: 'Dự án của tài khoản' };
+  function start(id) {
+    return { ...cases[id], id, screen: 'choose', retry: false, feedback: 'Hãy chọn tài khoản đã ghi nhớ trên thiết bị.' };
+  }
+  function advance(state) {
+    if (state.screen === 'home') {
+      return { ...state, token: false, valid: false, screen: 'choose', feedback: 'Đã kết thúc phiên. Thiết bị còn lưu tên để dùng lần sau.' };
+    }
+    if (state.screen === 'password') {
+      return { ...state, token: true, valid: true, screen: 'home', feedback: 'Trong tình huống này, mật khẩu đúng và Ghi nhớ đăng nhập đang bật. Máy chủ cấp phiên mới.' };
+    }
+    if (state.retry) {
+      return { ...state, online: true, retry: false, feedback: 'Kết nối đã trở lại. Chọn tài khoản để thử tiếp bằng phiên vừa lưu.' };
+    }
+    if (!state.token) {
+      return { ...state, screen: 'password', feedback: 'Thiết bị chỉ còn tên tài khoản. Ứng dụng mở thẳng ô mật khẩu.' };
+    }
+    if (!state.online) {
+      return { ...state, retry: true, feedback: 'Chưa liên lạc được với máy chủ. Mã phiên vẫn được giữ trên thiết bị.' };
+    }
+    if (!state.valid) {
+      return { ...state, token: false, screen: 'password', feedback: 'Máy chủ báo phiên đã hết hạn. Ứng dụng bỏ mã phiên cũ và yêu cầu mật khẩu.' };
+    }
+    return { ...state, screen: 'home', feedback: 'Máy chủ xác nhận đúng tài khoản. Ứng dụng mở dự án bằng phiên hiện có.' };
+  }
+  const element = (id) => document.getElementById(id);
+  let state = start('valid');
+  function render() {
+    element('saved').textContent = state.token ? 'Tên tài khoản và mã phiên' : 'Tên tài khoản';
+    element('server').textContent = state.valid ? 'Còn hiệu lực' : 'Đã kết thúc';
+    element('network').textContent = state.online ? 'Có kết nối' : 'Mất kết nối';
+    element('screen').textContent = screens[state.screen];
+    element('feedback').textContent = state.feedback;
+    const action = { home: 'Đăng xuất', password: 'Mô phỏng nhập đúng mật khẩu', choose: 'Chọn tài khoản' };
+    element('next').textContent = state.retry ? 'Khôi phục kết nối' : action[state.screen];
+    for (const button of element('cases').children) button.setAttribute('aria-pressed', String(button.value === state.id));
+  }
+  for (const [id, scenario] of Object.entries(cases)) {
+    const button = document.createElement('button');
+    button.value = id;
+    button.textContent = scenario.title;
+    button.onclick = () => { state = start(id); render(); };
+    element('cases').append(button);
+  }
+  element('next').onclick = () => { state = advance(state); render(); };
+  element('reset').onclick = () => { state = start(state.id); render(); };
+  render();
+</script>
+</html>

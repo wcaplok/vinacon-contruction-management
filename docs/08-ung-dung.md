@@ -168,7 +168,7 @@ Trên MH-C03, nút **Đánh dấu tất cả đã đọc** xuất hiện khi tà
 
 | Màn hình | Ghi chú |
 |---|---|
-| MH-C01 | Dùng chung trên Web, Android và iOS. Chọn Ghi nhớ đăng nhập để lưu phiên trên thiết bị và thêm tên đăng nhập vào danh sách dùng lại. Phiên Web vẫn hết hạn sau 8 giờ không hoạt động. Khi bỏ chọn, Web giữ phiên trong thẻ hiện tại, Android và iOS giữ phiên đến khi tiến trình ứng dụng kết thúc. Sai kênh báo ngay theo mẫu 4.3. `must_change_password` dẫn đến MH-C02 ở chế độ buộc đổi. |
+| MH-C01 | Dùng chung trên Web, Android và iOS. Lần đầu mở biểu mẫu tên đăng nhập và mật khẩu, mặc định bỏ chọn Ghi nhớ đăng nhập. Nếu thiết bị có tài khoản đã ghi nhớ, ưu tiên danh sách. Chạm Tiếp tục để kiểm tra phiên của đúng tài khoản qua `ME`. Nếu chỉ còn tên, phiên đã kết thúc hoặc hết hạn, chỉ nhập lại mật khẩu. Lỗi kết nối giữ phiên để người dùng chọn lại. Dùng tài khoản khác mở biểu mẫu trống. Ghi nhớ đăng nhập lưu phiên và tên trên thiết bị. Mỗi thẻ Web giữ tài khoản đang dùng qua lần tải lại. Phiên Web hết hạn sau 8 giờ không hoạt động. Khi bỏ chọn, Web giữ phiên trong thẻ hiện tại, Android và iOS giữ phiên đến khi tiến trình ứng dụng kết thúc. Sai kênh báo ngay theo mẫu 4.3. `must_change_password` dẫn đến MH-C02 ở chế độ buộc đổi. |
 | MH-C02 | `/account` mở dạng hộp thoại trên Web và Mobile. Danh sách tài khoản đã ghi nhớ nằm ngay ở phần thông tin tài khoản. Chọn một tài khoản để dùng phiên đã lưu còn hiệu lực, hoặc xác thực lại nếu chưa có phiên hay phiên đã hết hạn. Nút Thêm tài khoản chỉ mở biểu mẫu nhập tài khoản mới và ghi nhớ phiên khi đăng nhập thành công. Đăng xuất kết thúc phiên đang dùng. Nếu còn dữ liệu chờ gửi, ứng dụng yêu cầu xác nhận và giữ hàng chờ theo tài khoản. Biểu mẫu đổi mật khẩu mở qua nút Đổi mật khẩu và tự mở khi bắt buộc đổi mật khẩu tạm. |
 | MH-W01 | Mật khẩu tạm hiện một lần trong hộp kết quả có nút sao chép; khóa tài khoản hiện việc đang giữ trước khi xác nhận; sửa số điện thoại xóa thông báo lỗi trùng cũ |
 | MH-W02 | Thiếu Nghề hoặc Tổ trưởng khi tạo Tổ báo lỗi tiếng Việt ngay tại trường; mở xác nhận trạng thái Tổ xóa thông báo cũ |
@@ -193,6 +193,8 @@ Trên MH-C03, nút **Đánh dấu tất cả đã đọc** xuất hiện khi tà
 | MH-M14 | Ô mô tả lỗi chỉ hiện khi tiêu chí Không đạt (đổi sang Đạt thì xóa chữ); kết luận tự theo tiêu chí; Không đạt cần ít nhất một ảnh; kiểm lại hiện lần trước để đối chiếu; Lưu nháp trên máy |
 | MH-M15 | Chỉ camera trong ứng dụng (`expo-camera`), không chọn ảnh từ thư viện; nén bằng `expo-image-manipulator` về cạnh dài 1600 px, JPEG chất lượng giảm dần đến ≤ 1 MB (NFR-04); ghi `takenAt` |
 | MH-M20 | Hai phần: Chờ gửi; Không áp dụng được và lỗi (kèm lý do); không có nút xóa mục chờ gửi |
+
+Ở MH-C01, ô **Ghi nhớ đăng nhập trên thiết bị này** nêu rõ phạm vi lưu. Mỗi dòng tài khoản có nút **Xóa** riêng. Hộp **Xóa trên thiết bị này?** hiện họ tên, số điện thoại và hai nút **Hủy**, **Xóa**. Người đang đăng nhập có thể chọn **Đăng xuất** trong **Tài khoản của tôi** để về danh sách này. Nếu máy chỉ còn lưu tên, có thể xóa cả khi ngoại tuyến. Nếu còn lưu phiên, ứng dụng dùng `AUTH_LOGOUT` để kết thúc đúng phiên đó trước khi gỡ tên và số điện thoại. Khi mất kết nối, người dùng có thể thử lại. Xóa bản lưu cuối cùng sẽ mở biểu mẫu đăng nhập trống.
 
 Trong **Tài khoản của tôi** (MH-C02), phần thông tin cá nhân hiện họ tên, số điện thoại và chức danh lấy từ hồ sơ tài khoản.
 

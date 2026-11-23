@@ -68,7 +68,7 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           NODE_OPTIONS: --max-old-space-size=2048
-          JAVA_TOOL_OPTIONS: -Xmx2048m -XX:MaxMetaspaceSize=512m -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false
+          JAVA_TOOL_OPTIONS: -Xmx2560m -XX:MaxMetaspaceSize=512m -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false
         run: |
           set -euo pipefail
           if [[ -z "${EXPO_TOKEN:-}" ]]; then

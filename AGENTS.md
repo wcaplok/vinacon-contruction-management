@@ -62,6 +62,7 @@ Ngày `dd/mm/yyyy`, giờ 24 giờ theo giờ Việt Nam, số thập phân dấ
    pnpm test             # API
    ```
 6. Báo cáo kết thúc: tệp đã sửa; kiểm thử đã chạy, kết quả; điểm "Cần xác thực" nếu có. Không báo xong khi còn kiểm thử đỏ.
+7. Khi người dùng yêu cầu deploy/triển khai rõ ràng, xem đó là ủy quyền thực hiện trong lượt hiện tại và tiến hành theo `docs/12`; không dừng ở hướng dẫn lệnh hoặc hỏi xác nhận lại. Dùng đích, nhánh và môi trường người dùng nêu; phần nào chưa nêu thì suy ra từ cấu hình triển khai và tài liệu hiện hành. Chỉ hỏi phần thông tin thiết yếu không thể suy ra hoặc khi có lỗi/chặn triển khai. Trước khi deploy, kiểm tra trạng thái Git và giữ nguyên các thay đổi sẵn có; sau deploy, kiểm tra trạng thái triển khai và health check phù hợp.
 
 ### Quy trình Pull Request và deploy production
 

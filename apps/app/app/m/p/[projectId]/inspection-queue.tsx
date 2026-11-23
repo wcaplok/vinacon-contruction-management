@@ -131,8 +131,8 @@ export default function MobileInspectionQueueScreen() {
           <Text style={styles.emptyText}>{view === 'PROCESSED' ? 'Chưa có yêu cầu kiểm đã xử lý.' : view === 'ALL' ? 'Chưa có yêu cầu kiểm.' : 'Không có yêu cầu kiểm đang chờ.'}</Text>
         </View>
       ) : null}
-      {rows.map((row) => (
-        <View key={row.requestId} style={[styles.card, row.status === INSPECTION_QUEUE_STATUS.ON_HOLD && styles.onHoldCard]}>
+      {rows.map((row, index) => (
+        <View key={`${row.requestId}:${row.status}:${row.inspectionId ?? 'open'}:${index}`} style={[styles.card, row.status === INSPECTION_QUEUE_STATUS.ON_HOLD && styles.onHoldCard]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={row.status === 'INSPECTED' ? `Mở lần kiểm ${row.taskCode} ${row.taskName}` : `Mở yêu cầu kiểm ${row.taskCode} ${row.taskName}`}

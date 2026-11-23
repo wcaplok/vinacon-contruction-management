@@ -14,7 +14,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { color } from './theme';
-import { getSelectOptions } from './select-options';
+import { getMobileDropdownHeight, getSelectOptions } from './select-options';
 
 export interface SelectOption {
   value: string;
@@ -60,9 +60,10 @@ export function SelectField({
   const [popup, setPopup] = useState({ left: 12, top: 12, width: 200, height: 128 });
   const anchorRef = useRef<View>(null);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const isWeb = Platform.OS === 'web' || screenWidth >= 640;
+  const isWeb = Platform.OS === 'web';
   const showSearch = searchable ?? (allOptionValue === undefined || options.length > 6);
   const { pinned, items: visibleOptions } = getSelectOptions(options, showSearch ? searchText : '', allOptionValue);
+  const mobileDropdownHeight = getMobileDropdownHeight(visibleOptions.length + (pinned ? 1 : 0), showSearch, screenHeight);
 
   const selectedOption = options.find((option) => option.value === value);
   const selectedLabel = selectedOption?.label ?? '';
@@ -159,7 +160,7 @@ export function SelectField({
           />
           <View
             style={[
-              isWeb ? [styles.webDropdown, popup] : styles.mobileDropdown,
+              isWeb ? [styles.webDropdown, popup] : [styles.mobileDropdown, { height: mobileDropdownHeight }],
             ]}
           >
             {showSearch ? (
@@ -248,7 +249,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   mobileDropdown: {
-    maxHeight: '70%',
+    width: '100%',
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',

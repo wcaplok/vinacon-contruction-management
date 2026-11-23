@@ -1,4 +1,4 @@
-import type { CommandResult } from '@vinacon/shared';
+import { CHECKLIST_RESULTS, type CommandResult } from '@vinacon/shared';
 import { sql } from 'kysely';
 import { actionContext, requireContext } from '../authz/authorize';
 import { ApiError } from '../db/errors';
@@ -45,6 +45,18 @@ export const CHECKLIST_SAVE: CommandHandler<'CHECKLIST_SAVE'> = async (rawCtx, i
         recorded_at: eb.ref('excluded.recorded_at'),
       })))
       .execute();
+
+    const passedItemIds = items
+      .filter((item) => item.result === CHECKLIST_RESULTS[0])
+      .map((item) => String(item.checklistItemId));
+    if (passedItemIds.length > 0) {
+      await trx.updateTable('checklist_result')
+        .set({ waived_by_exception_id: null })
+        .where('task_id', '=', task.id)
+        .where('checklist_item_id', 'in', passedItemIds)
+        .where('waived_by_exception_id', 'is not', null)
+        .execute();
+    }
   });
 
   return { ok: true, id: input.taskId } satisfies CommandResult;

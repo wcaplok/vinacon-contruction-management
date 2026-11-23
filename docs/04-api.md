@@ -228,9 +228,9 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 - `REVIEW_REQUEST_WITHDRAW`: withdraw_reason = MESSAGES.LEADER_WITHDRAW_REASON (GD-05).
 - `REVIEW_REQUEST_DECIDE`: Trên Mobile chỉ nhận decision KEEP (bảng 4.1). REVOKE dùng chung hàm thu hồi với TASK_REVOKE.
 - `TASK_REVOKE`: Các bước FR-21 (4) theo docs/02 mục 5.3.
-- `CHECKLIST_SAVE`: Upsert theo (task_id, checklist_item_id); không đụng waived_by_exception_id.
+- `CHECKLIST_SAVE`: Upsert theo (task_id, checklist_item_id); ghi Đạt sẽ xóa `waived_by_exception_id`, ghi Chưa đạt giữ dấu miễn hiện có.
 - `INSPECTION_REQUEST_WITHDRAW`: Chỉ yêu cầu BEFORE đang WAITING; withdraw_reason = "Tổ trưởng rút".
-- `EXCEPTION_DECIDE`: Duyệt: ghi waived_by_exception_id cho các mục checklist (thêm dòng NOT_PASS nếu chưa có).
+- `EXCEPTION_DECIDE`: Duyệt: gắn dấu miễn cho mục checklist chưa Đạt (thêm dòng NOT_PASS nếu chưa có); mục đã Đạt giữ nguyên và không bị đánh dấu miễn.
 - `EXCEPTION_WITHDRAW`: Chỉ Tổ trưởng của phân công hiện tại được rút ngoại lệ đang Chờ duyệt; ghi lý do vào close_reason.
 - `TASK_START`: Lỗi FR-25 trả BLOCKED với start_blockers().
 - `PROGRESS_UPDATE`: Một progress_update và, nếu có chữ, một daily_log nối progress_update_id; khối lượng tùy chọn, lớn hơn 0, tối đa hai chữ số thập phân; log_date = ngày của deviceTime theo giờ VN.

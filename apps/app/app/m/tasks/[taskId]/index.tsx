@@ -15,6 +15,7 @@ import {
   PROGRESS_STEP_LABEL,
   ROLE_LABEL,
   TASK_STATUS_LABEL,
+  blockerSchema,
   issueSchema,
   taskDetailSchema,
   timelineItemSchema,
@@ -23,7 +24,8 @@ import {
 } from '@vinacon/shared';
 import { z } from 'zod';
 import { ApiClientError } from '../../../../src/api/client';
-import { useCmd, useQ } from '../../../../src/api/hooks';
+import { buildQueryOptions, useCmd, useQ } from '../../../../src/api/hooks';
+import { hasRequestableExceptionItem, noEligibleExceptionMessage } from '../../../../src/exception-eligibility';
 import { useSession } from '../../../../src/session';
 import { queueTaskReportDone } from '../../../../src/offline/task-report-done';
 import { queueTaskReportFixed } from '../../../../src/offline/task-report-fixed';
@@ -257,6 +259,25 @@ export default function TaskDetailScreen() {
       .sort((left, right) => Date.parse(left.recordedAt) - Date.parse(right.recordedAt));
     const latestFailure = failures[failures.length - 1];
     if (latestFailure) router.push(`/m/inspections/${latestFailure.id}` as never);
+  }
+
+  async function openExceptionRequest() {
+    if (!task) return;
+    try {
+      const [taskData, blockersData] = await Promise.all([
+        queryClient.fetchQuery({ ...buildQueryOptions('TASK', { taskId }), staleTime: 0 }),
+        queryClient.fetchQuery({ ...buildQueryOptions('TASK_START_BLOCKERS', { taskId }), staleTime: 0 }),
+      ]);
+      const currentTask = taskDetailSchema.parse(taskData);
+      const blockers = z.array(blockerSchema).parse(blockersData);
+      if (!hasRequestableExceptionItem(currentTask, blockers)) {
+        Alert.alert('Thông báo', noEligibleExceptionMessage(currentTask, blockers));
+        return;
+      }
+      router.push(`/m/tasks/${currentTask.id}/exception` as never);
+    } catch (cause) {
+      Alert.alert('Không tải được điều kiện bắt đầu', cause instanceof Error ? cause.message : 'Vui lòng thử lại.');
+    }
   }
 
   async function confirmWithdrawDone() {
@@ -700,7 +721,7 @@ export default function TaskDetailScreen() {
             } else if (action.action === 'VIEW_DEFECTS') {
               openLatestDefect();
             } else if (action.action === 'EXCEPTION_REQUEST') {
-              router.push(`/m/tasks/${task.id}/exception` as never);
+              void openExceptionRequest();
             } else if (action.action === 'EXCEPTION_DECIDE') {
               router.push(`/m/p/${task.projectId}/exceptions` as never);
             } else if (action.action === 'WRITE_LOG') {

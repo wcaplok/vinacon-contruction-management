@@ -16,6 +16,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, Text
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
+import { noEligibleExceptionMessage } from '../../../../src/exception-eligibility';
 import { Button } from '../../../../src/ui/Button';
 import { color, font } from '../../../../src/ui/theme';
 
@@ -23,7 +24,6 @@ const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M04')!;
 const blockersSchema = z.array(blockerSchema);
 // These statuses are the SRS-approved states for a predecessor exception; values come from the shared enum.
 const eligiblePredecessorStatuses = new Set<string>([TASK_STATUSES[4], TASK_STATUSES[6], TASK_STATUSES[7]]);
-const eligiblePredecessorLabels = [TASK_STATUS_LABEL[TASK_STATUSES[4]], TASK_STATUS_LABEL[TASK_STATUSES[6]], TASK_STATUS_LABEL[TASK_STATUSES[7]]].join(', ');
 
 export default function RequestStartExceptionScreen() {
   const { taskId: rawTaskId } = useLocalSearchParams<{ taskId: string }>();
@@ -46,19 +46,21 @@ export default function RequestStartExceptionScreen() {
   const blockers = parsedBlockers.success ? parsedBlockers.data : [];
   const checklistBlockerIds = useMemo(() => new Set(blockers.filter((item) => item.kind === 'CHECKLIST').map((item) => item.refId)), [blockers]);
   const predecessorBlockerIds = useMemo(() => new Set(blockers.filter((item) => item.kind === 'PREDECESSOR').map((item) => item.refId)), [blockers]);
+  const beforePointBlockers = useMemo(() => blockers.filter((item) => item.kind === 'BEFORE_POINT'), [blockers]);
   const safetyGroup = CHECKLIST_GROUPS[CHECKLIST_GROUPS.length - 1];
   const requestableChecklist = task?.checklist.filter((item) =>
     checklistBlockerIds.has(item.itemId)
       && item.isMandatory
       && !item.waived
       && item.group !== safetyGroup
-      && item.result === CHECKLIST_RESULTS[1],
+      && item.result !== CHECKLIST_RESULTS[0],
   ) ?? [];
   const safetyChecklist = task?.checklist.filter((item) =>
-    checklistBlockerIds.has(item.itemId) && item.group === safetyGroup,
+    checklistBlockerIds.has(item.itemId) && item.isMandatory && !item.waived && item.group === safetyGroup,
   ) ?? [];
-  const eligiblePredecessors = task?.predecessors.filter((item) => eligiblePredecessorStatuses.has(item.status)) ?? [];
-  const ineligiblePredecessors = task?.predecessors.filter((item) => !eligiblePredecessorStatuses.has(item.status)) ?? [];
+  const eligiblePredecessors = task?.predecessors.filter((item) => predecessorBlockerIds.has(item.id) && eligiblePredecessorStatuses.has(item.status)) ?? [];
+  const ineligiblePredecessors = task?.predecessors.filter((item) => predecessorBlockerIds.has(item.id) && !eligiblePredecessorStatuses.has(item.status)) ?? [];
+  const eligibleCount = requestableChecklist.length + eligiblePredecessors.length;
   const submit = useCmd('EXCEPTION_REQUEST', { invalidate: ['TASK', 'TASK_START_BLOCKERS', 'MY_CREW_TASKS'] });
 
   function toggleId(id: number, values: number[], setter: (next: number[]) => void) {
@@ -115,68 +117,72 @@ export default function RequestStartExceptionScreen() {
 
         {blockersQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
         <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Chọn điều kiện xin miễn</Text>
-            <Text style={styles.body}>{task.name}</Text>
-            {requestableChecklist.length === 0 && safetyChecklist.length === 0 && eligiblePredecessors.length === 0 ? <Text style={styles.muted}>Không có điều kiện phù hợp để xin ngoại lệ.</Text> : null}
+          <Text style={styles.sectionTitle}>Chọn điều kiện xin miễn</Text>
+          <Text style={styles.body}>{task.name}</Text>
+          {parsedBlockers.success && eligibleCount === 0 ? <Text style={styles.muted}>{noEligibleExceptionMessage(task, blockers)}</Text> : null}
           {requestableChecklist.map((item) => {
             const selected = checklistItemIds.includes(item.itemId);
             return <Pressable key={item.itemId} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} onPress={() => toggleId(item.itemId, checklistItemIds, setChecklistItemIds)} style={[styles.choice, selected && styles.choiceSelected]}>
               <View style={styles.choiceCopy}>
-                  <Text style={styles.itemTitle}>{CHECKLIST_GROUP_LABEL[item.group]}</Text>
-                  <Text style={styles.body}>{item.content} · {CHECKLIST_RESULT_LABEL[item.result!]}</Text>
+                <Text style={styles.itemTitle}>{CHECKLIST_GROUP_LABEL[item.group]}</Text>
+                <Text style={styles.body}>{item.content} · {item.result === null ? 'Chưa ghi' : CHECKLIST_RESULT_LABEL[item.result]}</Text>
               </View>
-                <Text style={[styles.selectAction, selected && styles.selectActionSelected]}>{selected ? 'Đã chọn' : 'Xin miễn'}</Text>
+              <Text style={[styles.selectAction, selected && styles.selectActionSelected]}>{selected ? 'Đã chọn' : 'Xin miễn'}</Text>
             </Pressable>;
           })}
-          {safetyChecklist.map((item) => <View key={item.itemId} style={styles.lockedChoice}>
-            <View style={styles.choiceCopy}>
-                <Text style={styles.itemTitle}>{CHECKLIST_GROUP_LABEL[item.group]}</Text>
-              <Text style={styles.body}>{item.content}</Text>
-              <Text style={styles.lockedText}>Mục an toàn bắt buộc phải đạt.</Text>
-            </View>
-              <Text style={styles.lockedBadge}>Không thể miễn</Text>
-          </View>)}
           {eligiblePredecessors.map((item) => {
             const selected = predecessorTaskIds.includes(item.id);
             return <Pressable key={item.id} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} onPress={() => toggleId(item.id, predecessorTaskIds, setPredecessorTaskIds)} style={[styles.choice, selected && styles.choiceSelected]}>
               <View style={styles.choiceCopy}>
-                  <Text style={styles.itemTitle}>Việc tiền nhiệm · {item.code}</Text>
-                  <Text style={styles.body}>{item.name}</Text>
-                <Text style={styles.muted}>{TASK_STATUS_LABEL[item.status]}</Text>
-              </View>
-                <Text style={[styles.selectAction, selected && styles.selectActionSelected]}>{selected ? 'Đã chọn' : 'Xin miễn'}</Text>
-            </Pressable>;
-          })}
-          {ineligiblePredecessors.map((item) => <View key={item.id} style={styles.lockedChoice}>
-            <View style={styles.choiceCopy}>
                 <Text style={styles.itemTitle}>Việc tiền nhiệm · {item.code}</Text>
                 <Text style={styles.body}>{item.name}</Text>
-              <Text style={styles.muted}>{TASK_STATUS_LABEL[item.status]}</Text>
-              <Text style={styles.lockedText}>Chỉ xin ngoại lệ khi việc tiền nhiệm ở trạng thái: {eligiblePredecessorLabels}.</Text>
-            </View>
-              <Text style={styles.lockedBadge}>Không thể miễn</Text>
-          </View>)}
-            <View style={styles.lockedChoice}>
+                <Text style={styles.muted}>{TASK_STATUS_LABEL[item.status]}</Text>
+              </View>
+              <Text style={[styles.selectAction, selected && styles.selectActionSelected]}>{selected ? 'Đã chọn' : 'Xin miễn'}</Text>
+            </Pressable>;
+          })}
+          {parsedBlockers.success && safetyChecklist.length + beforePointBlockers.length + ineligiblePredecessors.length > 0 ? <View style={styles.lockedSection}>
+            <Text style={styles.sectionTitle}>Không xin miễn được</Text>
+            {safetyChecklist.map((item) => <View key={`safety-${item.itemId}`} style={styles.lockedChoice}>
               <View style={styles.choiceCopy}>
-                <Text style={styles.itemTitle}>Mốc kiểm trước thi công</Text>
-                <Text style={styles.body}>QC cần kiểm và kết luận Đạt trước khi bắt đầu.</Text>
+                <Text style={styles.itemTitle}>{CHECKLIST_GROUP_LABEL[item.group]}</Text>
+                <Text style={styles.body}>{item.content}</Text>
+                <Text style={styles.lockedText}>Mục an toàn</Text>
               </View>
               <Text style={styles.lockedBadge}>Không thể miễn</Text>
-            </View>
+            </View>)}
+            {beforePointBlockers.map((item) => <View key={`point-${item.refId}`} style={styles.lockedChoice}>
+              <View style={styles.choiceCopy}>
+                <Text style={styles.itemTitle}>Mốc kiểm trước thi công</Text>
+                <Text style={styles.body}>{item.description}</Text>
+                <Text style={styles.lockedText}>Điểm dừng, QC phải kiểm</Text>
+              </View>
+              <Text style={styles.lockedBadge}>Không thể miễn</Text>
+            </View>)}
+            {ineligiblePredecessors.map((item) => <View key={`predecessor-${item.id}`} style={styles.lockedChoice}>
+              <View style={styles.choiceCopy}>
+                <Text style={styles.itemTitle}>Việc tiền nhiệm · {item.code}</Text>
+                <Text style={styles.body}>{item.name}</Text>
+                <Text style={styles.muted}>{TASK_STATUS_LABEL[item.status]}</Text>
+                <Text style={styles.lockedText}>Việc tiền nhiệm chưa Thi công xong</Text>
+              </View>
+              <Text style={styles.lockedBadge}>Không thể miễn</Text>
+            </View>)}
+          </View> : null}
         </View>
 
-        <View style={styles.card}>
+        {eligibleCount > 0 ? <View style={styles.card}>
           <Text style={styles.sectionTitle}>Thông tin yêu cầu</Text>
             <Field label="Lý do *" value={reason} onChangeText={setReason} placeholder="Nêu lý do xin ngoại lệ" />
             <Field label="Rủi ro *" value={risk} onChangeText={setRisk} placeholder="Mô tả rủi ro có thể phát sinh" />
             <Field label="Biện pháp *" value={mitigation} onChangeText={setMitigation} placeholder="Nêu biện pháp giảm thiểu" />
-        </View>
+        </View> : null}
       </ScrollView>
 
-      <View style={styles.bottomBar}>
+      {eligibleCount > 0 ? <View style={styles.bottomBar}>
           <Text style={styles.recipient}>Gửi tới Quản lý dự án · {projectName}</Text>
         <Button label={requestAction.label} disabled={selectedCount === 0 || !reason.trim() || !risk.trim() || !mitigation.trim() || submit.isPending || blockersQuery.isLoading || Boolean(blockersQuery.error)} onPress={() => void submitRequest()} />
-      </View>
+      </View> : null}
     </View>
   );
 }
@@ -199,11 +205,11 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
     content: { gap: 12, padding: 16, paddingBottom: 20 },
   card: { gap: 12, padding: 16, borderRadius: 12, backgroundColor: color.bg },
-  lockedCard: { gap: 8, padding: 16, borderWidth: 1, borderColor: '#FCD34D', borderRadius: 12, backgroundColor: '#FFFBEB' },
+  lockedSection: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: color.border },
   sectionTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
   choice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 12, borderWidth: 1, borderColor: color.border, borderRadius: 10, backgroundColor: color.bg },
   choiceSelected: { borderWidth: 2, borderColor: color.primary, backgroundColor: color.primaryLight },
-  lockedChoice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 12, borderWidth: 1, borderColor: color.border, borderRadius: 10, backgroundColor: '#F3F4F6' },
+  lockedChoice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 12, borderWidth: 1, borderColor: color.border, borderRadius: 10, backgroundColor: '#F3F4F6', opacity: 0.65 },
   choiceCopy: { flex: 1, gap: 4 },
     selectAction: { alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: color.primary, borderRadius: 8, color: color.primary, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
     selectActionSelected: { color: color.bg, backgroundColor: color.primary },

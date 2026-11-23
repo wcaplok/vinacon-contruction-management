@@ -4,9 +4,10 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { CREW_TASK_GROUP_LABEL, CREW_TASK_GROUP_STATUSES, CREW_TASK_GROUPS, PROCESSED_TASK_STATUSES, SCREENS, TASK_LIST_VIEW_LABEL, TASK_STATUSES, TASK_STATUS_LABEL, listViewCountsSchema, taskCardSchema, type Blocker, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
+import { CREW_TASK_GROUP_LABEL, CREW_TASK_GROUP_STATUSES, CREW_TASK_GROUPS, PROCESSED_TASK_STATUSES, SCREENS, TASK_LIST_VIEW_LABEL, TASK_STATUSES, TASK_STATUS_LABEL, blockerSchema, listViewCountsSchema, taskCardSchema, taskDetailSchema, type Blocker, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
 import { ApiClientError } from '../../../../src/api/client';
-import { useCmd, useQ } from '../../../../src/api/hooks';
+import { buildQueryOptions, useCmd, useQ } from '../../../../src/api/hooks';
+import { hasRequestableExceptionItem, noEligibleExceptionMessage } from '../../../../src/exception-eligibility';
 import { useSession } from '../../../../src/session';
 import { queueTaskReportDone } from '../../../../src/offline/task-report-done';
 import { queueTaskReportFixed } from '../../../../src/offline/task-report-fixed';
@@ -186,6 +187,24 @@ export default function CrewTasksScreen() {
     else if (blocker.screen === 'MH-M02' && blocker.refId !== null) router.push(`/m/tasks/${blocker.refId}` as never);
   }
 
+  async function openExceptionRequest(taskId: number) {
+    try {
+      const [taskData, blockersData] = await Promise.all([
+        queryClient.fetchQuery({ ...buildQueryOptions('TASK', { taskId }), staleTime: 0 }),
+        queryClient.fetchQuery({ ...buildQueryOptions('TASK_START_BLOCKERS', { taskId }), staleTime: 0 }),
+      ]);
+      const task = taskDetailSchema.parse(taskData);
+      const blockers = z.array(blockerSchema).parse(blockersData);
+      if (!hasRequestableExceptionItem(task, blockers)) {
+        Alert.alert('Thông báo', noEligibleExceptionMessage(task, blockers));
+        return;
+      }
+      router.push(`/m/tasks/${taskId}/exception` as never);
+    } catch (cause) {
+      Alert.alert('Không tải được điều kiện bắt đầu', cause instanceof Error ? cause.message : 'Vui lòng thử lại.');
+    }
+  }
+
   if (!SCREEN || !validProjectId) return <Text style={styles.state}>Không tìm thấy dự án.</Text>;
 
   return (
@@ -322,7 +341,7 @@ export default function CrewTasksScreen() {
           } else if (action.action === 'WITHDRAW_DONE') {
             if (connected) setWithdrawTask(menuTask);
           } else if (action.action === 'EXCEPTION_REQUEST') {
-            router.push(`/m/tasks/${taskId}/exception` as never);
+            void openExceptionRequest(taskId);
           } else if (action.action === 'CHECKLIST' || action.action === 'REQUEST_INSPECTION' || action.action === 'WITHDRAW_INSPECTION_REQUEST' || action.action === 'EXCEPTION_WITHDRAW') {
             router.push(`/m/tasks/${taskId}/checklist` as never);
           } else if (action.action === 'REVIEW_REQUEST' || action.action === 'REVIEW_WITHDRAW') {

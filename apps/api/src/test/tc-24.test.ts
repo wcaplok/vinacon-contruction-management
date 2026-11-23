@@ -316,6 +316,37 @@ describe('TC-24: Xin và duyệt ngoại lệ điều kiện bắt đầu (FR-24
       decidedAt: expect.any(String),
       decisionNote: 'Đồng ý làm gối đầu, QC đối chiếu hồ sơ tại công trường',
     });
+    const passDuringReviewTaskId = await createTask(setup, setup.targetWorkTypeId, 'Công việc ghi Đạt khi chờ duyệt TC-24', []);
+    await assignAndAccept(setup, passDuringReviewTaskId);
+    const detail = await q<TaskDetailDto>(setup.leader, 'TASK', { taskId: passDuringReviewTaskId });
+    const site = detail.body.checklist.find((item) => item.group === 'SITE' && item.isMandatory)!;
+
+    const passDuringReviewRequest = await cmd<Created>(setup.coordinator, 'EXCEPTION_REQUEST', {
+      taskId: passDuringReviewTaskId,
+      checklistItemIds: [site.itemId],
+      reason: 'Xin miễn trong khi chờ ghi nhận tại hiện trường',
+      risk: 'Có thể thiếu hồ sơ đối chiếu',
+      mitigation: 'Kiểm tra hồ sơ trước khi sử dụng',
+    });
+    expect(passDuringReviewRequest.response.status).toBe(200);
+
+    await saveChecklist(setup.leader, passDuringReviewTaskId, 'PASS', [site.itemId]);
+    await cmd<Created>(setup.manager, 'EXCEPTION_DECIDE', {
+      exceptionId: passDuringReviewRequest.body.id,
+      approve: true,
+      note: 'Đã ghi nhận kết quả Đạt tại hiện trường',
+    });
+
+    const [result, taskAfterApproval] = await Promise.all([
+      db.selectFrom('checklist_result')
+        .select(['result', 'waived_by_exception_id as waivedByExceptionId'])
+        .where('task_id', '=', String(passDuringReviewTaskId))
+        .where('checklist_item_id', '=', String(site.itemId))
+        .executeTakeFirstOrThrow(),
+      q<TaskDetailDto>(setup.leader, 'TASK', { taskId: passDuringReviewTaskId }),
+    ]);
+    expect(result).toMatchObject({ result: 'PASS', waivedByExceptionId: null });
+    expect(taskAfterApproval.body.checklist.find((item) => item.itemId === site.itemId)).toMatchObject({ result: 'PASS', waived: false });
   });
 
   it('Tổ trưởng rút yêu cầu đang chờ có lý do, được xin lại và có dòng thời gian', async () => {

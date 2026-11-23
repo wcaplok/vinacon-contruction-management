@@ -41,6 +41,13 @@ export const EXCEPTION_DECIDE: CommandHandler<'EXCEPTION_DECIDE'> = async (rawCt
         .execute();
       for (const item of checklistItems) {
         if (!item.checklistItemId) continue;
+        const checklistResult = await trx.selectFrom('checklist_result')
+          .select('result')
+          .where('task_id', '=', exception.taskId)
+          .where('checklist_item_id', '=', item.checklistItemId)
+          .forUpdate()
+          .executeTakeFirst();
+        if (checklistResult?.result === CHECKLIST_RESULTS[0]) continue;
         await trx.insertInto('checklist_result').values({
           task_id: exception.taskId,
           checklist_item_id: item.checklistItemId,

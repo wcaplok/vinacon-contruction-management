@@ -17,7 +17,6 @@ import {
   INSPECTION_REQUEST_STATUSES,
   POINT_TIMINGS,
   SCREENS,
-  TASK_STATUSES,
   TASK_STATUS_LABEL,
   taskDetailSchema,
   type ChecklistResult,
@@ -26,6 +25,7 @@ import {
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../src/api/hooks';
+import { hasRequestableExceptionItem, noEligibleExceptionMessage } from '../../../../src/exception-eligibility';
 import { fmtDateTime } from '../../../../src/format';
 import { useSession } from '../../../../src/session';
 import { Button } from '../../../../src/ui/Button';
@@ -38,8 +38,6 @@ export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M03')!;
 const blockersSchema = z.array(blockerSchema);
 type ChecklistEntry = { result: ChecklistResult | null; note: string };
 const predecessorGroup = CHECKLIST_GROUPS[3];
-const safetyGroup = CHECKLIST_GROUPS[CHECKLIST_GROUPS.length - 1];
-const eligiblePredecessorStatuses = new Set<string>([TASK_STATUSES[4], TASK_STATUSES[6], TASK_STATUSES[7]]);
 
 export default function StartChecklistScreen() {
   const { taskId: rawTaskId } = useLocalSearchParams<{ taskId: string }>();
@@ -158,8 +156,7 @@ export default function StartChecklistScreen() {
     const exceptionAction = task.allowedActions.find((action) => action.action === 'EXCEPTION_REQUEST');
     const withdrawExceptionAction = task.allowedActions.find((action) => action.action === 'EXCEPTION_WITHDRAW');
     const latestException = task.exceptions[0] ?? null;
-    const hasExceptionCandidate = task.checklist.some((item) => item.isMandatory && !item.waived && item.group !== safetyGroup && item.result === CHECKLIST_RESULTS[1])
-      || task.predecessors.some((item) => eligiblePredecessorStatuses.has(item.status));
+    const hasExceptionCandidate = hasRequestableExceptionItem(task, blockers);
   const beforePoints = task.points.filter((point) => point.timing === POINT_TIMINGS[0]);
     const requestDialogPoint = beforePoints.find((point) => point.id === requestPointId) ?? null;
 
@@ -179,6 +176,9 @@ export default function StartChecklistScreen() {
         {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
         {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
         {blockersQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{blockersQuery.error instanceof Error ? blockersQuery.error.message : 'Không tải được điều kiện còn thiếu.'}</Text> : null}
+        {exceptionAction?.enabled && !hasExceptionCandidate && !blockersQuery.isLoading && !blockersQuery.error
+          ? <Text accessibilityLiveRegion="polite" style={styles.warningText}>{noEligibleExceptionMessage(task, blockers)}</Text>
+          : null}
 
         {latestException ? <View style={styles.exceptionSummaryCard}>
           <View style={styles.exceptionSummaryHeader}>
@@ -240,7 +240,21 @@ export default function StartChecklistScreen() {
                           );
                         })}
                       </View>
-                    ) : null}
+                    ) : (
+                      <View style={styles.resultChoices}>
+                        <Text style={styles.secondaryText}>Nếu rà lại thấy điều kiện đã Đạt, ghi nhận kết quả Đạt để cập nhật mục này.</Text>
+                        <Pressable
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: entry.result === CHECKLIST_RESULTS[0] }}
+                          onPress={() => updateEntry(item.itemId, { result: CHECKLIST_RESULTS[0] })}
+                          style={[styles.resultChoice, entry.result === CHECKLIST_RESULTS[0] && styles.resultChoiceSelected]}
+                        >
+                          <Text style={[styles.resultChoiceText, entry.result === CHECKLIST_RESULTS[0] && styles.resultChoiceTextSelected]}>
+                            {CHECKLIST_RESULT_LABEL[CHECKLIST_RESULTS[0]]}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    )}
                     <View style={styles.itemActions}>
                       <Pressable accessibilityRole="button" onPress={() => setExpandedNotes((current) => ({ ...current, [item.itemId]: !current[item.itemId] }))}>
                         <Text style={styles.link}>{expandedNotes[item.itemId] ? 'Ẩn ghi chú' : 'Ghi chú'}</Text>

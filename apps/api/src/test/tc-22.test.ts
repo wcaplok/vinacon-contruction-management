@@ -153,7 +153,7 @@ describe('TC-22: Rà checklist điều kiện bắt đầu (FR-22)', () => {
     expect(auditLogs.length).toBeGreaterThanOrEqual(detailBefore.body.checklist.length + 1);
   });
 
-  it('bảo toàn waived_by_exception_id khi lưu lại checklist và chặn khi khác trạng thái ACCEPTED hoặc sai quyền', async () => {
+  it('giữ dấu miễn khi ghi Chưa đạt, bỏ dấu miễn khi ghi Đạt và chặn sai trạng thái hoặc quyền', async () => {
     const suffix = String(Date.now());
     const setup = await prepare(suffix);
     const taskId = await createTask(setup.coordinator, setup.areaId, setup.workTypeId, `Bảo toàn miễn & chặn ${suffix}`, []);
@@ -257,6 +257,19 @@ describe('TC-22: Rà checklist điều kiện bắt đầu (FR-22)', () => {
       waivedByExceptionId: String(exceptionId),
       note: 'Ghi chú bổ sung sau khi được miễn',
     });
+
+    const savePass = await cmd(setup.leader, 'CHECKLIST_SAVE', {
+      taskId,
+      items: [{ checklistItemId: siteItem.itemId, result: 'PASS', note: 'Đã rà lại và điều kiện đã Đạt' }],
+    });
+    expect(savePass.response.status).toBe(200);
+    const rowAfterPass = await db
+      .selectFrom('checklist_result')
+      .select(['result', 'waived_by_exception_id as waivedByExceptionId', 'note'])
+      .where('task_id', '=', String(taskId))
+      .where('checklist_item_id', '=', String(siteItem.itemId))
+      .executeTakeFirstOrThrow();
+    expect(rowAfterPass).toMatchObject({ result: 'PASS', waivedByExceptionId: null, note: 'Đã rà lại và điều kiện đã Đạt' });
   });
 });
 

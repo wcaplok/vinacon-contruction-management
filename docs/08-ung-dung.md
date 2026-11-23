@@ -109,6 +109,8 @@ Mã màu trên là giá trị khởi đầu; nếu kiểu màu trong Figma khác
 
 Web có 37 vị trí hiển thị bảng nghiệp vụ, gồm 35 bảng TP-10 và hai bảng Tiến độ, Nhật ký trong chi tiết Công việc. Mỗi vị trí tính một lần, kể cả bảng trong hộp thoại hoặc chỉ xuất hiện sau khi lọc. Các chế độ xem dùng chung một bảng tính một lần. Hai ví dụ trong trang trưng bày thành phần nằm ngoài tổng này. Mobile dùng thẻ và dòng tóm tắt, có 0 bảng có tiêu đề cột.
 
+Khi các cột rộng hơn khung, thanh cuộn ngang xuất hiện ở đáy bảng. Người dùng có thể kéo thanh bằng chuột, vuốt ngang hoặc dùng phím mũi tên khi bảng có tiêu điểm. Hai bảng Tiến độ và Nhật ký ở MH-W16 dùng cùng cách cuộn.
+
 Trong bản trước thay đổi, 25 bảng hỗ trợ tăng và giảm. Cả 25 nay có thể trở về mặc định bằng lần nhấn thứ ba. Hai tam giác xám chỉ cột có thể sắp xếp, một tam giác hướng lên hoặc xuống chỉ cột và chiều đang chọn. Cột thao tác hoặc cột tĩnh không hiện biểu tượng.
 
 | Các bảng có tiêu đề sắp xếp | Số bảng | Thứ tự mặc định sau lần nhấn thứ ba |

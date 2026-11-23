@@ -1,0 +1,35 @@
+.vinacon-table-scroll {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.vinacon-table-scroll:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: -2px;
+}
+
+.vinacon-table-scroll::-webkit-scrollbar {
+  height: 14px;
+}
+
+.vinacon-table-scroll::-webkit-scrollbar-track {
+  background: #f3f4f6;
+}
+
+.vinacon-table-scroll::-webkit-scrollbar-thumb {
+  background: #737373;
+  border: 2px solid #f3f4f6;
+  border-radius: 7px;
+}
+
+.vinacon-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: #525252;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .vinacon-table-scroll {
+    scrollbar-color: #737373 #f3f4f6;
+  }
+}

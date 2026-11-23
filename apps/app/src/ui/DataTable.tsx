@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { TableScrollView } from './TableScrollView';
 import { color, font } from './theme';
 import { getNextTableSort, sortTableRows, type TableSort, type TableSortValue } from './table-sort';
 
@@ -96,7 +97,7 @@ export function DataTable<T>({
 
   return (
     <View onLayout={measureTable} style={styles.container}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <TableScrollView>
       <View role={isWeb ? 'table' : undefined} style={{ width: resolvedTableWidth }}>
         <View role={isWeb ? 'row' : undefined} style={styles.headerRow}>
           {columns.map((column, columnIndex) => {
@@ -131,15 +132,13 @@ export function DataTable<T>({
           </View>
           ) : renderedRows}
       </View>
-      </ScrollView>
+      </TableScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { width: '100%', minWidth: 0, flexShrink: 1 },
-  scrollView: { width: '100%', minWidth: 0, flexGrow: 1, flexShrink: 1 },
-  scrollContent: { alignItems: 'flex-start' },
   headerRow: { minHeight: 40, flexDirection: 'row', alignItems: 'stretch' },
   headerCell: { justifyContent: 'center', backgroundColor: color.bgMuted },
   headerText: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },

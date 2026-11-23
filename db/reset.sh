@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tạo lại CSDL dev: 001 → 002 → seed → comments, rồi tạo vai trò đăng nhập của API.
+# Tạo lại CSDL kiểm thử: 001 → 002 → migrations tăng dần → seed → comments; cuối cùng tạo vai trò đăng nhập API.
 # Biến: OWNER_URL (chủ sở hữu, mặc định theo docker-compose), API_PASSWORD (mặc định dev)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -21,7 +21,7 @@ else
   psql_owner() { docker compose exec -T db psql -U "$OWNER_USER" -d "$DB" -v ON_ERROR_STOP=1 -q "$@"; }
 fi
 
-for f in migrations/001_schema.sql migrations/002_truoc_lap_trinh.sql migrations/003_nguong_sap_den_han_theo_cong_viec.sql seed.sql comments.sql; do
+for f in migrations/001_schema.sql migrations/002_truoc_lap_trinh.sql migrations/003_nguong_sap_den_han_theo_cong_viec.sql migrations/004_quan_ly_danh_muc_nghe.sql seed.sql comments.sql; do
   echo "→ $f"
   if command -v psql >/dev/null 2>&1; then
     psql_owner -o /dev/null -f "$f"

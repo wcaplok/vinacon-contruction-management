@@ -8,7 +8,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | FR-02 | `ACCOUNT_CREATE`, `ACCOUNT_UPDATE`, `ACCOUNT_LOCK`, `ACCOUNT_UNLOCK` | `ACCOUNTS`, `ACCOUNT_HOLDINGS` | MH-W01 | TC-02 (`apps/api/src/test/tc-02.test.ts`) |
 | FR-03 | `AUTH_CHANGE_PASSWORD`, `ACCOUNT_RESET_PASSWORD` | — | MH-C02, MH-W01 | TC-03 (`apps/api/src/test/tc-03.test.ts`) |
 | FR-04 | authz/authorize.ts, authz/scopes.ts (mọi lệnh, truy vấn) | `ME` | — | TC-04 (`apps/api/src/test/tc-04.test.ts`) |
-| FR-05 | `CREW_CREATE`, `CREW_UPDATE`, `CREW_DEACTIVATE`, `CREW_REACTIVATE` | `TRADES`, `ACCOUNT_OPTIONS`, `CREWS` | MH-W02 | TC-05 (`apps/api/src/test/tc-05.test.ts`) |
+| FR-05 | `CREW_CREATE`, `CREW_UPDATE`, `CREW_DEACTIVATE`, `CREW_REACTIVATE`, `TRADE_CREATE`, `TRADE_UPDATE`, `TRADE_DELETE` | `TRADES`, `ACCOUNT_OPTIONS`, `CREWS` | MH-W02 | TC-05 (`apps/api/src/test/tc-05.test.ts`) |
 | FR-06 | `CREW_MEMBER_ADD`, `CREW_MEMBER_LEAVE`, `CREW_MEMBER_RETURN`, `CREW_MEMBER_EDIT` | `CREW_PROFILE`, `CREW_MEMBERS` | MH-W03, MH-M12 | TC-06 (`apps/api/src/test/tc-06.test.ts`) |
 | FR-07 | `CREW_CHANGE_LEADER` | `ACCOUNT_OPTIONS`, `CREW_PROFILE` | MH-W03 | TC-07 (`apps/api/src/test/tc-07.test.ts`) |
 | FR-08 | — | `CREWS`, `CREW_PROFILE` | MH-W02, MH-W03 | TC-08 (`apps/api/src/test/tc-08.test.ts`) |
@@ -108,7 +108,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | MH-C02 | Tài khoản của tôi | W+M | QTV, QLDA, ĐPV, QC, TT | `/account` | ME | AUTH_CHANGE_PASSWORD, AUTH_LOGOUT, AUTH_LOGIN |
 | MH-C03 | Thông báo | W+M | QTV, QLDA, ĐPV, QC, TT | `/notifications` | NOTIFICATIONS | NOTIFICATION_MARK_READ, NOTIFICATION_MARK_ALL_READ |
 | MH-W01 | Tài khoản | W | QTV | `/web/accounts` | ACCOUNTS, ACCOUNT_HOLDINGS | ACCOUNT_CREATE, ACCOUNT_UPDATE, ACCOUNT_LOCK, ACCOUNT_UNLOCK, ACCOUNT_RESET_PASSWORD |
-| MH-W02 | Tổ | W | QTV, QLDA, ĐPV | `/web/crews` | CREWS, TRADES, ACCOUNT_OPTIONS | CREW_CREATE, CREW_UPDATE, CREW_DEACTIVATE, CREW_REACTIVATE |
+| MH-W02 | Tổ | W | QTV, QLDA, ĐPV | `/web/crews` | CREWS, TRADES, ACCOUNT_OPTIONS | CREW_CREATE, CREW_UPDATE, CREW_DEACTIVATE, CREW_REACTIVATE, TRADE_CREATE, TRADE_UPDATE, TRADE_DELETE |
 | MH-W03 | Hồ sơ Tổ | W | QTV, QLDA, ĐPV | `/web/crews/[crewId]` | CREW_PROFILE, ACCOUNT_OPTIONS | CREW_CHANGE_LEADER, CREW_MEMBER_ADD, CREW_MEMBER_LEAVE, CREW_MEMBER_RETURN, CREW_MEMBER_EDIT |
 | MH-W04 | Danh sách dự án | W | QTV | `/web/projects` | PROJECTS, PROJECT_MEMBERS, ACCOUNT_OPTIONS | PROJECT_CREATE, PROJECT_REPLACE_MANAGER |
 | MH-W05 | Lịch sử thay đổi | W | QTV, QLDA, ĐPV | `/web/audit-log` | AUDIT_LOG |  |

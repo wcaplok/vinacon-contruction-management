@@ -39,6 +39,7 @@ const constraintMessages: Record<string, string> = {
   ck_account_phone: 'Số điện thoại gồm 9–15 chữ số',
   ck_account_status: 'Trạng thái tài khoản không hợp lệ',
   uq_crew_code: 'Mã đã có, chọn mã khác',
+  uq_trade_name: 'Tên nghề đã tồn tại.',
   uq_crew_one_leader: 'Tổ đã có Tổ trưởng hiệu lực',
   ck_crew_status: 'Trạng thái Tổ không hợp lệ',
   ck_crew_member_role: 'Vai trò thành viên Tổ không hợp lệ',

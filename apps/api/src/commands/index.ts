@@ -10,6 +10,9 @@ import { CREW_CREATE } from './CREW_CREATE';
 import { CREW_DEACTIVATE } from './CREW_DEACTIVATE';
 import { CREW_REACTIVATE } from './CREW_REACTIVATE';
 import { CREW_UPDATE } from './CREW_UPDATE';
+import { TRADE_CREATE } from './TRADE_CREATE';
+import { TRADE_UPDATE } from './TRADE_UPDATE';
+import { TRADE_DELETE } from './TRADE_DELETE';
 import { CREW_MEMBER_ADD } from './CREW_MEMBER_ADD';
 import { CREW_MEMBER_LEAVE } from './CREW_MEMBER_LEAVE';
 import { CREW_MEMBER_RETURN } from './CREW_MEMBER_RETURN';
@@ -106,6 +109,9 @@ export const commandHandlers: CommandHandlerTable = {
   CREW_UPDATE,
   CREW_DEACTIVATE,
   CREW_REACTIVATE,
+  TRADE_CREATE,
+  TRADE_UPDATE,
+  TRADE_DELETE,
   CREW_MEMBER_ADD,
   CREW_MEMBER_LEAVE,
   CREW_MEMBER_RETURN,

@@ -60,7 +60,7 @@ services:
 volumes: { dbdata: {} }
 ```
 
-`db/reset.sh`: xóa và tạo lại CSDL, chạy `001_schema.sql`, `002_truoc_lap_trinh.sql`, `seed.sql`, `comments.sql` bằng `psql -v ON_ERROR_STOP=1`, rồi tạo vai trò đăng nhập `vinacon_api` (docs/02 mục 7). `db/test.sh`: `cat db/test.sql db/test_002.sql | psql …` (một phiên) và báo số ĐẠT, KHÔNG ĐẠT.
+`db/reset.sh`: xóa và tạo lại CSDL kiểm thử, chạy lần lượt các migration trong `db/migrations/` (001 → 004), `seed.sql`, `comments.sql` bằng `psql -v ON_ERROR_STOP=1`, rồi tạo vai trò đăng nhập `vinacon_api` (docs/02 mục 7). `db/test.sh`: `cat db/test.sql db/test_002.sql | psql …` (một phiên) và báo số ĐẠT, KHÔNG ĐẠT. Không chạy `db:reset` trên production.
 
 ## 4. Biến môi trường (`.env.example`)
 
@@ -86,7 +86,7 @@ Lệnh `pnpm dev:api` tự đọc tệp `.env` ở gốc dự án bằng Node. C
 ```bash
 pnpm i
 docker compose up -d db
-pnpm db:reset && pnpm db:test          # 76/76 ĐẠT
+pnpm db:reset && pnpm db:test          # kiểm chứng lược đồ và quyền CSDL
 pnpm db:types
 pnpm dev:api                            # http://localhost:3000/api/v1/health
 pnpm dev:app                            # w: Web; a: Android
@@ -109,6 +109,7 @@ pnpm dev:app                            # w: Web; a: Android
 - API (Render): https://vinacon-api.onrender.com; kiểm tra sức khỏe tại `/health`. `WEB_ORIGIN` được đặt theo origin của Web. Gói Render Free có thể cold-start sau thời gian nhàn rỗi.
 - Khi cấu hình service trực tiếp trong Render Dashboard, đặt Start Command là `pnpm --filter @vinacon/api start` như trong `render.yaml`. Lệnh này dùng `tsx` để Node phân giải các import của bản build.
 - CSDL (Render PostgreSQL 16): dịch vụ `vinacon-db`, database `vinacon_db`; ứng dụng kết nối bằng `DATABASE_URL` lưu trong biến môi trường của service API. Không đưa connection string hoặc credential vào GitHub.
+- Trước khi áp migration production, tạo backup PostgreSQL Render và xác minh có thể đọc danh sách nội dung backup; áp dụng migration tăng dần bằng quyền chủ sở hữu, không chạy `db:reset` trên production.
 - Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Mã nguồn đang chuẩn bị phiên bản `1.0.8` (`versionCode` 10); APK cài nội bộ gần nhất là [GitHub Release v1.0.7](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.7). APK `v1.0.8` đang chờ lượt build EAS kế tiếp.
 
 ### Lưu ảnh kiểm trên Cloudinary

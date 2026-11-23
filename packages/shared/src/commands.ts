@@ -238,6 +238,9 @@ export const COMMANDS = {
   CREW_UPDATE: def({ title: 'Sửa Tổ', fr: ['FR-05'], method: 'PATCH', path: '/crews/:crewId', actors: ADMIN, input: z.object({ crewId: id, name: text(100).optional(), tradeId: id.optional(), note: optText(255) }), dbActions: ['CREW_UPDATE'], events: [] }),
   CREW_DEACTIVATE: def({ title: 'Ngừng hoạt động Tổ', fr: ['FR-05'], method: 'POST', path: '/crews/:crewId/deactivate', actors: ADMIN, input: z.object({ crewId: id }), dbActions: ['CREW_DEACTIVATE'], events: [], notes: 'Bị chặn thì trả BLOCKED kèm crew_open_tasks().' }),
   CREW_REACTIVATE: def({ title: 'Kích hoạt lại Tổ', fr: ['FR-05'], method: 'POST', path: '/crews/:crewId/reactivate', actors: ADMIN, input: z.object({ crewId: id }), dbActions: ['CREW_REACTIVATE'], events: [] }),
+  TRADE_CREATE: def({ title: 'Thêm nghề', fr: ['FR-05'], method: 'POST', path: '/trades', actors: ADMIN, input: z.object({ name: text(50) }), dbActions: ['TRADE_CREATE'], events: [] }),
+  TRADE_UPDATE: def({ title: 'Sửa nghề', fr: ['FR-05'], method: 'PATCH', path: '/trades/:tradeId', actors: ADMIN, input: z.object({ tradeId: id, name: text(50) }), dbActions: ['TRADE_UPDATE'], events: [] }),
+  TRADE_DELETE: def({ title: 'Xóa nghề', fr: ['FR-05'], method: 'DELETE', path: '/trades/:tradeId', actors: ADMIN, input: z.object({ tradeId: id }), dbActions: ['TRADE_DELETE'], events: [], notes: 'Chỉ xóa khi chưa có Tổ hoặc Loại công việc nào dùng nghề; nếu còn được dùng thì trả BLOCKED kèm số lượng từng loại.' }),
   CREW_CHANGE_LEADER: def({
     title: 'Đổi Tổ trưởng',
     fr: ['FR-07'],

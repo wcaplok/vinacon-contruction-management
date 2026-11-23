@@ -67,6 +67,13 @@ export default function CrewsScreen() {
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<TableSort | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [showTradeCatalog, setShowTradeCatalog] = useState(false);
+  const [tradeCatalogFromCreate, setTradeCatalogFromCreate] = useState(false);
+  const [tradeName, setTradeName] = useState('');
+  const [editingTradeId, setEditingTradeId] = useState<number | null>(null);
+  const [tradeFormError, setTradeFormError] = useState<string | null>(null);
+  const [tradeNotice, setTradeNotice] = useState<string | null>(null);
+  const [pendingTradeDelete, setPendingTradeDelete] = useState<{ id: number; name: string } | null>(null);
   const [selectedCrew, setSelectedCrew] = useState<CrewRow | null>(null);
   const [showEdit, setShowEdit] = useState(false);
   const [confirmAction, setConfirmAction] = useState<'deactivate' | 'reactivate' | null>(null);
@@ -109,6 +116,9 @@ export default function CrewsScreen() {
   const updateCrew = useCmd('CREW_UPDATE', { invalidate: ['CREWS'] });
   const deactivateCrew = useCmd('CREW_DEACTIVATE', { invalidate: ['CREWS'] });
   const reactivateCrew = useCmd('CREW_REACTIVATE', { invalidate: ['CREWS'] });
+  const createTrade = useCmd('TRADE_CREATE', { invalidate: ['TRADES'] });
+  const updateTrade = useCmd('TRADE_UPDATE', { invalidate: ['TRADES', 'CREWS', 'CREW_PROFILE', 'PROJECT_CREWS', 'CREW_LOAD'] });
+  const deleteTrade = useCmd('TRADE_DELETE', { invalidate: ['TRADES'] });
 
   const tradeFilterOptions = useMemo(() => [
     { value: 'ALL', label: 'Tất cả' },
@@ -128,6 +138,8 @@ export default function CrewsScreen() {
     setMessage(null);
     setShowCreate(true);
     setShowEdit(false);
+    setShowTradeCatalog(false);
+    setTradeCatalogFromCreate(false);
     setSelectedCrew(null);
     createForm.reset({ code: '', name: '', tradeId: 0, leaderAccountId: 0, note: '' });
   }
@@ -137,14 +149,95 @@ export default function CrewsScreen() {
     setSelectedCrew(crew);
     setShowEdit(true);
     setShowCreate(false);
+    setShowTradeCatalog(false);
+    setTradeCatalogFromCreate(false);
     updateForm.reset({ name: crew.name, tradeId: crew.tradeId, note: crew.note ?? '' });
   }
 
   function closeForm() {
     setShowCreate(false);
     setShowEdit(false);
+    setShowTradeCatalog(false);
+    setTradeCatalogFromCreate(false);
     setSelectedCrew(null);
     setMessage(null);
+  }
+
+  function openTradeCatalog(fromCreate: boolean) {
+    setTradeCatalogFromCreate(fromCreate);
+    setTradeFormError(null);
+    setTradeNotice(null);
+    setEditingTradeId(null);
+    setTradeName('');
+    setShowTradeCatalog(true);
+  }
+
+  function closeTradeCatalog() {
+    setShowTradeCatalog(false);
+    setTradeFormError(null);
+    setTradeNotice(null);
+    setEditingTradeId(null);
+    setTradeName('');
+    if (!tradeCatalogFromCreate) setShowCreate(false);
+    setTradeCatalogFromCreate(false);
+  }
+
+  function startEditTrade(trade: { id: number; name: string }) {
+    setEditingTradeId(trade.id);
+    setTradeName(trade.name);
+    setTradeFormError(null);
+    setTradeNotice(null);
+  }
+
+  async function saveTrade() {
+    const name = tradeName.trim();
+    setTradeFormError(null);
+    setTradeNotice(null);
+    if (!name) {
+      setTradeFormError('Bắt buộc nhập tên nghề.');
+      return;
+    }
+    if (name.length > 50) {
+      setTradeFormError('Tên nghề tối đa 50 ký tự.');
+      return;
+    }
+    try {
+      if (editingTradeId !== null) {
+        await updateTrade.mutateAsync({ tradeId: editingTradeId, name });
+        setEditingTradeId(null);
+        setTradeName('');
+        return;
+      }
+      const created = z.object({ id: z.number() }).parse(await createTrade.mutateAsync({ name }));
+      if (showCreate) createForm.setValue('tradeId', created.id, { shouldDirty: true, shouldValidate: true });
+      closeTradeCatalog();
+    } catch (error) {
+      if (error instanceof ApiClientError && error.body.error.rule === 'uq_trade_name') {
+        setTradeFormError('Tên nghề đã tồn tại.');
+      } else {
+        setTradeNotice(error instanceof Error ? error.message : 'Không thể lưu nghề.');
+      }
+    }
+  }
+
+  async function confirmTradeDelete() {
+    if (!pendingTradeDelete) return;
+    const deletedTradeId = pendingTradeDelete.id;
+    try {
+      await deleteTrade.mutateAsync({ tradeId: deletedTradeId });
+      if (createForm.getValues('tradeId') === deletedTradeId) {
+        createForm.setValue('tradeId', 0, { shouldDirty: true, shouldValidate: true });
+      }
+      if (editingTradeId === deletedTradeId) {
+        setEditingTradeId(null);
+        setTradeName('');
+      }
+      setTradeNotice(null);
+      setPendingTradeDelete(null);
+    } catch (error) {
+      setTradeNotice(error instanceof Error ? error.message : 'Không thể xóa nghề.');
+      setPendingTradeDelete(null);
+    }
   }
 
   function openStatusConfirmation(crew: CrewRow, action: 'deactivate' | 'reactivate') {
@@ -255,7 +348,10 @@ export default function CrewsScreen() {
     <ScrollView contentContainerStyle={styles.page}>
       <View style={[styles.heading, isPhone && styles.headingPhone]}>
         <Text style={styles.title}>{SCREEN?.name ?? 'Tổ'}</Text>
-        {isAdmin ? <Pressable accessibilityRole="button" onPress={startCreate} style={[styles.createButton, isPhone && styles.createButtonPhone]}><Text style={styles.createButtonText}>{COMMANDS.CREW_CREATE.title}</Text></Pressable> : null}
+        {isAdmin ? <View style={[styles.headingActions, isPhone && styles.headingActionsPhone]}>
+          <Pressable accessibilityRole="button" onPress={() => openTradeCatalog(false)} style={styles.catalogButton}><Text style={styles.catalogButtonText}>Danh mục nghề</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={startCreate} style={[styles.createButton, isPhone && styles.createButtonPhone]}><Text style={styles.createButtonText}>{COMMANDS.CREW_CREATE.title}</Text></Pressable>
+        </View> : null}
       </View>
 
       <View style={styles.filters}>
@@ -330,42 +426,91 @@ export default function CrewsScreen() {
         onClose={() => setRefusal(null)}
       />
 
-      <Modal transparent visible={showCreate || showEdit} animationType="fade" onRequestClose={closeForm}>
+      <Modal transparent visible={showCreate || showEdit || showTradeCatalog} animationType="fade" onRequestClose={showTradeCatalog ? closeTradeCatalog : closeForm}>
         <View style={[styles.overlay, isPhone && styles.overlayPhone]}>
           <View style={[styles.dialog, isPhone && styles.dialogPhone]}>
-            <Text style={styles.dialogTitle}>{showCreate ? COMMANDS.CREW_CREATE.title : `${COMMANDS.CREW_UPDATE.title} ${selectedCrew?.code ?? ''}`}</Text>
-            <ScrollView style={styles.formFields} contentContainerStyle={styles.formFieldsContent} keyboardShouldPersistTaps="handled">
-              {showCreate ? <Controller control={createForm.control} name="code" render={({ field, fieldState }) => <Field label="Mã Tổ" required placeholder="Nhập mã" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} />} /> : (
-                <View style={styles.formField}><Text style={styles.formLabel}>Mã Tổ</Text><TextInput editable={false} value={selectedCrew?.code ?? ''} style={[styles.modalInput, styles.disabledInput]} /></View>
-              )}
-              {showCreate ? <Controller control={createForm.control} name="name" render={({ field, fieldState }) => <Field label="Tên Tổ" required placeholder="Nhập tên" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} />} /> : null}
-              {showEdit ? <Controller control={updateForm.control} name="name" render={({ field, fieldState }) => <Field label="Tên Tổ" required placeholder="Nhập tên" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} />} /> : null}
-              {showCreate ? <Controller control={createForm.control} name="tradeId" render={({ field, fieldState }) => <SelectField label="Nghề" required value={field.value ? String(field.value) : ''} options={tradeOptions} placeholder="Chọn nghề" onChange={(value) => field.onChange(Number(value))} error={fieldState.error?.message} />} /> : null}
-              {showEdit ? <Controller control={updateForm.control} name="tradeId" render={({ field, fieldState }) => <SelectField label="Nghề" required value={field.value ? String(field.value) : ''} options={tradeOptions} placeholder="Chọn nghề" onChange={(value) => field.onChange(Number(value))} error={fieldState.error?.message} />} /> : null}
-              {showCreate ? <Controller control={createForm.control} name="note" render={({ field, fieldState }) => <Field label="Ghi chú" placeholder="Nhập ghi chú" value={field.value ?? ''} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} multiline />} /> : null}
-              {showEdit ? <Controller control={updateForm.control} name="note" render={({ field, fieldState }) => <Field label="Ghi chú" placeholder="Nhập ghi chú" value={field.value ?? ''} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} multiline />} /> : null}
-              {showCreate ? <>
-                <Controller control={createForm.control} name="leaderAccountId" render={({ field, fieldState }) => <SelectField label="Tổ trưởng" required value={field.value ? String(field.value) : ''} options={leaderOptions} placeholder="Chọn tài khoản đang Hoạt động" onChange={(value) => field.onChange(Number(value))} error={fieldState.error?.message} />} />
-                {accountOptionsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{accountOptionsQuery.error instanceof Error ? accountOptionsQuery.error.message : 'Không tải được tài khoản.'}</Text> : null}
-                <Pressable accessibilityRole="link" onPress={() => { closeForm(); router.push('/web/accounts' as never); }}><Text style={styles.accountLink}>Chưa có tài khoản cho Tổ trưởng? Tạo tài khoản ›</Text></Pressable>
-              </> : null}
-              {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
-            </ScrollView>
-            <Text style={styles.formNote}>{showCreate
-              ? 'Tổ lập ở cấp công ty, không gắn dự án; chọn Tổ vào dự án ở màn hình Tổ tham gia.'
-              : 'Mã Tổ không sửa được. Đổi Tổ trưởng làm ở hồ sơ Tổ. Mỗi lần sửa được ghi vào lịch sử thay đổi.'}</Text>
-            <View style={styles.dialogActions}>
-              <Pressable accessibilityRole="button" onPress={closeForm} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Quay lại</Text></Pressable>
-              <Pressable
-                accessibilityRole="button"
-                disabled={createCrew.isPending || updateCrew.isPending || trades.length === 0 || (showCreate && accountOptionsQuery.isLoading)}
-                onPress={showCreate ? createForm.handleSubmit(saveCreate) : updateForm.handleSubmit(saveUpdate)}
-                style={[styles.primaryButton, (createCrew.isPending || updateCrew.isPending) && styles.disabled]}
-              ><Text style={styles.primaryButtonText}>{createCrew.isPending || updateCrew.isPending ? 'Đang lưu…' : 'Lưu'}</Text></Pressable>
-            </View>
+            {showTradeCatalog ? <>
+              <Text style={styles.dialogTitle}>Danh mục nghề</Text>
+              <ScrollView style={styles.formFields} contentContainerStyle={styles.formFieldsContent} keyboardShouldPersistTaps="handled">
+                <Field
+                  label={editingTradeId === null ? 'Thêm nghề' : 'Sửa tên nghề'}
+                  required
+                  placeholder="Nhập tên nghề"
+                  value={tradeName}
+                  onChangeText={(value) => { setTradeName(value); setTradeFormError(null); }}
+                  maxLength={50}
+                  error={tradeFormError ?? undefined}
+                />
+                <View style={styles.dialogActions}>
+                  {editingTradeId !== null ? <Pressable accessibilityRole="button" onPress={() => { setEditingTradeId(null); setTradeName(''); setTradeFormError(null); }} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Hủy sửa</Text></Pressable> : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={createTrade.isPending || updateTrade.isPending}
+                    onPress={() => void saveTrade()}
+                    style={[styles.primaryButton, (createTrade.isPending || updateTrade.isPending) && styles.disabled]}
+                  ><Text style={styles.primaryButtonText}>{createTrade.isPending || updateTrade.isPending ? 'Đang lưu…' : editingTradeId === null ? 'Thêm nghề' : 'Lưu tên mới'}</Text></Pressable>
+                </View>
+                {tradeNotice ? <Text accessibilityRole="alert" style={styles.error}>{tradeNotice}</Text> : null}
+                <Text style={styles.formLabel}>Các nghề</Text>
+                {tradesQuery.isLoading ? <Text style={styles.formNote}>Đang tải danh mục nghề…</Text> : null}
+                {!tradesQuery.isLoading && trades.length === 0 ? <Text style={styles.formNote}>Chưa có nghề.</Text> : null}
+                {trades.map((trade) => <View key={trade.id} style={styles.tradeRow}>
+                  <Text style={styles.tradeName} numberOfLines={2}>{trade.name}</Text>
+                  <View style={styles.tradeActions}>
+                    <Pressable accessibilityRole="button" onPress={() => startEditTrade(trade)}><Text style={styles.rowAction}>Sửa</Text></Pressable>
+                    <Pressable accessibilityRole="button" onPress={() => { setTradeNotice(null); setPendingTradeDelete(trade); }}><Text style={styles.deleteAction}>Xóa</Text></Pressable>
+                  </View>
+                </View>)}
+              </ScrollView>
+              <View style={styles.dialogActions}>
+                <Pressable accessibilityRole="button" onPress={closeTradeCatalog} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>{tradeCatalogFromCreate ? 'Quay lại Tạo Tổ' : 'Đóng'}</Text></Pressable>
+              </View>
+            </> : <>
+              <Text style={styles.dialogTitle}>{showCreate ? COMMANDS.CREW_CREATE.title : `${COMMANDS.CREW_UPDATE.title} ${selectedCrew?.code ?? ''}`}</Text>
+              <ScrollView style={styles.formFields} contentContainerStyle={styles.formFieldsContent} keyboardShouldPersistTaps="handled">
+                {showCreate ? <Controller control={createForm.control} name="code" render={({ field, fieldState }) => <Field label="Mã Tổ" required placeholder="Nhập mã" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} />} /> : (
+                  <View style={styles.formField}><Text style={styles.formLabel}>Mã Tổ</Text><TextInput editable={false} value={selectedCrew?.code ?? ''} style={[styles.modalInput, styles.disabledInput]} /></View>
+                )}
+                {showCreate ? <Controller control={createForm.control} name="name" render={({ field, fieldState }) => <Field label="Tên Tổ" required placeholder="Nhập tên" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} />} /> : null}
+                {showEdit ? <Controller control={updateForm.control} name="name" render={({ field, fieldState }) => <Field label="Tên Tổ" required placeholder="Nhập tên" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} />} /> : null}
+                {showCreate ? <View style={styles.tradeFieldBlock}>
+                  <Controller control={createForm.control} name="tradeId" render={({ field, fieldState }) => <SelectField label="Nghề" required value={field.value ? String(field.value) : ''} options={tradeOptions} placeholder="Chọn nghề" onChange={(value) => field.onChange(Number(value))} error={fieldState.error?.message} />} />
+                  <Pressable accessibilityRole="link" onPress={() => openTradeCatalog(true)}><Text style={styles.accountLink}>Thêm nghề</Text></Pressable>
+                </View> : null}
+                {showEdit ? <Controller control={updateForm.control} name="tradeId" render={({ field, fieldState }) => <SelectField label="Nghề" required value={field.value ? String(field.value) : ''} options={tradeOptions} placeholder="Chọn nghề" onChange={(value) => field.onChange(Number(value))} error={fieldState.error?.message} />} /> : null}
+                {showCreate ? <Controller control={createForm.control} name="note" render={({ field, fieldState }) => <Field label="Ghi chú" placeholder="Nhập ghi chú" value={field.value ?? ''} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} multiline />} /> : null}
+                {showEdit ? <Controller control={updateForm.control} name="note" render={({ field, fieldState }) => <Field label="Ghi chú" placeholder="Nhập ghi chú" value={field.value ?? ''} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} multiline />} /> : null}
+                {showCreate ? <>
+                  <Controller control={createForm.control} name="leaderAccountId" render={({ field, fieldState }) => <SelectField label="Tổ trưởng" required value={field.value ? String(field.value) : ''} options={leaderOptions} placeholder="Chọn tài khoản đang Hoạt động" onChange={(value) => field.onChange(Number(value))} error={fieldState.error?.message} />} />
+                  {accountOptionsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{accountOptionsQuery.error instanceof Error ? accountOptionsQuery.error.message : 'Không tải được tài khoản.'}</Text> : null}
+                  <Pressable accessibilityRole="link" onPress={() => { closeForm(); router.push('/web/accounts' as never); }}><Text style={styles.accountLink}>Chưa có tài khoản cho Tổ trưởng? Tạo tài khoản ›</Text></Pressable>
+                </> : null}
+                {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
+              </ScrollView>
+              <Text style={styles.formNote}>{showCreate
+                ? 'Tổ lập ở cấp công ty, không gắn dự án; chọn Tổ vào dự án ở màn hình Tổ tham gia.'
+                : 'Mã Tổ không sửa được. Đổi Tổ trưởng làm ở hồ sơ Tổ. Mỗi lần sửa được ghi vào lịch sử thay đổi.'}</Text>
+              <View style={styles.dialogActions}>
+                <Pressable accessibilityRole="button" onPress={closeForm} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Quay lại</Text></Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={createCrew.isPending || updateCrew.isPending || trades.length === 0 || (showCreate && accountOptionsQuery.isLoading)}
+                  onPress={showCreate ? createForm.handleSubmit(saveCreate) : updateForm.handleSubmit(saveUpdate)}
+                  style={[styles.primaryButton, (createCrew.isPending || updateCrew.isPending) && styles.disabled]}
+                ><Text style={styles.primaryButtonText}>{createCrew.isPending || updateCrew.isPending ? 'Đang lưu…' : 'Lưu'}</Text></Pressable>
+              </View>
+            </>}
           </View>
         </View>
       </Modal>
+      <ConfirmDialog
+        visible={Boolean(pendingTradeDelete)}
+        title={pendingTradeDelete ? `Xóa nghề “${pendingTradeDelete.name}”?` : 'Xóa nghề'}
+        message="Chỉ xóa được khi chưa có Tổ hoặc Loại công việc nào sử dụng nghề này."
+        confirmLabel="Xóa nghề"
+        onCancel={() => setPendingTradeDelete(null)}
+        onConfirm={() => void confirmTradeDelete()}
+      />
     </ScrollView>
   );
 }
@@ -374,10 +519,14 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, width: '100%', gap: 16, paddingBottom: 48, backgroundColor: '#FFFFFF' },
   heading: { width: '100%', minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   headingPhone: { alignItems: 'stretch', flexDirection: 'column' },
+  headingActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headingActionsPhone: { width: '100%' },
   title: { color: '#1A1A1A', fontFamily: 'Arial', fontSize: 20, lineHeight: 28, fontWeight: '600' },
   createButton: { minHeight: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 8, backgroundColor: '#1D4ED8' },
-  createButtonPhone: { width: '100%' },
+  createButtonPhone: { flex: 1 },
   createButtonText: { color: '#FFFFFF', fontFamily: 'Arial', fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  catalogButton: { minHeight: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF' },
+  catalogButtonText: { color: '#1A1A1A', fontFamily: 'Arial', fontSize: 14, lineHeight: 20, fontWeight: '600' },
   filters: { width: '100%', flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 },
   filterGroup: { width: 200, gap: 6 },
   filterGroupFull: { width: '100%' },
@@ -406,6 +555,11 @@ const styles = StyleSheet.create({
   modalInput: { minHeight: 48, paddingVertical: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, color: '#1A1A1A', fontFamily: 'Arial', fontSize: 14, lineHeight: 20, outlineWidth: 0 },
   disabledInput: { backgroundColor: '#F3F4F6', color: '#5C5C5C' },
   accountLink: { color: '#1D4ED8', fontFamily: 'Arial', fontSize: 14, lineHeight: 20 },
+  tradeFieldBlock: { gap: 6 },
+  tradeRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
+  tradeName: { flex: 1, color: '#1A1A1A', fontFamily: 'Arial', fontSize: 14, lineHeight: 20 },
+  tradeActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  deleteAction: { color: '#B91C1C', fontFamily: 'Arial', fontSize: 13, lineHeight: 18 },
   formNote: { color: '#5C5C5C', fontFamily: 'Arial', fontSize: 14, lineHeight: 20 },
   dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8 },
   primaryButton: { minHeight: 36, minWidth: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: '#1D4ED8', borderRadius: 8, backgroundColor: '#1D4ED8' },

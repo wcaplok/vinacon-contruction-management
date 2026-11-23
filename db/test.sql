@@ -519,6 +519,8 @@ SELECT pg_temp.expect_error('D29. Vai trò ứng dụng xóa sạch nhật ký t
        $q$SET LOCAL ROLE vinacon_app; TRUNCATE audit_log$q$, 'permission denied');
 SELECT pg_temp.expect_error('D30. Vai trò chỉ đọc thêm dữ liệu (NFR-14)',
        $q$SET LOCAL ROLE vinacon_readonly; INSERT INTO trade (name) VALUES ('Thử')$q$, 'permission denied');
+SELECT pg_temp.check_eq('D31. Vai trò ứng dụng được cấp quyền xóa nghề qua lệnh có kiểm tra (FR-05)',
+       has_table_privilege('vinacon_app', 'vinacon.trade', 'DELETE')::text, 'true');
 SET ROLE vinacon_app;
 
 -- =====================================================================

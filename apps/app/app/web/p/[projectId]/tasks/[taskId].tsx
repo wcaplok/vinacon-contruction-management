@@ -40,6 +40,7 @@ import { fmtDate, fmtDateTime, fmtDue, fmtNumber, fmtQty } from '../../../../../
 import { Button } from '../../../../../src/ui/Button';
 import { InspectionPhotoViewer, type InspectionPhotoEntry } from '../../../../../src/ui/InspectionPhotoViewer';
 import { DataTable, type DataColumn } from '../../../../../src/ui/DataTable';
+import { TableScrollView } from '../../../../../src/ui/TableScrollView';
 import { DateField } from '../../../../../src/ui/DateField';
 import { Field } from '../../../../../src/ui/Field';
 import { TaskStatusChip } from '../../../../../src/ui/TaskStatusChip';
@@ -834,53 +835,57 @@ export default function WebTaskDetailScreen() {
               {activeTab === 'PROGRESS' ? <View style={styles.card}>
               <Text style={styles.sectionTitle}>Tiến độ và nhật ký</Text>
               <Text style={styles.tableTitle}>Tiến độ</Text>
-              <View style={styles.table}>
-                <View style={styles.tableHeader}>
-                  <Text numberOfLines={1} style={[styles.tableHeading, styles.progressTime]}>Thời điểm</Text>
-                  <Text numberOfLines={1} style={[styles.tableHeading, styles.progressStep]}>Bước</Text>
-                  <Text numberOfLines={1} style={[styles.tableHeading, styles.progressQuantity]}>Khối lượng</Text>
-                  <Text numberOfLines={1} style={[styles.tableHeading, styles.progressRecorder]}>Người ghi</Text>
-                </View>
-                {task.progressUpdates.length === 0 ? <Text style={styles.emptyTable}>Chưa có lần cập nhật tiến độ.</Text> : task.progressUpdates.map((update) => (
-                  <View key={update.id} style={styles.tableRow}>
-                    <Text numberOfLines={1} style={[styles.tableCell, styles.progressTime]}>{fmtDateTime(update.recordedAt)}</Text>
-                    <View style={[styles.tableCellBlock, styles.progressStep]}>
-                      <Text numberOfLines={1} style={styles.tableCell}>{PROGRESS_STEP_LABEL[update.step]}</Text>
-                      {!update.applied ? <Text numberOfLines={1} style={styles.notApplied}>Không áp dụng</Text> : null}
-                    </View>
-                    <Text numberOfLines={1} style={[styles.tableCell, styles.progressQuantity]}>
-                      {task.plannedQuantity !== null && task.unit
-                        ? fmtQty(update.cumulativeQuantity, task.plannedQuantity, task.unit)
-                        : update.quantityToday !== null ? `${fmtNumber(update.quantityToday)} ${task.unit ?? ''}` : '—'}
-                    </Text>
-                    <Text numberOfLines={1} style={[styles.tableCell, styles.progressRecorder]}>{update.recordedByName}</Text>
+              <TableScrollView>
+                <View style={styles.table}>
+                  <View style={styles.tableHeader}>
+                    <Text numberOfLines={1} style={[styles.tableHeading, styles.progressTime]}>Thời điểm</Text>
+                    <Text numberOfLines={1} style={[styles.tableHeading, styles.progressStep]}>Bước</Text>
+                    <Text numberOfLines={1} style={[styles.tableHeading, styles.progressQuantity]}>Khối lượng</Text>
+                    <Text numberOfLines={1} style={[styles.tableHeading, styles.progressRecorder]}>Người ghi</Text>
                   </View>
-                ))}
-              </View>
+                  {task.progressUpdates.length === 0 ? <Text style={styles.emptyTable}>Chưa có lần cập nhật tiến độ.</Text> : task.progressUpdates.map((update) => (
+                    <View key={update.id} style={styles.tableRow}>
+                      <Text numberOfLines={1} style={[styles.tableCell, styles.progressTime]}>{fmtDateTime(update.recordedAt)}</Text>
+                      <View style={[styles.tableCellBlock, styles.progressStep]}>
+                        <Text numberOfLines={1} style={styles.tableCell}>{PROGRESS_STEP_LABEL[update.step]}</Text>
+                        {!update.applied ? <Text numberOfLines={1} style={styles.notApplied}>Không áp dụng</Text> : null}
+                      </View>
+                      <Text numberOfLines={1} style={[styles.tableCell, styles.progressQuantity]}>
+                        {task.plannedQuantity !== null && task.unit
+                          ? fmtQty(update.cumulativeQuantity, task.plannedQuantity, task.unit)
+                          : update.quantityToday !== null ? `${fmtNumber(update.quantityToday)} ${task.unit ?? ''}` : '—'}
+                      </Text>
+                      <Text numberOfLines={1} style={[styles.tableCell, styles.progressRecorder]}>{update.recordedByName}</Text>
+                    </View>
+                  ))}
+                </View>
+              </TableScrollView>
               <Text style={styles.tableTitle}>Nhật ký</Text>
-              <View style={styles.table}>
-                <View style={styles.tableHeader}>
-                  <Text numberOfLines={1} style={[styles.tableHeading, styles.logDate]}>Ngày</Text>
-                  <Text numberOfLines={1} style={[styles.tableHeading, styles.logContent]}>Nội dung</Text>
-                  <Text numberOfLines={1} style={[styles.tableHeading, styles.logWorkers]}>Số người</Text>
-                  <Text numberOfLines={1} style={[styles.tableHeading, styles.logRecorder]}>Người ghi</Text>
-                </View>
-                {task.dailyLogs.length === 0 ? <Text style={styles.emptyTable}>Chưa có nhật ký.</Text> : task.dailyLogs.map((log) => (
-                  <View key={log.id} style={styles.tableRow}>
-                    <Text numberOfLines={1} style={[styles.tableCell, styles.logDate]}>{fmtDate(log.logDate)}</Text>
-                    <View style={[styles.tableCellBlock, styles.logContent]}>
-                      <Text numberOfLines={1} style={styles.tableCell}>{log.content}</Text>
-                      {!log.applied ? <Text numberOfLines={1} style={styles.notApplied}>Không áp dụng</Text> : null}
-                        {log.correctsLogId !== null ? <Text numberOfLines={1} style={styles.notApplied}>Đính chính nhật ký #{log.correctsLogId}</Text> : null}
-                        {log.applied && writeLogAction?.enabled ? <Pressable accessibilityRole="button" onPress={() => openLogDialog(log.id)} style={styles.logCorrectionButton}>
-                          <Text style={styles.logCorrectionText}>Ghi đính chính</Text>
-                        </Pressable> : null}
-                    </View>
-                    <Text numberOfLines={1} style={[styles.tableCell, styles.logWorkers]}>{log.workerCount ?? '—'}</Text>
-                    <Text numberOfLines={1} style={[styles.tableCell, styles.logRecorder]}>{log.recordedByName}</Text>
+              <TableScrollView>
+                <View style={styles.table}>
+                  <View style={styles.tableHeader}>
+                    <Text numberOfLines={1} style={[styles.tableHeading, styles.logDate]}>Ngày</Text>
+                    <Text numberOfLines={1} style={[styles.tableHeading, styles.logContent]}>Nội dung</Text>
+                    <Text numberOfLines={1} style={[styles.tableHeading, styles.logWorkers]}>Số người</Text>
+                    <Text numberOfLines={1} style={[styles.tableHeading, styles.logRecorder]}>Người ghi</Text>
                   </View>
-                ))}
-              </View>
+                  {task.dailyLogs.length === 0 ? <Text style={styles.emptyTable}>Chưa có nhật ký.</Text> : task.dailyLogs.map((log) => (
+                    <View key={log.id} style={styles.tableRow}>
+                      <Text numberOfLines={1} style={[styles.tableCell, styles.logDate]}>{fmtDate(log.logDate)}</Text>
+                      <View style={[styles.tableCellBlock, styles.logContent]}>
+                        <Text numberOfLines={1} style={styles.tableCell}>{log.content}</Text>
+                        {!log.applied ? <Text numberOfLines={1} style={styles.notApplied}>Không áp dụng</Text> : null}
+                          {log.correctsLogId !== null ? <Text numberOfLines={1} style={styles.notApplied}>Đính chính nhật ký #{log.correctsLogId}</Text> : null}
+                          {log.applied && writeLogAction?.enabled ? <Pressable accessibilityRole="button" onPress={() => openLogDialog(log.id)} style={styles.logCorrectionButton}>
+                            <Text style={styles.logCorrectionText}>Ghi đính chính</Text>
+                          </Pressable> : null}
+                      </View>
+                      <Text numberOfLines={1} style={[styles.tableCell, styles.logWorkers]}>{log.workerCount ?? '—'}</Text>
+                      <Text numberOfLines={1} style={[styles.tableCell, styles.logRecorder]}>{log.recordedByName}</Text>
+                    </View>
+                  ))}
+                </View>
+              </TableScrollView>
               </View> : null}
 
             {activeTab === 'ISSUES' ? <View style={styles.card}>
@@ -1507,7 +1512,7 @@ const styles = StyleSheet.create({
     exportLabel: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
     summaryIssueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   tableTitle: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  table: { width: '100%', overflow: 'hidden' },
+  table: { width: '100%', minWidth: 560 },
   tableHeader: { minHeight: 36, flexDirection: 'row', alignItems: 'center', backgroundColor: color.bgMuted },
   tableRow: { minHeight: 40, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: color.border },
   tableHeading: { paddingHorizontal: 6, color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 18, fontWeight: '700' },

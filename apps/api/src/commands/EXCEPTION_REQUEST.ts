@@ -1,4 +1,4 @@
-import type { CommandResult } from '@vinacon/shared';
+import { EXCEPTION_STATUSES, type CommandResult } from '@vinacon/shared';
 import { actionContext, requireContext } from '../authz/authorize';
 import { ApiError } from '../db/errors';
 import { withAction } from '../db/withAction';
@@ -22,6 +22,15 @@ export const EXCEPTION_REQUEST: CommandHandler<'EXCEPTION_REQUEST'> = async (raw
       .forUpdate()
       .executeTakeFirst();
     if (!assignment) throw new ApiError('RULE', 'Công việc không còn được giao cho Tổ thực hiện', { rule: 'FR-24' });
+
+    const pendingException = await trx.selectFrom('start_exception')
+      .select('id')
+      .where('task_id', '=', task.id)
+      .where('status', '=', EXCEPTION_STATUSES[0])
+      .executeTakeFirst();
+    if (pendingException) {
+      throw new ApiError('RULE', 'Công việc đang có yêu cầu ngoại lệ chờ Quản lý dự án duyệt', { rule: 'FR-24' });
+    }
 
     const exception = await trx.insertInto('start_exception').values({
       task_id: task.id,

@@ -42,6 +42,7 @@ export const TASK_ACTIONS = [
   'REVIEW_WITHDRAW',
   // Tổ trưởng, Điều phối viên
   'EXCEPTION_REQUEST',
+  'EXCEPTION_WITHDRAW',
   // QC
   'INSPECT',
   // Nhiều vai trò
@@ -61,6 +62,7 @@ export const TASK_ACTION_CONDITIONS = {
   PROJECT_NOT_CLOSED: 'Dự án chưa Đã kết thúc',
   HAS_PENDING_REVIEW: 'Có yêu cầu xem xét Chờ xét',
   NO_PENDING_REVIEW: 'Không có yêu cầu xem xét Chờ xét',
+  NO_PENDING_EXCEPTION: 'Không có ngoại lệ Chờ duyệt',
   HAS_PENDING_EXCEPTION: 'Có ngoại lệ Chờ duyệt',
   HAS_REQUESTABLE_BEFORE_POINT: 'Có mốc trước thi công chưa Đạt và chưa có yêu cầu đang chờ',
   HAS_WAITING_BEFORE_REQUEST: 'Có yêu cầu kiểm mốc trước thi công đang chờ',
@@ -279,6 +281,17 @@ export const TASK_ACTION_RULES: readonly TaskActionRule[] = [
     statuses: ['AWAITING_ACCEPTANCE', 'ACCEPTED'],
     command: 'EXCEPTION_REQUEST',
     screen: 'MH-M04',
+    visibleIf: ['NO_PENDING_EXCEPTION'],
+  },
+  {
+    action: 'EXCEPTION_WITHDRAW',
+    label: 'Rút yêu cầu',
+    roles: ['CREW_LEADER'],
+    channels: M,
+    statuses: ['AWAITING_ACCEPTANCE', 'ACCEPTED'],
+    command: 'EXCEPTION_WITHDRAW',
+    screen: 'MH-M03',
+    visibleIf: ['HAS_PENDING_EXCEPTION'],
   },
   // ---- QC (Mobile): ghi kết quả khi có yêu cầu đang chờ (trước, sau thi công, kiểm lại, kiểm bổ sung)
   {

@@ -96,7 +96,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 
 <!-- SINH TỰ ĐỘNG: BẮT ĐẦU -->
 
-### 6.1 Lệnh (93)
+### 6.1 Lệnh (94)
 
 | Mã | Tên | Phương thức, đường dẫn | Ai, kênh, phạm vi | FR | Đầu vào | app.action | Sự kiện | Ngoại tuyến |
 |---|---|---|---|---|---|---|---|---|
@@ -167,6 +167,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 | `INSPECTION_REQUEST_WITHDRAW` | Rút yêu cầu kiểm | `POST /inspection-requests/:requestId/withdraw` | TT M (CREW_OF_TASK) | FR-23 | requestId | INSPECTION_REQUEST_WITHDRAW |  |  |
 | `EXCEPTION_REQUEST` | Xin ngoại lệ | `POST /tasks/:taskId/exceptions` | TT M (CREW_OF_TASK); ĐPV M (AREA) | FR-24 | taskId, checklistItemIds?, predecessorTaskIds?, reason, risk, mitigation | EXCEPTION_REQUEST | EXCEPTION_REQUESTED |  |
 | `EXCEPTION_DECIDE` | Duyệt, Không duyệt ngoại lệ | `POST /exceptions/:exceptionId/decide` | QLDA W+M (PROJECT) | FR-24 | exceptionId, approve, note? | APPROVE_EXCEPTION | EXCEPTION_DECIDED |  |
+| `EXCEPTION_WITHDRAW` | Rút yêu cầu ngoại lệ | `POST /exceptions/:exceptionId/withdraw` | TT M (REQUESTER) | FR-24 | exceptionId, reason | EXCEPTION_WITHDRAW |  |  |
 | `TASK_START` | Bắt đầu | `POST /tasks/:taskId/start` | TT M (CREW_OF_TASK) | FR-25 | taskId | START | TASK_STARTED |  |
 | `PROGRESS_UPDATE` | Cập nhật tiến độ | `POST /tasks/:taskId/progress` | TT M (CREW_OF_TASK) | FR-26, FR-27, FR-53 | taskId, step, quantityToday?, logContent?, workerCount?, clientUuid, deviceTime | PROGRESS | SYNC_NOT_APPLIED | Có |
 | `DAILY_LOG_CREATE` | Ghi nhật ký, ghi đính chính | `POST /tasks/:taskId/daily-logs` | TT M (CREW_OF_TASK); ĐPV W+M (PROJECT) | FR-27 | taskId, logDate?, content, workerCount?, correctsLogId? | DAILY_LOG |  |  |
@@ -230,6 +231,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 - `CHECKLIST_SAVE`: Upsert theo (task_id, checklist_item_id); không đụng waived_by_exception_id.
 - `INSPECTION_REQUEST_WITHDRAW`: Chỉ yêu cầu BEFORE đang WAITING; withdraw_reason = "Tổ trưởng rút".
 - `EXCEPTION_DECIDE`: Duyệt: ghi waived_by_exception_id cho các mục checklist (thêm dòng NOT_PASS nếu chưa có).
+- `EXCEPTION_WITHDRAW`: Chỉ Tổ trưởng của phân công hiện tại được rút ngoại lệ đang Chờ duyệt; ghi lý do vào close_reason.
 - `TASK_START`: Lỗi FR-25 trả BLOCKED với start_blockers().
 - `PROGRESS_UPDATE`: Một progress_update và, nếu có chữ, một daily_log nối progress_update_id; khối lượng tùy chọn, lớn hơn 0, tối đa hai chữ số thập phân; log_date = ngày của deviceTime theo giờ VN.
 - `DAILY_LOG_CREATE`: Cần kết nối (GD-07). logDate mặc định vn_today().

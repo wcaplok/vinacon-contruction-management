@@ -267,6 +267,30 @@ async function hasIssueReporterScope(ctx: RequestCtx, role: Role, data: Record<s
 async function hasRequesterScope(ctx: RequestCtx, role: Role, data: Record<string, unknown>): Promise<boolean> {
   if (role !== 'CREW_LEADER') return false;
   const requestId = readId(data.reviewRequestId);
+  const exceptionId = readId(data.exceptionId);
+  if (requestId === null && exceptionId === null) return false;
+  if (exceptionId !== null) {
+    const row = await db
+      .selectFrom('start_exception as exception')
+      .innerJoin('task as task', 'task.id', 'exception.task_id')
+      .innerJoin('crew_assignment as assignment', (join) => join
+        .onRef('assignment.id', '=', 'exception.assignment_id')
+        .onRef('assignment.task_id', '=', 'task.id')
+        .on('assignment.revoked_at', 'is', null))
+      .innerJoin('project_crew as projectCrew', (join) => join
+        .onRef('projectCrew.crew_id', '=', 'assignment.crew_id')
+        .onRef('projectCrew.project_id', '=', 'task.project_id')
+        .on('projectCrew.left_on', 'is', null))
+      .innerJoin('crew as crew', (join) => join
+        .onRef('crew.id', '=', 'assignment.crew_id')
+        .on('crew.status', '=', 'ACTIVE'))
+      .select(['task.project_id as projectId', 'assignment.crew_id as crewId'])
+      .where('exception.id', '=', String(exceptionId))
+      .executeTakeFirst();
+    if (!row) return false;
+    const project = ctx.projects.get(Number(row.projectId));
+    return project?.roles.has(role) === true && project.crewIds.has(Number(row.crewId));
+  }
   if (requestId === null) return false;
   const row = await db
     .selectFrom('review_request as request')

@@ -10,6 +10,9 @@ import {
   CHECKLIST_RESULTS,
   CONCLUSION_LABEL,
   CONCLUSIONS,
+  EXCEPTION_ITEM_STATUS_LABEL,
+  EXCEPTION_STATUSES,
+  EXCEPTION_STATUS_LABEL,
   INSPECTION_REQUEST_STATUS_LABEL,
   INSPECTION_REQUEST_STATUSES,
   POINT_TIMINGS,
@@ -18,6 +21,7 @@ import {
   TASK_STATUS_LABEL,
   taskDetailSchema,
   type ChecklistResult,
+  type ExceptionStatus,
 } from '@vinacon/shared';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { z } from 'zod';
@@ -26,6 +30,7 @@ import { fmtDateTime } from '../../../../src/format';
 import { useSession } from '../../../../src/session';
 import { Button } from '../../../../src/ui/Button';
 import { ConfirmDialog } from '../../../../src/ui/ConfirmDialog';
+import { StatusChip } from '../../../../src/ui/StatusChip';
 import { color, font } from '../../../../src/ui/theme';
 
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M03')!;
@@ -48,6 +53,7 @@ export default function StartChecklistScreen() {
   const [requestPointId, setRequestPointId] = useState<number | null>(null);
   const [requestNote, setRequestNote] = useState('');
   const [withdrawRequest, setWithdrawRequest] = useState<{ id: number; pointName: string } | null>(null);
+  const [withdrawExceptionVisible, setWithdrawExceptionVisible] = useState(false);
   const taskQuery = useQ('TASK', { taskId }, { enabled: validTaskId && me?.channel === 'MOBILE' });
   const parsedTask = taskDetailSchema.safeParse(taskQuery.data);
   const task = parsedTask.success ? parsedTask.data : null;
@@ -62,6 +68,7 @@ export default function StartChecklistScreen() {
   const saveChecklist = useCmd('CHECKLIST_SAVE', { invalidate: ['TASK', 'TASK_START_BLOCKERS', 'MY_CREW_TASKS'] });
   const requestInspection = useCmd('INSPECTION_REQUEST_BEFORE', { invalidate: ['TASK', 'TASK_START_BLOCKERS', 'INSPECTION_QUEUE'] });
   const withdrawInspection = useCmd('INSPECTION_REQUEST_WITHDRAW', { invalidate: ['TASK', 'TASK_START_BLOCKERS', 'INSPECTION_QUEUE'] });
+  const withdrawException = useCmd('EXCEPTION_WITHDRAW', { invalidate: ['TASK', 'TASK_START_BLOCKERS', 'MY_CREW_TASKS'] });
 
   useEffect(() => {
     if (!task) return;
@@ -128,6 +135,19 @@ export default function StartChecklistScreen() {
     }
   }
 
+  async function confirmWithdrawException(reason: string) {
+    const exception = task?.exceptions.find((item) => item.status === EXCEPTION_STATUSES[0]);
+    if (!exception) return;
+    try {
+      await withdrawException.mutateAsync({ exceptionId: exception.id, reason });
+      setWithdrawExceptionVisible(false);
+      setMessage('Đã rút yêu cầu ngoại lệ.');
+      setErrorMessage(null);
+    } catch (cause) {
+      setErrorMessage(cause instanceof Error ? cause.message : 'Không thể rút yêu cầu ngoại lệ.');
+    }
+  }
+
   if (!validTaskId) return <Text style={styles.state}>Không tìm thấy Công việc.</Text>;
   if (taskQuery.isLoading) return <ActivityIndicator style={styles.loading} color={color.primary} />;
   if (taskQuery.error || !task) return <Text accessibilityRole="alert" style={styles.error}>{taskQuery.error instanceof Error ? taskQuery.error.message : 'Không tải được Công việc.'}</Text>;
@@ -136,6 +156,8 @@ export default function StartChecklistScreen() {
   const requestAction = task.allowedActions.find((action) => action.action === 'REQUEST_INSPECTION');
   const withdrawAction = task.allowedActions.find((action) => action.action === 'WITHDRAW_INSPECTION_REQUEST');
     const exceptionAction = task.allowedActions.find((action) => action.action === 'EXCEPTION_REQUEST');
+    const withdrawExceptionAction = task.allowedActions.find((action) => action.action === 'EXCEPTION_WITHDRAW');
+    const latestException = task.exceptions[0] ?? null;
     const hasExceptionCandidate = task.checklist.some((item) => item.isMandatory && !item.waived && item.group !== safetyGroup && item.result === CHECKLIST_RESULTS[1])
       || task.predecessors.some((item) => eligiblePredecessorStatuses.has(item.status));
   const beforePoints = task.points.filter((point) => point.timing === POINT_TIMINGS[0]);
@@ -157,6 +179,21 @@ export default function StartChecklistScreen() {
         {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
         {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
         {blockersQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{blockersQuery.error instanceof Error ? blockersQuery.error.message : 'Không tải được điều kiện còn thiếu.'}</Text> : null}
+
+        {latestException ? <View style={styles.exceptionSummaryCard}>
+          <View style={styles.exceptionSummaryHeader}>
+            <Text style={styles.summaryTitle}>Tóm tắt ngoại lệ</Text>
+            <StatusChip label={EXCEPTION_STATUS_LABEL[latestException.status]} colorName={exceptionStatusColor(latestException.status)} />
+          </View>
+          <Text style={styles.summaryText}>Điều kiện xin miễn: {latestException.items.map((item) => item.description).join('; ')}</Text>
+          <Text style={styles.summaryText}>Lý do: {latestException.reason}</Text>
+          <Text style={styles.summaryText}>Gửi lúc {fmtDateTime(latestException.requestedAt)} · {latestException.requestedByName}</Text>
+          {latestException.decidedAt ? <>
+            <Text style={styles.summaryText}>Quản lý dự án xét lúc {fmtDateTime(latestException.decidedAt)} · {latestException.decidedByName ?? 'Tài khoản không còn hiệu lực'}</Text>
+            {latestException.decisionNote ? <Text style={styles.summaryText}>Ý kiến: {latestException.decisionNote}</Text> : null}
+          </> : null}
+          {latestException.closedAt ? <Text style={styles.summaryText}>Đóng lúc {fmtDateTime(latestException.closedAt)} · {latestException.closeReason}</Text> : null}
+        </View> : null}
 
           <View style={[styles.summaryCard, mandatoryFailures.length + predecessorBlockers.length + beforePointBlockers.length > 0 && styles.summaryCardWarning]}>
             <Text style={styles.summaryTitle}>
@@ -188,7 +225,11 @@ export default function StartChecklistScreen() {
                   <View key={item.itemId} style={styles.item}>
                     <Text style={styles.itemText}>{item.content}</Text>
                     {item.isMandatory ? <Text style={styles.required}>Bắt buộc</Text> : null}
-                    {item.waived ? <Text style={styles.waived}>{CHECKLIST_RESULT_LABEL.WAIVED}</Text> : (
+                    {exceptionItemStatus(item.itemId, item.waived, task.exceptions) ? <StatusChip
+                      label={EXCEPTION_ITEM_STATUS_LABEL[exceptionItemStatus(item.itemId, item.waived, task.exceptions)!]!}
+                      colorName={exceptionStatusColor(exceptionItemStatus(item.itemId, item.waived, task.exceptions)!)}
+                    /> : null}
+                    {!item.waived ? (
                       <View style={styles.resultChoices}>
                         {CHECKLIST_RESULTS.map((result) => {
                           const selected = entry.result === result;
@@ -199,7 +240,7 @@ export default function StartChecklistScreen() {
                           );
                         })}
                       </View>
-                    )}
+                    ) : null}
                     <View style={styles.itemActions}>
                       <Pressable accessibilityRole="button" onPress={() => setExpandedNotes((current) => ({ ...current, [item.itemId]: !current[item.itemId] }))}>
                         <Text style={styles.link}>{expandedNotes[item.itemId] ? 'Ẩn ghi chú' : 'Ghi chú'}</Text>
@@ -221,6 +262,10 @@ export default function StartChecklistScreen() {
                     <View key={predecessor.id} style={styles.predecessorRow}>
                       <Text style={styles.secondaryText}>{predecessor.code} · {predecessor.name}</Text>
                       <Text style={styles.predecessorStatus}>{TASK_STATUS_LABEL[predecessor.status]}</Text>
+                      {predecessorExceptionStatus(predecessor.id, task.exceptions) ? <StatusChip
+                        label={EXCEPTION_ITEM_STATUS_LABEL[predecessorExceptionStatus(predecessor.id, task.exceptions)!]!}
+                        colorName={exceptionStatusColor(predecessorExceptionStatus(predecessor.id, task.exceptions)!)}
+                      /> : null}
                     </View>
                   ))}
                 </View>
@@ -261,8 +306,22 @@ export default function StartChecklistScreen() {
 
       <View style={styles.bottomBar}>
         <Button label="Lưu" disabled={!checklistAction?.enabled || changedItems.length === 0 || saveChecklist.isPending} onPress={() => void save()} />
+          {withdrawExceptionAction?.enabled ? <Button kind="secondary" label={withdrawExceptionAction.label} onPress={() => setWithdrawExceptionVisible(true)} /> : null}
           {exceptionAction?.enabled && hasExceptionCandidate ? <Button kind="secondary" label={exceptionAction.label} onPress={() => router.push(`/m/tasks/${task.id}/exception` as never)} /> : null}
       </View>
+
+      <ConfirmDialog
+        visible={withdrawExceptionVisible}
+        title="Rút yêu cầu ngoại lệ?"
+        message="Yêu cầu đang chờ sẽ được rút khỏi hàng chờ của Quản lý dự án."
+        requireReason
+        noteLabel="Lý do rút *"
+        notePlaceholder="Nhập lý do rút, tối đa 255 ký tự"
+        noteMaxLength={255}
+        confirmLabel="Rút yêu cầu"
+        onCancel={() => setWithdrawExceptionVisible(false)}
+        onConfirm={(reason) => void confirmWithdrawException(reason)}
+      />
 
       <ConfirmDialog
           visible={withdrawRequest !== null}
@@ -311,6 +370,8 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { gap: 12, padding: 16, paddingBottom: 20 },
     summaryCard: { gap: 8, padding: 16, borderRadius: 12, backgroundColor: color.bg },
+    exceptionSummaryCard: { gap: 8, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
+    exceptionSummaryHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     summaryCardWarning: { backgroundColor: '#FFEDD5' },
     summaryTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
     summaryText: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
@@ -321,7 +382,6 @@ const styles = StyleSheet.create({
   item: { gap: 8 },
   itemText: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   required: { color: '#9A3412', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '500' },
-  waived: { color: '#9A3412', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   resultChoices: { flexDirection: 'row', gap: 8 },
   resultChoice: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
   resultChoiceSelected: { borderWidth: 2, borderColor: color.primary, backgroundColor: color.primaryLight },
@@ -352,3 +412,25 @@ const styles = StyleSheet.create({
   loading: { flex: 1 },
   state: { padding: 16, color: color.text, fontFamily: font.family, fontSize: 16 },
 });
+
+function exceptionItemStatus(itemId: number, waived: boolean, exceptions: Array<{ status: ExceptionStatus; items: Array<{ kind: 'CHECKLIST' | 'PREDECESSOR'; refId: number }> }>): ExceptionStatus | null {
+  if (waived) return EXCEPTION_STATUSES[1];
+  const exception = exceptions.find((item) => item.items.some((exceptionItem) => exceptionItem.kind === 'CHECKLIST' && exceptionItem.refId === itemId));
+  return exception && hasExceptionItemStatusLabel(exception.status) ? exception.status : null;
+}
+
+function predecessorExceptionStatus(taskId: number, exceptions: Array<{ status: ExceptionStatus; items: Array<{ kind: 'CHECKLIST' | 'PREDECESSOR'; refId: number }> }>): ExceptionStatus | null {
+  const exception = exceptions.find((item) => item.items.some((exceptionItem) => exceptionItem.kind === 'PREDECESSOR' && exceptionItem.refId === taskId));
+  return exception && hasExceptionItemStatusLabel(exception.status) ? exception.status : null;
+}
+
+function hasExceptionItemStatusLabel(status: ExceptionStatus): status is keyof typeof EXCEPTION_ITEM_STATUS_LABEL {
+  return Object.prototype.hasOwnProperty.call(EXCEPTION_ITEM_STATUS_LABEL, status);
+}
+
+function exceptionStatusColor(status: ExceptionStatus): 'orange' | 'green' | 'red' | 'gray' {
+  if (status === EXCEPTION_STATUSES[0]) return 'orange';
+  if (status === EXCEPTION_STATUSES[1]) return 'green';
+  if (status === EXCEPTION_STATUSES[2]) return 'red';
+  return 'gray';
+}

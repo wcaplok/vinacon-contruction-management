@@ -2,6 +2,7 @@ import {
   CHECKLIST_GROUP_LABEL,
   CHECKLIST_RESULT_LABEL,
   CONCLUSION_LABEL,
+  EXCEPTION_STATUSES,
   TASK_STATUS_LABEL,
   type Blocker,
   type TaskStatus,
@@ -42,6 +43,14 @@ export async function loadTaskStartBlockers(executor: BlockerExecutor, taskId: n
       .where('id', 'in', pointIds)
       .execute(),
   ]);
+  const pendingExceptionItems = rows.length === 0 ? [] : await executor.selectFrom('start_exception as exception')
+    .innerJoin('start_exception_item as item', 'item.exception_id', 'exception.id')
+    .select(['item.checklist_item_id as checklistItemId', 'item.predecessor_task_id as predecessorTaskId'])
+    .where('exception.task_id', '=', String(taskId))
+    .where('exception.status', '=', EXCEPTION_STATUSES[0])
+    .execute();
+  const pendingChecklistIds = new Set(pendingExceptionItems.flatMap((item) => item.checklistItemId === null ? [] : [String(item.checklistItemId)]));
+  const pendingPredecessorIds = new Set(pendingExceptionItems.flatMap((item) => item.predecessorTaskId === null ? [] : [String(item.predecessorTaskId)]));
   const checklistById = new Map(checklistItems.map((item) => [String(item.id), item]));
   const predecessorById = new Map(predecessors.map((item) => [String(item.id), item]));
   const pointById = new Map(points.map((point) => [String(point.id), point]));
@@ -53,9 +62,11 @@ export async function loadTaskStartBlockers(executor: BlockerExecutor, taskId: n
       return {
         kind: row.kind,
         refId,
-        description: item
-          ? `${CHECKLIST_GROUP_LABEL[item.group as keyof typeof CHECKLIST_GROUP_LABEL]} – ${item.content}: ${CHECKLIST_RESULT_LABEL.NOT_PASS}`
-          : row.description,
+        description: item && pendingChecklistIds.has(row.ref_id)
+          ? `Mục '${item.content}' đang chờ Quản lý dự án duyệt ngoại lệ.`
+          : item
+            ? `${CHECKLIST_GROUP_LABEL[item.group as keyof typeof CHECKLIST_GROUP_LABEL]} – ${item.content}: ${CHECKLIST_RESULT_LABEL.NOT_PASS}`
+            : row.description,
         todo: 'Rà lại điều kiện hoặc xin ngoại lệ (trừ mục an toàn)',
         screen: 'MH-M03',
       };
@@ -65,9 +76,11 @@ export async function loadTaskStartBlockers(executor: BlockerExecutor, taskId: n
       return {
         kind: row.kind,
         refId,
-        description: predecessor
-          ? `Việc tiền nhiệm – ${predecessor.code} ${predecessor.name}: ${TASK_STATUS_LABEL[predecessor.status as TaskStatus]}`
-          : row.description,
+        description: predecessor && pendingPredecessorIds.has(row.ref_id)
+          ? `Việc tiền nhiệm '${predecessor.code} ${predecessor.name}' đang chờ Quản lý dự án duyệt ngoại lệ.`
+          : predecessor
+            ? `Việc tiền nhiệm – ${predecessor.code} ${predecessor.name}: ${TASK_STATUS_LABEL[predecessor.status as TaskStatus]}`
+            : row.description,
         todo: 'Chờ việc tiền nhiệm Hoàn tất, hoặc xin ngoại lệ khi việc đó đã Thi công xong',
         screen: 'MH-M02',
       };

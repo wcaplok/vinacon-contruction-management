@@ -122,6 +122,8 @@ export const TASK_TIMELINE: QueryHandler<'TASK_TIMELINE'> = async (_ctx, params)
         'exception.decided_by as decidedBy',
         'exception.decided_at as decidedAt',
         'exception.decision_note as decisionNote',
+        'exception.closed_at as closedAt',
+        'exception.close_reason as closeReason',
         'requester.full_name as requesterName',
         'decider.full_name as deciderName',
       ])
@@ -390,6 +392,21 @@ export const TASK_TIMELINE: QueryHandler<'TASK_TIMELINE'> = async (_ctx, params)
         'EXCEPTION',
         row.status === 'APPROVED' ? 'Duyệt ngoại lệ' : 'Không duyệt ngoại lệ',
         row.decisionNote,
+        Number(row.id),
+      ));
+    }
+    if (row.closedAt !== null) {
+      const closeAudit = exceptionAudits.find((audit) => audit.objectId === id
+        && ['EXCEPTION_WITHDRAW', 'REVOKE_CLEANUP', 'CANCEL_CLEANUP'].includes(audit.action));
+      items.push(makeItem(
+        row.closedAt,
+        closeAudit?.deviceTime ?? null,
+        closeAudit?.deviceTime ? closeAudit.occurredAt : null,
+        closeAudit?.actorName ?? row.requesterName ?? 'Tài khoản không còn hiệu lực',
+        closeAudit?.actorRole ?? null,
+        'EXCEPTION',
+        row.status === 'EXPIRED' ? 'Ngoại lệ hết hiệu lực' : 'Rút yêu cầu ngoại lệ',
+        row.closeReason,
         Number(row.id),
       ));
     }

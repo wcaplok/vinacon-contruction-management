@@ -108,7 +108,7 @@ export const EVENTS = {
     recipients: ['REQUESTER'],
     push: ['REQUESTER'],
     object: 'task',
-    template: 'Ngoại lệ của Công việc {taskCode}: {decisionLabel}. {note}',
+    template: 'Ngoại lệ Công việc {taskCode} {decisionMessage}.',
   },
   INSPECTION_REQUESTED: {
     fr: 'FR-23, FR-28, FR-39, FR-42, FR-43',

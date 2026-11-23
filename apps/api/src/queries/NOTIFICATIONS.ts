@@ -166,7 +166,12 @@ export function resolveNotificationTarget(input: NotificationTargetRequest): Not
     ? { screen: mobile ? 'MH-M02' : 'MH-W16', params: mobile ? { taskId } : { projectId, taskId } }
     : null;
 
-  if (objectType === 'task') return taskTarget();
+  if (objectType === 'task') {
+    if (mobile && eventCode === 'EXCEPTION_DECIDED' && hasRole(roles, ['CREW_LEADER']) && taskMatchesProject) {
+      return { screen: 'MH-M03', params: { taskId } };
+    }
+    return taskTarget();
+  }
   if (objectType === 'issue') {
     if (projectId === null) return null;
     const canOpenIssue = mobile

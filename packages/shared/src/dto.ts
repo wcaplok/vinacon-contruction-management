@@ -88,6 +88,8 @@ export const taskCardSchema = z.object({
   crewId: z.number().nullable(),
   crewName: z.string().nullable(),
   status: z.enum(TASK_STATUSES),
+  /** Ngoại lệ gần nhất gắn với phân công hiện tại; chỉ có trong thẻ của Tổ trưởng */
+  exceptionStatus: z.enum(EXCEPTION_STATUSES).nullable().optional(),
   plannedStartDate: date,
   /** Hạn hiệu lực (GD-14) */
   effectiveDueDate: date,
@@ -163,6 +165,8 @@ export const taskExceptionSchema = z.object({
   decidedByName: z.string().nullable(),
   decidedAt: dateTime.nullable(),
   decisionNote: z.string().nullable(),
+  closedAt: dateTime.nullable(),
+  closeReason: z.string().nullable(),
   items: z.array(startExceptionItemSchema),
   stillBlocking: z.array(blockerSchema),
 });

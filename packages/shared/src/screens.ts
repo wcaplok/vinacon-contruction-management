@@ -80,7 +80,7 @@ export const SCREENS = [
   s({ code: 'MH-W25', name: 'Truy vết Công việc', channels: ['WEB'], roles: STAFF, fr: ['FR-48'], route: '/web/p/[projectId]/trace', queries: ['TASK_TRACKING', 'TASK_TIMELINE', 'INSPECTION', 'EXPORT_INSPECTION_PDF'], commands: [] }),
 
   // ---------------------------------------------------------------- Mobile
-    s({ code: 'MH-M01', name: 'Công việc của Tổ', channels: ['MOBILE'], roles: ['CREW_LEADER'], fr: ['FR-19', 'FR-20', 'FR-24', 'FR-25', 'FR-27', 'FR-28'], route: '/m/p/[projectId]/crew-tasks', queries: ['MY_CREW_TASKS'], commands: ['TASK_ACCEPT', 'TASK_START', 'TASK_REPORT_DONE', 'TASK_REPORT_FIXED', 'TASK_WITHDRAW_DONE', 'REVIEW_REQUEST_CREATE', 'REVIEW_REQUEST_WITHDRAW', 'INSPECTION_REQUEST_WITHDRAW', 'EXCEPTION_REQUEST'] }),
+    s({ code: 'MH-M01', name: 'Công việc của Tổ', channels: ['MOBILE'], roles: ['CREW_LEADER'], fr: ['FR-19', 'FR-20', 'FR-24', 'FR-25', 'FR-27', 'FR-28'], route: '/m/p/[projectId]/crew-tasks', queries: ['MY_CREW_TASKS'], commands: ['TASK_ACCEPT', 'TASK_START', 'TASK_REPORT_DONE', 'TASK_REPORT_FIXED', 'TASK_WITHDRAW_DONE', 'REVIEW_REQUEST_CREATE', 'REVIEW_REQUEST_WITHDRAW', 'INSPECTION_REQUEST_WITHDRAW', 'EXCEPTION_REQUEST', 'EXCEPTION_WITHDRAW'] }),
   s({
     code: 'MH-M02',
     name: 'Chi tiết Công việc (Mobile)',
@@ -89,9 +89,9 @@ export const SCREENS = [
       fr: ['FR-19', 'FR-20', 'FR-24', 'FR-25', 'FR-27', 'FR-28', 'FR-35', 'FR-42', 'FR-48'],
     route: '/m/tasks/[taskId]',
     queries: ['TASK', 'TASK_TIMELINE', 'TASK_COMPLETE_BLOCKERS'],
-      commands: ['TASK_ACCEPT', 'TASK_START', 'TASK_REPORT_DONE', 'TASK_REPORT_FIXED', 'TASK_WITHDRAW_DONE', 'TASK_SUSPEND', 'TASK_RESUME', 'TASK_CONFIRM_COMPLETE', 'TASK_REQUEST_REVISION', 'REVIEW_REQUEST_CREATE', 'REVIEW_REQUEST_WITHDRAW', 'INSPECTION_REQUEST_SUPPLEMENTARY', 'EXCEPTION_REQUEST', 'EXCEPTION_DECIDE'],
+      commands: ['TASK_ACCEPT', 'TASK_START', 'TASK_REPORT_DONE', 'TASK_REPORT_FIXED', 'TASK_WITHDRAW_DONE', 'TASK_SUSPEND', 'TASK_RESUME', 'TASK_CONFIRM_COMPLETE', 'TASK_REQUEST_REVISION', 'REVIEW_REQUEST_CREATE', 'REVIEW_REQUEST_WITHDRAW', 'INSPECTION_REQUEST_SUPPLEMENTARY', 'EXCEPTION_REQUEST', 'EXCEPTION_DECIDE', 'EXCEPTION_WITHDRAW'],
   }),
-  s({ code: 'MH-M03', name: 'Rà điều kiện bắt đầu', channels: ['MOBILE'], roles: ['CREW_LEADER'], fr: ['FR-22', 'FR-23', 'FR-24'], route: '/m/tasks/[taskId]/checklist', queries: ['TASK', 'TASK_START_BLOCKERS'], commands: ['CHECKLIST_SAVE', 'INSPECTION_REQUEST_BEFORE', 'INSPECTION_REQUEST_WITHDRAW', 'EXCEPTION_REQUEST'] }),
+  s({ code: 'MH-M03', name: 'Rà điều kiện bắt đầu', channels: ['MOBILE'], roles: ['CREW_LEADER'], fr: ['FR-22', 'FR-23', 'FR-24'], route: '/m/tasks/[taskId]/checklist', queries: ['TASK', 'TASK_START_BLOCKERS'], commands: ['CHECKLIST_SAVE', 'INSPECTION_REQUEST_BEFORE', 'INSPECTION_REQUEST_WITHDRAW', 'EXCEPTION_REQUEST', 'EXCEPTION_WITHDRAW'] }),
   s({ code: 'MH-M04', name: 'Xin ngoại lệ điều kiện bắt đầu', channels: ['MOBILE'], roles: ['CREW_LEADER', 'COORDINATOR'], fr: ['FR-24'], route: '/m/tasks/[taskId]/exception', queries: ['TASK', 'TASK_START_BLOCKERS'], commands: ['EXCEPTION_REQUEST'] }),
   s({ code: 'MH-M05', name: 'Cập nhật tiến độ', channels: ['MOBILE'], roles: ['CREW_LEADER'], fr: ['FR-26', 'FR-27'], route: '/m/tasks/[taskId]/progress', queries: ['TASK'], commands: ['PROGRESS_UPDATE'] }),
   s({ code: 'MH-M06', name: 'Ghi nhật ký', channels: ['MOBILE'], roles: ['CREW_LEADER', 'COORDINATOR'], fr: ['FR-27'], route: '/m/tasks/[taskId]/log', queries: ['TASK'], commands: ['DAILY_LOG_CREATE'] }),

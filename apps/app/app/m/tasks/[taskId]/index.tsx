@@ -718,7 +718,7 @@ export default function TaskDetailScreen() {
             } else if (action.action === 'RESUME') {
               if (!connected) Alert.alert('Cần kết nối', `${action.label} Công việc cần kết nối mạng.`);
               else setResumeVisible(true);
-            } else if (action.action === 'CHECKLIST' || action.action === 'REQUEST_INSPECTION' || action.action === 'WITHDRAW_INSPECTION_REQUEST') {
+            } else if (action.action === 'CHECKLIST' || action.action === 'REQUEST_INSPECTION' || action.action === 'WITHDRAW_INSPECTION_REQUEST' || action.action === 'EXCEPTION_WITHDRAW') {
               router.push(`/m/tasks/${task.id}/checklist` as never);
             } else if (action.action === 'REVIEW_REQUEST' || action.action === 'REVIEW_WITHDRAW') {
               router.push(`/m/tasks/${task.id}/review-request` as never);

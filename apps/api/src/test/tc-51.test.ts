@@ -258,6 +258,7 @@ describe('TC-51: Thông báo (FR-51)', () => {
     expect(resolve({ channel: 'MOBILE', objectType: 'issue', objectId: 52 })).toEqual({ screen: 'MH-M10', params: { projectId: 1, issueId: 52 } });
     expect(resolve({ eventCode: 'REVIEW_REQUESTED', objectType: 'review_request', objectId: 53, taskId: 51 })).toEqual({ screen: 'MH-W17', params: { projectId: 1 } });
     expect(resolve({ channel: 'MOBILE', eventCode: 'REVIEW_REQUESTED', objectType: 'review_request', objectId: 53, taskId: 51 })).toEqual({ screen: 'MH-M18', params: { projectId: 1 } });
+    expect(resolve({ channel: 'MOBILE', eventCode: 'EXCEPTION_DECIDED', objectType: 'task', objectId: 51, taskId: 51, roles: new Set<Role>(['CREW_LEADER']) })).toEqual({ screen: 'MH-M03', params: { taskId: 51 } });
     expect(resolve({ channel: 'WEB', eventCode: 'EXCEPTION_REQUESTED', objectType: 'start_exception', objectId: 54, taskId: 51, roles: new Set<Role>(['PROJECT_MANAGER']) })).toEqual({ screen: 'MH-W18', params: { projectId: 1 } });
     expect(resolve({ channel: 'MOBILE', eventCode: 'EXCEPTION_REQUESTED', objectType: 'start_exception', objectId: 54, taskId: 51, roles: new Set<Role>(['PROJECT_MANAGER']) })).toEqual({ screen: 'MH-M19', params: { projectId: 1 } });
     expect(resolve({ eventCode: 'INSPECTION_REQUESTED', objectType: 'inspection_request', objectId: 55, taskId: 51, roles: new Set<Role>(['QC']) })).toEqual({ screen: 'MH-W20', params: { projectId: 1 } });

@@ -175,9 +175,12 @@ describe('TC-24: Xin và duyệt ngoại lệ điều kiện bắt đầu (FR-24
     expect(taskAfterRequest.body.allowedActions).toEqual(
       expect.arrayContaining([expect.objectContaining({ action: 'EXCEPTION_DECIDE', enabled: true, screen: 'MH-W18' })]),
     );
-    expect(crewTasks.body.find((task) => task.id === taskId)?.actions).toEqual(
-      expect.arrayContaining([expect.objectContaining({ action: 'EXCEPTION_REQUEST', screen: 'MH-M04', enabled: true })]),
-    );
+    const crewTask = crewTasks.body.find((task) => task.id === taskId)!;
+    expect(crewTask.exceptionStatus).toBe('PENDING');
+    expect(crewTask.actions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action: 'EXCEPTION_WITHDRAW', screen: 'MH-M03', enabled: true }),
+    ]));
+    expect(crewTask.actions?.some((action) => action.action === 'EXCEPTION_REQUEST')).toBe(false);
     expect(notifications).toEqual(expect.arrayContaining([
       expect.objectContaining({ recipientId: String(setup.manager.accountId), eventCode: 'EXCEPTION_REQUESTED', objectType: 'start_exception', objectId: String(request.body.id), needsPush: true }),
       expect.objectContaining({ recipientId: String(setup.coordinator.accountId), eventCode: 'EXCEPTION_REQUESTED', objectType: 'start_exception', objectId: String(request.body.id), needsPush: true }),
@@ -248,6 +251,8 @@ describe('TC-24: Xin và duyệt ngoại lệ điều kiện bắt đầu (FR-24
     expect(notifications).toEqual(expect.arrayContaining([
       expect.objectContaining({ recipientId: String(setup.leader.accountId), eventCode: 'EXCEPTION_DECIDED', objectType: 'task', objectId: String(approvedRequest.taskId), needsPush: true }),
     ]));
+    const crewTaskAfterApproval = await q<TaskCardDto[]>(setup.leader, 'MY_CREW_TASKS', { projectId: setup.projectId });
+    expect(crewTaskAfterApproval.body.find((task) => task.id === approvedRequest.taskId)?.exceptionStatus).toBe('APPROVED');
 
     const rejected = await cmd<Created>(setup.managerMobile, 'EXCEPTION_DECIDE', {
       exceptionId: coordinatorRequest.id,
@@ -271,6 +276,75 @@ describe('TC-24: Xin và duyệt ngoại lệ điều kiện bắt đầu (FR-24
     expect(rejectedRow.decidedAt).not.toBeNull();
     expect(rejectedBlockers.body.some((blocker) => blocker.kind === 'CHECKLIST')).toBe(true);
     expect(rejectedNotice).toMatchObject({ recipientId: String(setup.coordinator.accountId), needsPush: true });
+  });
+
+  it('Tổ trưởng rút yêu cầu đang chờ có lý do, được xin lại và có dòng thời gian', async () => {
+    const taskId = await createTask(setup, setup.targetWorkTypeId, 'Công việc rút ngoại lệ TC-24', []);
+    await assignAndAccept(setup, taskId);
+    const detail = await q<TaskDetailDto>(setup.leader, 'TASK', { taskId });
+    const site = detail.body.checklist.find((item) => item.group === 'SITE' && item.isMandatory)!;
+    await saveChecklist(setup.leader, taskId, 'NOT_PASS', [site.itemId]);
+
+    const request = await cmd<Created>(setup.leader, 'EXCEPTION_REQUEST', {
+      taskId,
+      checklistItemIds: [site.itemId],
+      reason: 'Chờ xác nhận hồ sơ bản giấy',
+      risk: 'Có thể ảnh hưởng đối chiếu hiện trường',
+      mitigation: 'Đối chiếu bản giấy trước khi thi công',
+    });
+    await expectError(
+      cmd(setup.leader, 'EXCEPTION_REQUEST', {
+        taskId,
+        checklistItemIds: [site.itemId],
+        reason: 'Gửi lặp khi đang chờ',
+        risk: 'Có thể ảnh hưởng chất lượng',
+        mitigation: 'Kiểm tra lại hồ sơ',
+      }),
+      'RULE',
+      'FR-24',
+    );
+
+    const withdrawn = await cmd<Created>(setup.leader, 'EXCEPTION_WITHDRAW', {
+      exceptionId: request.body.id,
+      reason: 'Đã nhận đủ hồ sơ nên không cần xin miễn nữa',
+    });
+    expect(withdrawn.response.status).toBe(200);
+    const [row, history, taskAfterWithdraw] = await Promise.all([
+      db.selectFrom('start_exception')
+        .select(['status', 'closed_at as closedAt', 'close_reason as closeReason'])
+        .where('id', '=', String(request.body.id))
+        .executeTakeFirstOrThrow(),
+      q<Array<{ kind: string; title: string; actorName: string; reason: string | null }>>(setup.leader, 'TASK_TIMELINE', { taskId }),
+      q<TaskDetailDto>(setup.leader, 'TASK', { taskId }),
+    ]);
+    expect(row).toMatchObject({ status: 'WITHDRAWN', closeReason: 'Đã nhận đủ hồ sơ nên không cần xin miễn nữa' });
+    expect(row.closedAt).not.toBeNull();
+    expect(history.body).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'EXCEPTION', title: 'Xin ngoại lệ điều kiện bắt đầu' }),
+      expect.objectContaining({ kind: 'EXCEPTION', title: 'Rút yêu cầu ngoại lệ', actorName: expect.any(String), reason: 'Đã nhận đủ hồ sơ nên không cần xin miễn nữa' }),
+    ]));
+    expect(taskAfterWithdraw.body.allowedActions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action: 'EXCEPTION_REQUEST', enabled: true }),
+    ]));
+    expect(taskAfterWithdraw.body.allowedActions.some((action) => action.action === 'EXCEPTION_WITHDRAW')).toBe(false);
+
+    const nextRequest = await cmd<Created>(setup.leader, 'EXCEPTION_REQUEST', {
+      taskId,
+      checklistItemIds: [site.itemId],
+      reason: 'Hồ sơ vẫn cần chờ xác nhận',
+      risk: 'Có thể ảnh hưởng đối chiếu hiện trường',
+      mitigation: 'Đối chiếu bản giấy trước khi thi công',
+    });
+    expect(nextRequest.response.status).toBe(200);
+    const taskWithPending = await q<TaskDetailDto>(setup.leader, 'TASK', { taskId });
+    expect(taskWithPending.body.allowedActions.some((action) => action.action === 'EXCEPTION_REQUEST')).toBe(false);
+    expect(taskWithPending.body.allowedActions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action: 'EXCEPTION_WITHDRAW', enabled: true }),
+    ]));
+    const pendingBlockers = await q<Blocker[]>(setup.leader, 'TASK_START_BLOCKERS', { taskId });
+    expect(pendingBlockers.body).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'CHECKLIST', refId: site.itemId, description: `Mục '${site.content}' đang chờ Quản lý dự án duyệt ngoại lệ.` }),
+    ]));
   });
 
   it('từ chối xin miễn việc tiền nhiệm chưa Thi công xong và không tạo ngoại lệ khi gửi điều kiện rỗng', async () => {

@@ -173,6 +173,7 @@ Ký hiệu: `setAction(X, lý do)` trước bước, "→ notify E" là gọi `n
 | `INSPECTION_REQUEST_WITHDRAW` | Chỉ yêu cầu BEFORE đang WAITING: `status = 'WITHDRAWN'`, `closed_at`, `withdraw_reason = 'Tổ trưởng rút'` |
 | `EXCEPTION_REQUEST` | Thêm `start_exception(task_id, assignment_id, requested_by, reason, risk, mitigation)`; thêm `start_exception_item` cho từng mục, từng việc tiền nhiệm (trigger M11 chặn mục an toàn, mục không bắt buộc, mục đã Đạt, việc tiền nhiệm chưa Thi công xong). → notify `EXCEPTION_REQUESTED` |
 | `EXCEPTION_DECIDE` | Chỉ ngoại lệ PENDING. Duyệt: `setAction('APPROVE_EXCEPTION')`; `status = 'APPROVED'`, `decided_by`, `decided_at`, `decision_note`; với từng mục checklist của ngoại lệ: `INSERT checklist_result (..., result = 'NOT_PASS', waived_by_exception_id = ex.id) ON CONFLICT DO UPDATE SET waived_by_exception_id = ex.id` (không đặt `recorded_by` khi thêm mới). Không duyệt: `status = 'REJECTED'`, `decision_note` bắt buộc. → notify `EXCEPTION_DECIDED` |
+| `EXCEPTION_WITHDRAW` | Tổ trưởng của phân công hiện tại chỉ rút ngoại lệ PENDING; ghi `status = 'WITHDRAWN'`, `closed_at`, `close_reason` và lý do vào audit log. Không phát thông báo mới. |
 | `TASK_START` | `setAction('START')`; `UPDATE task SET status = 'IN_PROGRESS'`. `[FR-25]` → `BLOCKED` với `start_blockers(taskId)`. → notify `TASK_STARTED` |
 
 ### 5.5 Thực hiện (QT09)

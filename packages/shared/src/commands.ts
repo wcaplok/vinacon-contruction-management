@@ -643,6 +643,17 @@ export const COMMANDS = {
     events: ['EXCEPTION_DECIDED'],
     notes: 'Duyệt: ghi waived_by_exception_id cho các mục checklist (thêm dòng NOT_PASS nếu chưa có).',
   }),
+  EXCEPTION_WITHDRAW: def({
+    title: 'Rút yêu cầu ngoại lệ',
+    fr: ['FR-24'],
+    method: 'POST',
+    path: '/exceptions/:exceptionId/withdraw',
+    actors: [{ role: 'CREW_LEADER', channels: M, scope: 'REQUESTER' }],
+    input: z.object({ exceptionId: id, reason }),
+    dbActions: ['EXCEPTION_WITHDRAW'],
+    events: [],
+    notes: 'Chỉ Tổ trưởng của phân công hiện tại được rút ngoại lệ đang Chờ duyệt; ghi lý do vào close_reason.',
+  }),
   TASK_START: def({ title: 'Bắt đầu', fr: ['FR-25'], method: 'POST', path: '/tasks/:taskId/start', actors: [TT], input: z.object({ taskId: id }), dbActions: ['START'], events: ['TASK_STARTED'], notes: 'Lỗi FR-25 trả BLOCKED với start_blockers().' }),
 
   // =================================================================== QT09 Thực hiện

@@ -1,4 +1,4 @@
-import { CREW_CARD_NOTE, TASK_ACTION_RULES, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
+import { CREW_CARD_NOTE, EXCEPTION_STATUSES, TASK_ACTION_RULES, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
 import { sql } from 'kysely';
 import { db } from '../db/kysely';
 import { loadCrewReportAvailability, loadWithdrawDoneAllowed } from '../services/task-actions';
@@ -62,7 +62,7 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
       .filter((row) => row.status === 'ACCEPTED')
       .map(async (row) => [String(row.id), await loadTaskStartBlockers(db, Number(row.id))] as const));
     const startBlockersByTask = new Map(startBlockerRows);
-    const [defects, suspensions, pendingReviews, beforePoints, beforeRequests] = await Promise.all([
+    const [defects, suspensions, pendingReviews, beforePoints, beforeRequests, exceptions] = await Promise.all([
     db
       .selectFrom('inspection as inspection')
       .innerJoin('criterion_result as result', 'result.inspection_id', 'inspection.id')
@@ -109,8 +109,22 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
         .where('request_type', '=', 'BEFORE')
         .where('status', 'in', ['WAITING', 'ON_HOLD'])
         .execute(),
+      db.selectFrom('start_exception as exception')
+        .innerJoin('crew_assignment as assignment', 'assignment.id', 'exception.assignment_id')
+        .select(['exception.task_id as taskId', 'exception.status as status'])
+        .where('exception.task_id', 'in', taskIds)
+        .where('assignment.revoked_at', 'is', null)
+        .orderBy('exception.requested_at', 'desc')
+        .orderBy('exception.id', 'desc')
+        .execute(),
   ]);
   const pendingReviewTaskIds = new Set(pendingReviews.map((request) => String(request.taskId)));
+    const exceptionStatusByTask = new Map<string, TaskCardDto['exceptionStatus']>();
+    for (const exception of exceptions) {
+      const key = String(exception.taskId);
+      if (!exceptionStatusByTask.has(key)) exceptionStatusByTask.set(key, exception.status as NonNullable<TaskCardDto['exceptionStatus']>);
+    }
+    const pendingExceptionTaskIds = new Set(exceptions.filter((exception) => exception.status === EXCEPTION_STATUSES[0]).map((exception) => String(exception.taskId)));
     const openBeforeRequestKeys = new Set(beforeRequests.map((request) => `${request.taskId}:${request.pointId}`));
 
   const defectByTask = new Map<string, NonNullable<TaskCardDto['firstDefect']>>();
@@ -146,12 +160,14 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
         String(request.taskId) === String(id) && request.status === 'WAITING',
       );
       const actions = TASK_ACTION_RULES
-            .filter((rule) => ['ACCEPT', 'START', 'UPDATE_PROGRESS', 'REPORT_DONE', 'REPORT_FIXED', 'VIEW_DEFECTS', 'WITHDRAW_DONE', 'SUBMIT_REPORT', 'REVIEW_REQUEST', 'REVIEW_WITHDRAW', 'CHECKLIST', 'REQUEST_INSPECTION', 'WITHDRAW_INSPECTION_REQUEST', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action)
+            .filter((rule) => ['ACCEPT', 'START', 'UPDATE_PROGRESS', 'REPORT_DONE', 'REPORT_FIXED', 'VIEW_DEFECTS', 'WITHDRAW_DONE', 'SUBMIT_REPORT', 'REVIEW_REQUEST', 'REVIEW_WITHDRAW', 'CHECKLIST', 'REQUEST_INSPECTION', 'WITHDRAW_INSPECTION_REQUEST', 'EXCEPTION_REQUEST', 'EXCEPTION_WITHDRAW', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action)
         && rule.roles.includes('CREW_LEADER')
         && rule.channels.includes('MOBILE')
         && rule.statuses.includes(status))
       .filter((rule) => !rule.visibleIf?.includes('NO_PENDING_REVIEW') || !pendingReviewTaskIds.has(String(id)))
       .filter((rule) => !rule.visibleIf?.includes('HAS_PENDING_REVIEW') || pendingReviewTaskIds.has(String(id)))
+        .filter((rule) => !rule.visibleIf?.includes('NO_PENDING_EXCEPTION') || !pendingExceptionTaskIds.has(String(id)))
+        .filter((rule) => !rule.visibleIf?.includes('HAS_PENDING_EXCEPTION') || pendingExceptionTaskIds.has(String(id)))
         .filter((rule) => !rule.visibleIf?.includes('HAS_REQUESTABLE_BEFORE_POINT') || hasRequestableBeforePoint)
         .filter((rule) => !rule.visibleIf?.includes('HAS_WAITING_BEFORE_REQUEST') || hasWaitingBeforeRequest)
         .filter((rule) => !rule.visibleIf?.includes('CREW_STILL_PRESENT') || crewReportAvailability.crewStillPresent.has(String(id)))
@@ -185,6 +201,7 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
       crewId: row.crewId === null ? null : Number(row.crewId),
       crewName: row.crewName,
       status,
+      exceptionStatus: exceptionStatusByTask.get(String(id)) ?? null,
       plannedStartDate: formatDate(row.plannedStartDate),
       effectiveDueDate: formatDate(row.effectiveDueDate ?? row.dueDate),
       dueDate: formatDate(row.dueDate),

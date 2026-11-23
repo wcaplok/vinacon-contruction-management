@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { PROGRESS_STEP_LABEL, type TaskCardDto } from '@vinacon/shared';
+import { EXCEPTION_CARD_STATUS_LABEL, EXCEPTION_STATUSES, PROGRESS_STEP_LABEL, type TaskCardDto } from '@vinacon/shared';
 import { fmtDue, fmtQty } from '../format';
 import { Button } from './Button';
 import { TaskStatusChip } from './TaskStatusChip';
+import { StatusChip } from './StatusChip';
 import { WarningChips } from './WarningChips';
 import { color, font } from './theme';
 
@@ -32,6 +33,10 @@ export function TaskCard({ task, onAction, onActionMenu, onPress, startRequiresC
         fmtDue(task),
       ].join(' · ');
     const quantitySummary = task.plannedQuantity !== null && task.unit ? fmtQty(task.cumulativeQuantity, task.plannedQuantity, task.unit) : null;
+  const exceptionBadgeLabel = task.exceptionStatus ? EXCEPTION_CARD_STATUS_LABEL[task.exceptionStatus] : undefined;
+  const showExceptionBadge = Boolean(exceptionBadgeLabel)
+    && (task.exceptionStatus !== EXCEPTION_STATUSES[1] || task.status === 'AWAITING_ACCEPTANCE' || task.status === 'ACCEPTED');
+  const exceptionBadgeColor = task.exceptionStatus === EXCEPTION_STATUSES[0] ? 'orange' : task.exceptionStatus === EXCEPTION_STATUSES[1] ? 'green' : 'red';
       const progressSummary = `${task.progressStep ? `Tiến độ ${PROGRESS_STEP_LABEL[task.progressStep]}` : 'Chưa cập nhật tiến độ'}${quantitySummary ? ` · ${quantitySummary}` : ''}`;
     return (
       <View style={[styles.card, trackingLayout && styles.trackingCard]}>
@@ -50,6 +55,7 @@ export function TaskCard({ task, onAction, onActionMenu, onPress, startRequiresC
           </> : <>
             <View style={styles.head}><Text style={styles.code}>{task.code}</Text><TaskStatusChip status={task.status} numberOfLines={1} /></View>
             <Text style={styles.title}>{task.name}</Text>
+            {showExceptionBadge && exceptionBadgeLabel ? <StatusChip label={exceptionBadgeLabel} colorName={exceptionBadgeColor} /> : null}
             <Text style={styles.meta}>{task.areaCode} · {task.areaName}</Text>
             {showCrew ? <Text style={styles.meta}>{`Tổ: ${task.crewName ?? 'Chưa phân tổ'}`}</Text> : null}
             <Text style={styles.meta}>{fmtDue(task)}</Text>

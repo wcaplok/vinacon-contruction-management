@@ -12,7 +12,7 @@ import {
   blockerSchema,
   taskDetailSchema,
 } from '@vinacon/shared';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
@@ -79,8 +79,9 @@ export default function RequestStartExceptionScreen() {
         mitigation: mitigation.trim(),
       });
       setErrorMessage(null);
-      setMessage('Đã gửi yêu cầu ngoại lệ cho Quản lý dự án.');
-      router.replace(`/m/tasks/${task.id}` as never);
+      Alert.alert('Đã gửi xin ngoại lệ', 'Đã gửi xin ngoại lệ, chờ Quản lý dự án duyệt', [
+        { text: 'Đóng', onPress: () => router.replace(`/m/tasks/${task.id}/checklist` as never) },
+      ]);
     } catch (cause) {
       setErrorMessage(cause instanceof Error ? cause.message : 'Không thể gửi yêu cầu ngoại lệ.');
     }

@@ -173,6 +173,18 @@ export const EXCEPTION_STATUS_LABEL: Record<ExceptionStatus, string> = {
   EXPIRED: 'Hết hiệu lực',
 };
 
+export const EXCEPTION_CARD_STATUS_LABEL: Partial<Record<ExceptionStatus, string>> = {
+  PENDING: 'Chờ duyệt ngoại lệ',
+  APPROVED: 'Được miễn điều kiện',
+  REJECTED: 'Ngoại lệ không duyệt',
+};
+
+export const EXCEPTION_ITEM_STATUS_LABEL: Partial<Record<ExceptionStatus, string>> = {
+  PENDING: 'Đang xin miễn',
+  APPROVED: 'Được miễn',
+  REJECTED: 'Không được miễn',
+};
+
 export const ISSUE_CATEGORY_LABEL: Record<IssueCategory, string> = {
   MATERIAL: 'Vật tư',
   SITE: 'Mặt bằng',

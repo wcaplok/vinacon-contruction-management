@@ -293,7 +293,7 @@ export default function CrewTasksScreen() {
             if (connected) setWithdrawTask(menuTask);
           } else if (action.action === 'EXCEPTION_REQUEST') {
             router.push(`/m/tasks/${taskId}/exception` as never);
-          } else if (action.action === 'CHECKLIST' || action.action === 'REQUEST_INSPECTION' || action.action === 'WITHDRAW_INSPECTION_REQUEST') {
+          } else if (action.action === 'CHECKLIST' || action.action === 'REQUEST_INSPECTION' || action.action === 'WITHDRAW_INSPECTION_REQUEST' || action.action === 'EXCEPTION_WITHDRAW') {
             router.push(`/m/tasks/${taskId}/checklist` as never);
           } else if (action.action === 'REVIEW_REQUEST' || action.action === 'REVIEW_WITHDRAW') {
             router.push(`/m/tasks/${taskId}/review-request` as never);

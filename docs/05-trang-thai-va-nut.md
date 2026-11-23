@@ -68,6 +68,7 @@ Mỗi điều kiện cài đặt đúng một lần trong `CONDITIONS` của `se
 | `PROJECT_NOT_CLOSED` | `project.status <> 'CLOSED'` | "Dự án Đã kết thúc; mở lại dự án trước" |
 | `HAS_PENDING_REVIEW` / `NO_PENDING_REVIEW` | Có / không có `review_request` PENDING | — |
 | `HAS_PENDING_EXCEPTION` | Có `start_exception` PENDING | — |
+| `NO_PENDING_EXCEPTION` | Không có `start_exception` PENDING | — |
 | `HAS_REQUESTABLE_BEFORE_POINT` | Có mốc BEFORE mà `latest_conclusion` khác PASS và không có `inspection_request` WAITING, ON_HOLD | — |
 | `HAS_WAITING_BEFORE_REQUEST` | Có `inspection_request` BEFORE ở WAITING | — |
 | `HAS_WAITING_REQUEST` | Có `inspection_request` WAITING bất kỳ (QC dùng; kiểm bổ sung cũng tính) | — |

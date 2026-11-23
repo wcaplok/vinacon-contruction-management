@@ -27,7 +27,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | FR-21 | `REVIEW_REQUEST_DECIDE`, `TASK_REVOKE` | `REVIEW_REQUESTS` | MH-W16, MH-W17, MH-M18 | TC-21 (`apps/api/src/test/tc-21.test.ts`) |
 | FR-22 | `CHECKLIST_SAVE` | `TASK_START_BLOCKERS` | MH-M03 | TC-22 (`apps/api/src/test/tc-22.test.ts`) |
 | FR-23 | `INSPECTION_REQUEST_BEFORE`, `INSPECTION_REQUEST_WITHDRAW` | — | MH-M03, MH-M07 | TC-23 (`apps/api/src/test/tc-23.test.ts`) |
-| FR-24 | `EXCEPTION_REQUEST`, `EXCEPTION_DECIDE` | `EXCEPTIONS` | MH-W16, MH-W18, MH-M01, MH-M02, MH-M03, MH-M04, MH-M19 | TC-24 (`apps/api/src/test/tc-24.test.ts`) |
+| FR-24 | `EXCEPTION_REQUEST`, `EXCEPTION_DECIDE`, `EXCEPTION_WITHDRAW` | `EXCEPTIONS` | MH-W16, MH-W18, MH-M01, MH-M02, MH-M03, MH-M04, MH-M19 | TC-24 (`apps/api/src/test/tc-24.test.ts`) |
 | FR-25 | `TASK_START` | `MY_CREW_TASKS`, `TASK_START_BLOCKERS` | MH-M01, MH-M02 | TC-25 (`apps/api/src/test/tc-25.test.ts`) |
 | FR-26 | `PROGRESS_UPDATE` | — | MH-M05 | TC-26 (`apps/api/src/test/tc-26.test.ts`) |
 | FR-27 | `PROGRESS_UPDATE`, `DAILY_LOG_CREATE` | `DAILY_LOGS` | MH-W16, MH-M01, MH-M02, MH-M05, MH-M06 | TC-27 (`apps/api/src/test/tc-27.test.ts`) |
@@ -93,6 +93,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | Yêu cầu xem xét | Tổ trưởng | M | 4 trạng thái | `REVIEW_REQUEST_CREATE` | MH-M09 |
 | Rút yêu cầu xem xét | Tổ trưởng | M | 4 trạng thái | `REVIEW_REQUEST_WITHDRAW` |  |
 | Xin ngoại lệ | Tổ trưởng, Điều phối viên | M | 2 trạng thái | `EXCEPTION_REQUEST` | MH-M04 |
+| Rút yêu cầu | Tổ trưởng | M | 2 trạng thái | `EXCEPTION_WITHDRAW` | MH-M03 |
 | Ghi kết quả | QC | M | 4 trạng thái | `INSPECTION_RECORD` | MH-M14 |
 | Ghi nhật ký | Tổ trưởng | M | 8 trạng thái | `DAILY_LOG_CREATE` | MH-M06 |
 | Ghi nhật ký | Điều phối viên | W+M | 9 trạng thái | `DAILY_LOG_CREATE` | MH-M06 |
@@ -131,9 +132,9 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | MH-W23 | Báo cáo chất lượng | W | QLDA, ĐPV, QC | `/web/p/[projectId]/reports/quality` | REPORT_QUALITY, PROJECT_STRUCTURE, PROJECT_CREWS, WORK_TYPES, EXPORT_EXCEL, EXPORT_INSPECTION_PDF |  |
 | MH-W24 | Báo cáo vướng mắc | W | QLDA, ĐPV | `/web/p/[projectId]/reports/issues` | REPORT_ISSUES, PROJECT_STRUCTURE, PROJECT_CREWS, EXPORT_EXCEL |  |
 | MH-W25 | Truy vết Công việc | W | QLDA, ĐPV, QC | `/web/p/[projectId]/trace` | TASK_TRACKING, TASK_TIMELINE, INSPECTION, EXPORT_INSPECTION_PDF |  |
-| MH-M01 | Công việc của Tổ | M | TT | `/m/p/[projectId]/crew-tasks` | MY_CREW_TASKS | TASK_ACCEPT, TASK_START, TASK_REPORT_DONE, TASK_REPORT_FIXED, TASK_WITHDRAW_DONE, REVIEW_REQUEST_CREATE, REVIEW_REQUEST_WITHDRAW, INSPECTION_REQUEST_WITHDRAW, EXCEPTION_REQUEST |
-| MH-M02 | Chi tiết Công việc (Mobile) | M | TT, ĐPV, QLDA, QC | `/m/tasks/[taskId]` | TASK, TASK_TIMELINE, TASK_COMPLETE_BLOCKERS | TASK_ACCEPT, TASK_START, TASK_REPORT_DONE, TASK_REPORT_FIXED, TASK_WITHDRAW_DONE, TASK_SUSPEND, TASK_RESUME, TASK_CONFIRM_COMPLETE, TASK_REQUEST_REVISION, REVIEW_REQUEST_CREATE, REVIEW_REQUEST_WITHDRAW, INSPECTION_REQUEST_SUPPLEMENTARY, EXCEPTION_REQUEST, EXCEPTION_DECIDE |
-| MH-M03 | Rà điều kiện bắt đầu | M | TT | `/m/tasks/[taskId]/checklist` | TASK, TASK_START_BLOCKERS | CHECKLIST_SAVE, INSPECTION_REQUEST_BEFORE, INSPECTION_REQUEST_WITHDRAW, EXCEPTION_REQUEST |
+| MH-M01 | Công việc của Tổ | M | TT | `/m/p/[projectId]/crew-tasks` | MY_CREW_TASKS | TASK_ACCEPT, TASK_START, TASK_REPORT_DONE, TASK_REPORT_FIXED, TASK_WITHDRAW_DONE, REVIEW_REQUEST_CREATE, REVIEW_REQUEST_WITHDRAW, INSPECTION_REQUEST_WITHDRAW, EXCEPTION_REQUEST, EXCEPTION_WITHDRAW |
+| MH-M02 | Chi tiết Công việc (Mobile) | M | TT, ĐPV, QLDA, QC | `/m/tasks/[taskId]` | TASK, TASK_TIMELINE, TASK_COMPLETE_BLOCKERS | TASK_ACCEPT, TASK_START, TASK_REPORT_DONE, TASK_REPORT_FIXED, TASK_WITHDRAW_DONE, TASK_SUSPEND, TASK_RESUME, TASK_CONFIRM_COMPLETE, TASK_REQUEST_REVISION, REVIEW_REQUEST_CREATE, REVIEW_REQUEST_WITHDRAW, INSPECTION_REQUEST_SUPPLEMENTARY, EXCEPTION_REQUEST, EXCEPTION_DECIDE, EXCEPTION_WITHDRAW |
+| MH-M03 | Rà điều kiện bắt đầu | M | TT | `/m/tasks/[taskId]/checklist` | TASK, TASK_START_BLOCKERS | CHECKLIST_SAVE, INSPECTION_REQUEST_BEFORE, INSPECTION_REQUEST_WITHDRAW, EXCEPTION_REQUEST, EXCEPTION_WITHDRAW |
 | MH-M04 | Xin ngoại lệ điều kiện bắt đầu | M | TT, ĐPV | `/m/tasks/[taskId]/exception` | TASK, TASK_START_BLOCKERS | EXCEPTION_REQUEST |
 | MH-M05 | Cập nhật tiến độ | M | TT | `/m/tasks/[taskId]/progress` | TASK | PROGRESS_UPDATE |
 | MH-M06 | Ghi nhật ký | M | TT, ĐPV | `/m/tasks/[taskId]/log` | TASK | DAILY_LOG_CREATE |

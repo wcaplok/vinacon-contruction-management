@@ -1,4 +1,4 @@
-import { CONCLUSION_LABEL, EVENTS, EXCEPTION_STATUS_LABEL, INSPECTION_REQUEST_TYPE_LABEL, ISSUE_LEVEL_LABEL, REVIEW_DECISION_LABEL, REVIEW_REASON_LABEL, type EventCode } from '@vinacon/shared';
+import { CONCLUSION_LABEL, EVENTS, INSPECTION_REQUEST_TYPE_LABEL, ISSUE_LEVEL_LABEL, REVIEW_DECISION_LABEL, REVIEW_REASON_LABEL, type EventCode } from '@vinacon/shared';
 import { sql } from 'kysely';
 import type { Trx } from '../db/withAction';
 
@@ -1803,8 +1803,9 @@ export async function notify(trx: Trx, event: EventCode, ref: NotifyRef): Promis
         object_id: Number(exception.taskId),
         content: fill(definition.template, {
           taskCode: exception.taskCode,
-          decisionLabel: EXCEPTION_STATUS_LABEL[exception.status as keyof typeof EXCEPTION_STATUS_LABEL],
-          note: exception.decisionNote ?? '',
+          decisionMessage: exception.status === 'APPROVED'
+            ? 'đã được duyệt'
+            : `không được duyệt: ${exception.decisionNote ?? ''}`,
         }),
         needs_push: definition.push.length > 0,
       }).execute();

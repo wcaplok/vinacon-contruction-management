@@ -186,9 +186,12 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
         'decider.full_name as decidedByName',
         'exception.decided_at as decidedAt',
         'exception.decision_note as decisionNote',
+        'exception.closed_at as closedAt',
+        'exception.close_reason as closeReason',
       ])
       .where('exception.task_id', '=', taskId)
       .orderBy('exception.requested_at', 'desc')
+      .orderBy('exception.id', 'desc')
       .execute(),
     db.selectFrom('issue')
       .select((eb) => eb.fn.countAll().as('count'))
@@ -339,6 +342,8 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
       decidedByName: item.decidedByName,
       decidedAt: item.decidedAt === null ? null : formatDateTime(item.decidedAt),
       decisionNote: item.decisionNote,
+      closedAt: item.closedAt === null ? null : formatDateTime(item.closedAt),
+      closeReason: item.closeReason,
       items,
       stillBlocking: item.status === 'PENDING'
         ? taskStartBlockers.filter((blocker) => !requestedItems.has(`${blocker.kind}:${blocker.refId}`))
@@ -459,7 +464,7 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
           && ['INSPECT', 'CREATE_ISSUE'].includes(rule.action);
         const matchesCrewLeader = isTaskCrewLeader
           && rule.roles.includes('CREW_LEADER')
-          && ['ACCEPT', 'START', 'UPDATE_PROGRESS', 'REPORT_DONE', 'REPORT_FIXED', 'VIEW_DEFECTS', 'WITHDRAW_DONE', 'SUBMIT_REPORT', 'REVIEW_REQUEST', 'REVIEW_WITHDRAW', 'CHECKLIST', 'REQUEST_INSPECTION', 'WITHDRAW_INSPECTION_REQUEST', 'EXCEPTION_REQUEST', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action);
+          && ['ACCEPT', 'START', 'UPDATE_PROGRESS', 'REPORT_DONE', 'REPORT_FIXED', 'VIEW_DEFECTS', 'WITHDRAW_DONE', 'SUBMIT_REPORT', 'REVIEW_REQUEST', 'REVIEW_WITHDRAW', 'CHECKLIST', 'REQUEST_INSPECTION', 'WITHDRAW_INSPECTION_REQUEST', 'EXCEPTION_REQUEST', 'EXCEPTION_WITHDRAW', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action);
         return matchesManager || matchesCoordinator || matchesQc || matchesCrewLeader;
       })
       .filter((rule) => !rule.visibleIf?.includes('NEVER_ASSIGNED') || !everAssignedValue)
@@ -467,6 +472,7 @@ export const TASK: QueryHandler<'TASK'> = async (ctx, params) => {
       .filter((rule) => !rule.visibleIf?.includes('NO_PENDING_REVIEW') || !pendingReview)
       .filter((rule) => !rule.visibleIf?.includes('HAS_PENDING_REVIEW') || Boolean(pendingReview))
       .filter((rule) => !rule.visibleIf?.includes('HAS_PENDING_EXCEPTION') || hasPendingException)
+      .filter((rule) => !rule.visibleIf?.includes('NO_PENDING_EXCEPTION') || !hasPendingException)
       .filter((rule) => !rule.visibleIf?.includes('HAS_REQUESTABLE_BEFORE_POINT') || hasRequestableBeforePoint)
       .filter((rule) => !rule.visibleIf?.includes('HAS_WAITING_BEFORE_REQUEST') || hasWaitingBeforeRequest)
       .filter((rule) => !rule.visibleIf?.includes('HAS_WAITING_REQUEST') || hasWaitingRequest)

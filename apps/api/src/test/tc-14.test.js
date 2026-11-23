@@ -136,12 +136,38 @@ describe('TC-14: Quản lý danh mục chất lượng (FR-14)', () => {
         const history = await q(qc, 'CATALOG_VERSIONS', { workTypeId });
         expect(history.response.status).toBe(200);
         expect(history.body.map(({ versionNo, status }) => ({ versionNo, status }))).toEqual([
-            { versionNo: 1, status: 'SUPERSEDED' },
             { versionNo: 2, status: 'EFFECTIVE' },
+            { versionNo: 1, status: 'SUPERSEDED' },
         ]);
+        const oldVersion = history.body.find(({ versionNo }) => versionNo === 1);
+        const newVersion = history.body.find(({ versionNo }) => versionNo === 2);
+        const drafter = await db.selectFrom('account').select('full_name').where('id', '=', String(qc.accountId)).executeTakeFirstOrThrow();
+        const issuer = await db.selectFrom('account').select('full_name').where('id', '=', String(manager.accountId)).executeTakeFirstOrThrow();
+        expect(oldVersion).toMatchObject({
+            draftedByName: drafter.full_name,
+            issuedByName: issuer.full_name,
+            taskCount: 1,
+        });
+        expect(oldVersion.issuedAt).not.toBeNull();
+        expect(oldVersion.supersededAt).toBe(newVersion.issuedAt);
+        const supersededDetails = await q(qc, 'CATALOG_VERSION', { versionId: version1Id });
+        expect(supersededDetails.body).toMatchObject({
+            id: version1Id,
+            status: 'SUPERSEDED',
+            checklistItems: [
+                { group: 'SITE', content: 'Mặt bằng đã bàn giao', isMandatory: true },
+                { group: 'SAFETY', content: 'Có biện pháp an toàn', isMandatory: true },
+            ],
+            inspectionPoints: [{ name: 'Điểm dừng trước thi công' }, { name: 'Kiểm tra sau thi công' }],
+        });
         const secondTaskId = await createTask(projectId, areaId, workTypeId, version2Id, coordinator.accountId, `TC14B-${suffix}`);
         expect(await db.selectFrom('task').select('catalog_version_id').where('id', '=', String(secondTaskId)).executeTakeFirstOrThrow())
             .toMatchObject({ catalog_version_id: String(version2Id) });
+        const updatedHistory = await q(qc, 'CATALOG_VERSIONS', { workTypeId });
+        expect(updatedHistory.body.map(({ versionNo, taskCount }) => ({ versionNo, taskCount }))).toEqual([
+            { versionNo: 2, taskCount: 1 },
+            { versionNo: 1, taskCount: 1 },
+        ]);
         const notifications = await db
             .selectFrom('notification')
             .select(['event_code', 'recipient_id'])

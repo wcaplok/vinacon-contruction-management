@@ -10,6 +10,7 @@ import {
   POINT_TIMINGS,
   SCREENS,
   catalogVersionSchema,
+  type ListView,
   type ChecklistGroup,
   type PointTiming,
 } from '@vinacon/shared';
@@ -22,6 +23,8 @@ import { ConfirmDialog } from '../../../../../src/ui/ConfirmDialog';
 import { Field } from '../../../../../src/ui/Field';
 import { SelectField, type SelectOption } from '../../../../../src/ui/SelectField';
 import { StatusChip } from '../../../../../src/ui/StatusChip';
+import { RetainedListTabs } from '../../../../../src/ui/RetainedListTabs';
+import { catalogVersionCounts, catalogVersionsForView } from '../../../../../src/ui/catalog-version-history';
 import { color, font } from '../../../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W12')!;
@@ -33,6 +36,8 @@ const catalogVersionsSchema = z.array(z.object({
   draftedByName: z.string(),
   issuedByName: z.string().nullable(),
   issuedAt: z.string().nullable(),
+  supersededAt: z.string().nullable(),
+  taskCount: z.number().int().nonnegative(),
   changeNote: z.string().nullable(),
   returnReason: z.string().nullable(),
 }));
@@ -91,6 +96,7 @@ export default function QualityCatalogScreen() {
   const isManager = Boolean(project?.roles.includes('PROJECT_MANAGER'));
   const canView = isQc || isManager;
   const [selectedVersionId, setSelectedVersionId] = useState('');
+  const [versionView, setVersionView] = useState<ListView>('OPEN');
   const [changeNote, setChangeNote] = useState('');
   const [checklistItems, setChecklistItems] = useState<ChecklistDraft[]>([]);
   const [inspectionPoints, setInspectionPoints] = useState<InspectionPointDraft[]>([]);
@@ -120,9 +126,11 @@ export default function QualityCatalogScreen() {
   const workType = parsedWorkTypes.success ? parsedWorkTypes.data.find((item) => item.id === workTypeId) : undefined;
   const parsedVersions = useMemo(() => catalogVersionsSchema.safeParse(versionsQuery.data ?? []), [versionsQuery.data]);
   const versions = parsedVersions.success ? parsedVersions.data : [];
+  const visibleVersions = useMemo(() => catalogVersionsForView(versions, versionView), [versions, versionView]);
+  const versionViewCounts = useMemo(() => catalogVersionCounts(versions), [versions]);
   const parsedDetail = useMemo(() => catalogVersionSchema.safeParse(detailQuery.data), [detailQuery.data]);
   const detail = parsedDetail.success ? parsedDetail.data : undefined;
-  const selectedVersion = versions.find((version) => String(version.id) === selectedVersionId);
+  const selectedVersion = visibleVersions.find((version) => String(version.id) === selectedVersionId);
   const isEditing = Boolean(isQc && !isClosed && detail?.status === 'DRAFT');
   const hasOpenVersion = versions.some((version) => version.status === 'DRAFT' || version.status === 'PENDING');
   const currentEffectiveVersion = versions.find((version) => version.status === 'EFFECTIVE');
@@ -135,16 +143,13 @@ export default function QualityCatalogScreen() {
   const canSubmit = inspectionPoints.some((point) => point.timing === 'AFTER') && !anyPointHasBlankField;
 
   useEffect(() => {
-    if (versions.length === 0) {
+    if (visibleVersions.length === 0) {
       if (selectedVersionId) setSelectedVersionId('');
       return;
     }
-    if (versions.some((version) => String(version.id) === selectedVersionId)) return;
-    const preferred = versions.find((version) => version.status === 'DRAFT' || version.status === 'PENDING')
-      ?? [...versions].reverse().find((version) => version.status === 'EFFECTIVE')
-      ?? versions[versions.length - 1];
-    setSelectedVersionId(String(preferred.id));
-  }, [versions, selectedVersionId]);
+    if (visibleVersions.some((version) => String(version.id) === selectedVersionId)) return;
+    setSelectedVersionId(String(visibleVersions[0].id));
+  }, [visibleVersions, selectedVersionId]);
 
   useEffect(() => {
     if (!detail) return;
@@ -286,7 +291,7 @@ export default function QualityCatalogScreen() {
   const screenTitle = SCREEN?.name ?? 'Danh mục chất lượng';
   const allMutationError = [createDraft, saveDraft, deleteDraft, submitDraft, issueDraft, returnDraft]
     .find((mutation) => mutation.error)?.error;
-  const versionOptions = versions.map((version) => ({
+  const versionOptions = visibleVersions.map((version) => ({
     value: String(version.id),
     label: `Phiên bản ${version.versionNo} · ${CATALOG_STATUS_LABEL[version.status]}`,
   }));
@@ -579,8 +584,13 @@ export default function QualityCatalogScreen() {
                 <View style={[styles.historyColumn, isNarrow && styles.historyColumnNarrow]}>
                 <View style={styles.card}>
                   <Text style={styles.sectionTitle}>Lịch sử phiên bản</Text>
+                  <RetainedListTabs
+                    value={versionView}
+                    counts={versionViewCounts}
+                    onChange={(next) => setVersionView(next)}
+                  />
                   <View style={styles.historyList}>
-                    {versions.map((version) => (
+                    {visibleVersions.map((version) => (
                       <Pressable
                         key={version.id}
                         accessibilityRole="button"
@@ -596,11 +606,16 @@ export default function QualityCatalogScreen() {
                           <StatusChip label={CATALOG_STATUS_LABEL[version.status]} colorName={statusColor(version.status)} textStyle={styles.chipText} />
                         </View>
                         <Text style={styles.historyText}>Người soạn: {version.draftedByName}</Text>
-                        {version.issuedByName ? <Text style={styles.historyText}>Ban hành: {version.issuedByName}</Text> : null}
-                        {version.issuedAt ? <Text style={styles.historyText}>{displayDate(version.issuedAt)}</Text> : null}
+                        {version.issuedByName ? <Text style={styles.historyText}>Người ban hành: {version.issuedByName}</Text> : null}
+                        {version.issuedAt ? <Text style={styles.historyText}>Ngày ban hành: {displayDate(version.issuedAt)}</Text> : null}
+                        {version.status === 'SUPERSEDED' && version.supersededAt ? (
+                          <Text style={styles.historyText}>Ngày hết hiệu lực: {displayDate(version.supersededAt)}</Text>
+                        ) : null}
+                        <Text style={styles.historyText}>Số Công việc đang dùng: {version.taskCount}</Text>
                         {version.returnReason ? <Text numberOfLines={3} style={styles.historyReturn}>Lý do trả về: {version.returnReason}</Text> : null}
                       </Pressable>
                     ))}
+                    {visibleVersions.length === 0 ? <Text style={styles.muted}>Không có phiên bản trong nhóm này.</Text> : null}
                   </View>
                 </View>
                 {detail.returnReason ? (

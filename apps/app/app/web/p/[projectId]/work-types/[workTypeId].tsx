@@ -411,8 +411,8 @@ export default function QualityCatalogScreen() {
                     {CHECKLIST_GROUPS.map((group) => {
                       const items = checklistItems.filter((item) => item.group === group);
                       return (
-                        <View key={group} style={styles.groupCard}>
-                          <View style={styles.groupHeading}>
+                        <View key={group} style={[styles.groupCard, isNarrow && styles.groupCardNarrow]}>
+                          <View style={[styles.groupHeading, isNarrow && styles.groupHeadingNarrow]}>
                             <Text style={styles.groupTitle}>{CHECKLIST_GROUP_LABEL[group]}</Text>
                             {isEditing ? (
                               <Pressable accessibilityRole="button" onPress={() => setChecklistItems((current) => [...current, { key: makeKey(), group, content: '', isMandatory: false }])}>
@@ -703,8 +703,10 @@ const styles = StyleSheet.create({
   groupGrid: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 },
   groupGridNarrow: { flexDirection: 'column' },
   groupCard: { flexBasis: '48%', flexGrow: 1, minWidth: 260, gap: 10, padding: 12, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8 },
-  groupHeading: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  groupTitle: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  groupCardNarrow: { width: '100%', minWidth: 0, flexBasis: 'auto' },
+  groupHeading: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  groupHeadingNarrow: { alignItems: 'flex-start' },
+  groupTitle: { flexShrink: 1, minWidth: 0, color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   emptyGroup: { paddingVertical: 4, color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   checklistItem: { gap: 8, paddingTop: 8, borderTopWidth: 1, borderColor: '#E5E7EB' },
   checklistItemFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
@@ -721,13 +723,13 @@ const styles = StyleSheet.create({
   pointTitle: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   pointFields: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   pointFieldsNarrow: { flexDirection: 'column' },
-  pointName: { flex: 1, minWidth: 200 },
+  pointName: { flex: 1, minWidth: 0 },
   pointTiming: { width: 300, maxWidth: '100%' },
   criteriaHeading: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 4, borderTopWidth: 1, borderColor: '#E5E7EB' },
   criteriaTitle: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   criterionRow: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 },
-  criterionContent: { flex: 1.3, minWidth: 240 },
-  criterionMethod: { flex: 1, minWidth: 220 },
+  criterionContent: { flex: 1.3, minWidth: 0, flexBasis: 240 },
+  criterionMethod: { flex: 1, minWidth: 0, flexBasis: 220 },
   removeCriterion: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 4 },
   textArea: { minHeight: 64, height: 64, paddingTop: 8 },
   webInput: { minHeight: 36, height: 36 },

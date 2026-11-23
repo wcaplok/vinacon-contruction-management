@@ -201,6 +201,7 @@ export default function ProjectInfoScreen() {
           <StatusChip
             label={PROJECT_STATUS_LABEL[project.status].replace(/^Dự án:\s*/, '')}
             colorName={statusColor(project.status)}
+            style={isPhone ? styles.statusPhone : undefined}
             textStyle={styles.statusText}
           />
           <View style={[styles.actions, isPhone && styles.actionsPhone]}>
@@ -325,10 +326,11 @@ function statusColor(status: ProjectData['project']['status']): 'yellow' | 'blue
 const styles = StyleSheet.create({
   page: { flexGrow: 1, width: '100%', gap: 16, paddingBottom: 48, backgroundColor: color.bg },
   heading: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, width: '100%' },
-  headingPhone: { alignItems: 'flex-start', flexDirection: 'column' },
+  headingPhone: { alignItems: 'flex-start', flexDirection: 'column', gap: 10 },
   titleGroup: { flex: 1, minWidth: 0 },
-  titleGroupPhone: { width: '100%', flex: 0 },
+  titleGroupPhone: { width: '100%', minWidth: 0, flex: 0, alignSelf: 'flex-start' },
   title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
+  statusPhone: { alignSelf: 'flex-start', maxWidth: '100%' },
   statusText: { fontFamily: font.family },
   actions: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, flexWrap: 'wrap', gap: 8 },
   actionsPhone: { alignItems: 'flex-start', width: '100%' },

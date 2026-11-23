@@ -1,5 +1,5 @@
 import { LIST_VIEW_LABEL, TASK_LIST_VIEW_LABEL, type ListView, type ListViewCounts } from '@vinacon/shared';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { color, font } from './theme';
 
 export function RetainedListTabs({
@@ -23,7 +23,7 @@ export function RetainedListTabs({
   return (
     <ScrollView
       horizontal
-      showsHorizontalScrollIndicator={false}
+      showsHorizontalScrollIndicator={Platform.OS === 'web'}
       style={styles.scroll}
       contentContainerStyle={styles.row}
       accessibilityRole="tablist"

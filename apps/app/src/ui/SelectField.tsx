@@ -70,7 +70,7 @@ export function SelectField({
   function showDropdown() {
     if (isWeb) {
       anchorRef.current?.measureInWindow((x, y, anchorWidth, anchorHeight) => {
-        const popupWidth = Math.max(anchorWidth, 180);
+        const popupWidth = Math.max(0, Math.min(Math.max(anchorWidth, 180), screenWidth - 24));
         const popupContentHeight = Math.max(1, options.length) * 48 + (showSearch ? 65 : 0) + 8;
         const popupHeight = Math.min(popupContentHeight, screenHeight * 0.6);
         const left = Math.max(12, Math.min(x, screenWidth - popupWidth - 12));
@@ -197,10 +197,13 @@ export function SelectField({
 }
 
 const styles = StyleSheet.create({
-  group: { gap: 6 },
+  group: { minWidth: 0, maxWidth: '100%', flexShrink: 1, gap: 6 },
   label: { color: color.text, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   input: {
     minHeight: 48,
+    minWidth: 0,
+    maxWidth: '100%',
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -285,7 +288,7 @@ const styles = StyleSheet.create({
   optionSelected: {
     backgroundColor: '#EFF6FF',
   },
-  optionText: { color: color.text, fontSize: 16, lineHeight: 24 },
+  optionText: { flex: 1, minWidth: 0, color: color.text, fontSize: 16, lineHeight: 24 },
   optionTextSelected: { color: color.primary, fontWeight: '600' },
     optionDisabled: { backgroundColor: '#F3F4F6' },
   optionTextDisabled: { color: color.textMuted },

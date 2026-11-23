@@ -1,7 +1,7 @@
 // MH-W19 Danh sách và chi tiết Vướng mắc
 import { useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ISSUE_CATEGORIES, ISSUE_CATEGORY_LABEL, ISSUE_LEVELS, ISSUE_LEVEL_LABEL, ISSUE_STATUS_LABEL, SCREENS, issueSchema, taskCardSchema, taskDetailSchema, type IssueCategory, type IssueDto, type IssueLevel, type TaskCardDto } from '@vinacon/shared';
+import { ISSUE_CATEGORIES, ISSUE_CATEGORY_LABEL, ISSUE_LEVELS, ISSUE_LEVEL_LABEL, ISSUE_STATUS_LABEL, ISSUE_STATUSES, LIST_VIEWS, SCREENS, issueSchema, taskCardSchema, taskDetailSchema, type IssueCategory, type IssueDto, type IssueLevel, type ListView, type TaskCardDto } from '@vinacon/shared';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../src/api/hooks';
@@ -33,6 +33,8 @@ const issueDetailSchema = issueSchema.extend({
 });
 const taskPageSchema = z.object({ items: z.array(taskCardSchema), total: z.number() });
 type MineFilter = '' | 'REPORTED' | 'HANDLING';
+type IssueHistory = z.infer<typeof issueDetailSchema>['history'];
+const viewLabels: Record<ListView, string> = { OPEN: 'Cần xử lý', PROCESSED: 'Đã xử lý', ALL: 'Tất cả' };
 
 export default function WebIssuesScreen() {
   const { projectId: rawProjectId, taskId: rawTaskId, create: rawCreate, issueId: rawIssueId, ids: rawIds, level: rawLevel } = useLocalSearchParams<{ projectId: string; taskId?: string | string[]; create?: string | string[]; issueId?: string | string[]; ids?: string | string[]; level?: string | string[] }>();
@@ -45,6 +47,8 @@ export default function WebIssuesScreen() {
   const linkedIds = firstParam(rawIds);
   const hasIssueIds = Boolean(linkedIds && /^\d+(,\d+)*$/.test(linkedIds));
   const linkedLevel = ISSUE_LEVELS.find((value) => value === firstParam(rawLevel));
+  const hasLinkedContext = linkedIssueId !== null || hasIssueIds || linkedLevel !== undefined
+    || (linkedTaskId !== null && Number.isSafeInteger(linkedTaskId) && linkedTaskId > 0);
   const createParam = firstParam(rawCreate);
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
   const { width } = useWindowDimensions();
@@ -53,7 +57,8 @@ export default function WebIssuesScreen() {
   const project = me?.projects.find((item) => item.id === projectId);
   const canManage = Boolean(project?.roles.some((role) => role === 'COORDINATOR' || role === 'PROJECT_MANAGER')) && me?.channel === 'WEB';
   const canCreate = Boolean(project?.roles.includes('COORDINATOR')) && me?.channel === 'WEB';
-  const [mine, setMine] = useState<MineFilter>(linkedIssueId === null && !hasIssueIds && !linkedLevel ? 'HANDLING' : '');
+  const [mine, setMine] = useState<MineFilter>(hasLinkedContext ? '' : 'HANDLING');
+  const [view, setView] = useState<ListView>(hasLinkedContext ? 'ALL' : 'OPEN');
   const [selectedId, setSelectedId] = useState<number | null>(linkedIssueId);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<TableSort | null>(null);
@@ -80,11 +85,12 @@ export default function WebIssuesScreen() {
     projectId,
     page,
     pageSize: 20,
+    view,
     ...(mine ? { mine } : {}),
     ...(linkedTaskId && Number.isSafeInteger(linkedTaskId) && linkedTaskId > 0 ? { taskId: linkedTaskId } : {}),
       ...(linkedLevel ? { level: linkedLevel } : {}),
       ...(hasIssueIds ? { ids: linkedIds } : {}),
-      }), [projectId, page, mine, linkedTaskId, linkedLevel, hasIssueIds, linkedIds]);
+      }), [projectId, page, view, mine, linkedTaskId, linkedLevel, hasIssueIds, linkedIds]);
   const issuesQuery = useQ('ISSUES', issueParams, { allPages: sort !== null, enabled: validProjectId && canManage });
   const parsedIssues = issuePageSchema.safeParse(issuesQuery.data);
   const issues = parsedIssues.success ? parsedIssues.data.items : [];
@@ -132,6 +138,12 @@ export default function WebIssuesScreen() {
 
   function changeFilter(nextMine: MineFilter) {
     setMine(nextMine);
+    setPage(1);
+    setSelectedId(null);
+  }
+
+  function changeView(nextView: ListView) {
+    setView(nextView);
     setPage(1);
     setSelectedId(null);
   }
@@ -255,11 +267,13 @@ export default function WebIssuesScreen() {
   }
 
   const columns: DataColumn<IssueDto>[] = [
-      { key: 'content', label: 'Nội dung', width: 226, sortValue: (row) => row.content, render: (item) => <Text numberOfLines={2} style={styles.cellStrong}>{item.content}</Text> },
-      { key: 'task', label: 'Công việc', width: 104, sortValue: (row) => row.taskCode, render: (item) => <Text numberOfLines={2} style={styles.cell}>{item.taskCode}</Text> },
-      { key: 'level', label: 'Cấp', width: 92, sortValue: (row) => ISSUE_LEVEL_LABEL[row.level], render: (item) => <Text style={styles.cell}>{ISSUE_LEVEL_LABEL[item.level]}</Text> },
-      { key: 'blocking', label: 'Chặn', width: 70, sortValue: (row) => row.isBlocking, render: (item) => <Text style={[styles.cell, item.isBlocking && styles.blockingText]}>{item.isBlocking ? 'Có' : 'Không'}</Text> },
-      { key: 'status', label: 'Trạng thái', width: 106, sortValue: (row) => ISSUE_STATUS_LABEL[row.status], render: (item) => <Text style={styles.cell}>{ISSUE_STATUS_LABEL[item.status]}</Text> },
+    { key: 'content', label: 'Nội dung', width: 220, sortValue: (row) => row.content, render: (item) => <Text numberOfLines={2} style={styles.cellStrong}>{item.content}</Text> },
+    { key: 'task', label: 'Công việc', width: 100, sortValue: (row) => row.taskCode, render: (item) => <Text numberOfLines={2} style={styles.cell}>{item.taskCode}</Text> },
+    { key: 'category', label: 'Loại', width: 110, sortValue: (row) => ISSUE_CATEGORY_LABEL[row.category], render: (item) => <Text numberOfLines={2} style={styles.cell}>{ISSUE_CATEGORY_LABEL[item.category]}</Text> },
+    { key: 'level', label: 'Cấp', width: 90, sortValue: (row) => ISSUE_LEVEL_LABEL[row.level], render: (item) => <Text style={styles.cell}>{ISSUE_LEVEL_LABEL[item.level]}</Text> },
+    { key: 'blocking', label: 'Chặn', width: 70, sortValue: (row) => row.isBlocking, render: (item) => <Text style={[styles.cell, item.isBlocking && styles.blockingText]}>{item.isBlocking ? 'Có' : 'Không'}</Text> },
+    { key: 'handler', label: 'Người xử lý', width: 130, sortValue: (row) => row.handlerName, render: (item) => <Text numberOfLines={2} style={styles.cell}>{item.handlerName}</Text> },
+    { key: 'status', label: 'Trạng thái', width: 106, sortValue: (row) => ISSUE_STATUS_LABEL[row.status], render: (item) => <Text style={styles.cell}>{ISSUE_STATUS_LABEL[item.status]}</Text> },
   ];
 
   if (!SCREEN || !validProjectId) return <Text style={styles.state}>Không tìm thấy dự án.</Text>;
@@ -280,6 +294,11 @@ export default function WebIssuesScreen() {
       <View style={[styles.layout, narrow && styles.layoutNarrow]}>
         <View style={[styles.listPanel, narrow && styles.panelNarrow]}>
           <View style={styles.tabs} accessibilityRole="tablist">
+            {LIST_VIEWS.map((value) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: view === value }} onPress={() => changeView(value)} style={[styles.tab, view === value && styles.tabSelected]}>
+              <Text style={[styles.tabText, view === value && styles.tabTextSelected]}>{viewLabels[value]}</Text>
+            </Pressable>)}
+          </View>
+          <View style={styles.tabs} accessibilityRole="tablist">
             {([
               ['HANDLING', 'Tôi xử lý'],
               ['REPORTED', 'Tôi ghi'],
@@ -295,7 +314,7 @@ export default function WebIssuesScreen() {
               rows={issues}
               sorting={{ value: sort, onChange: (next) => { setSort(next); setPage(1); } }}
               pagination={sort ? { page, pageSize: 20 } : undefined}
-              tableWidth={598}
+              tableWidth={826}
               getRowKey={(item) => item.id}
               getRowBackgroundColor={(item) => item.id === selectedId ? '#EFF6FF' : undefined}
               onRowPress={(item) => setSelectedId(item.id)}
@@ -330,6 +349,10 @@ export default function WebIssuesScreen() {
                   <Text style={styles.historyTitle}>Cách giải quyết</Text>
                   <Text style={styles.infoValue}>{selected.resolution}</Text>
                 </View> : null}
+                <View style={styles.card}>
+                  <Info label="Số lần chuyển cấp" value={String(selected.escalationCount)} />
+                </View>
+                {selectedIssue ? <IssueHistoryPanels issue={selectedIssue} history={selectedIssue.history} /> : null}
                 {selected.allowedActions.includes('MARK_EXTERNAL') ? <View style={styles.causeCard}>
                   <Text style={styles.historyTitle}>Nguyên nhân</Text>
                   <Button
@@ -339,9 +362,9 @@ export default function WebIssuesScreen() {
                     onPress={() => void changeExternalCause(selected)}
                   />
                   <Text style={styles.muted}>Khi vướng mắc đóng, lần kiểm Không đạt này không tính cho báo cáo chất lượng của Tổ.</Text>
-                </View> : selected.externalCause === true ? <View style={styles.causeCard}>
+                </View> : selected.externalCause !== null ? <View style={styles.causeCard}>
                   <Text style={styles.historyTitle}>Nguyên nhân</Text>
-                  <Text style={styles.infoValue}>Nguyên nhân ngoài Tổ</Text>
+                  <Text style={styles.infoValue}>{selected.externalCause ? 'Nguyên nhân ngoài Tổ' : 'Trong phạm vi Tổ'}</Text>
                 </View> : null}
               </> : selectedId === linkedIssueId && linkedIssueId !== null ? <View style={styles.emptyDetail}>
                 {selectedIssueQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
@@ -507,6 +530,61 @@ function Info({ label, value }: { label: string; value: string }) {
   return <View style={styles.info}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value}</Text></View>;
 }
 
+function IssueHistoryPanels({ issue, history }: { issue: IssueDto; history: IssueHistory }) {
+  const statusByAction: Record<string, IssueDto['status']> = {
+    ISSUE_CREATE: ISSUE_STATUSES[0]!,
+    ISSUE_ACCEPT: ISSUE_STATUSES[1]!,
+    ISSUE_REJECT: ISSUE_STATUSES[1]!,
+    ISSUE_RESOLVE: ISSUE_STATUSES[2]!,
+    ISSUE_CLOSE: ISSUE_STATUSES.at(-1)!,
+  };
+  const orderedHistory = [...history].sort((left, right) =>
+    Date.parse(left.occurredAt) - Date.parse(right.occurredAt) || left.id - right.id);
+  const durations: Array<{ id: number; status: IssueDto['status']; since: number; elapsed: number }> = [];
+  let currentStatus: IssueDto['status'] = ISSUE_STATUSES[0]!;
+  let currentSince = Date.parse(issue.recordedAt);
+  for (const event of orderedHistory) {
+    const nextStatus = statusByAction[event.action];
+    const occurredAt = Date.parse(event.occurredAt);
+    if (!nextStatus || nextStatus === currentStatus || !Number.isFinite(occurredAt)) continue;
+    durations.push({ id: event.id, status: currentStatus, since: currentSince, elapsed: Math.max(0, occurredAt - currentSince) });
+    currentStatus = nextStatus;
+    currentSince = occurredAt;
+  }
+  if (currentStatus !== issue.status) currentStatus = issue.status;
+  durations.push({ id: 0, status: currentStatus, since: currentSince, elapsed: Math.max(0, Date.now() - currentSince) });
+
+  return <>
+    <View style={styles.card}>
+      <Text style={styles.historyTitle}>Thời gian ở từng trạng thái</Text>
+      {durations.map((item) => <View key={item.id || `current-${item.status}`} style={styles.historyRow}>
+        <Text style={styles.infoValue}>{ISSUE_STATUS_LABEL[item.status]} · {formatElapsed(item.elapsed)}</Text>
+        <Text style={styles.muted}>Từ {fmtDateTime(new Date(item.since).toISOString())}</Text>
+      </View>)}
+    </View>
+    <View style={styles.card}>
+      <Text style={styles.historyTitle}>Lịch sử vướng mắc</Text>
+      {orderedHistory.map((event) => <View key={event.id} style={styles.historyRow}>
+        <Text style={styles.infoValue}>{event.actionLabel} · {event.actorName}</Text>
+        <Text style={styles.muted}>{fmtDateTime(event.occurredAt)}</Text>
+        {event.reason ? <Text style={styles.infoValue}>Lý do: {event.reason}</Text> : null}
+        {event.fromLevel || event.toLevel ? <Text style={styles.muted}>{event.fromLevel ? ISSUE_LEVEL_LABEL[event.fromLevel] : ''}{event.fromLevel && event.toLevel ? ' → ' : ''}{event.toLevel ? ISSUE_LEVEL_LABEL[event.toLevel] : ''}{event.newHandlerName ? ` · ${event.newHandlerName}` : ''}</Text> : null}
+      </View>)}
+      {orderedHistory.length === 0 ? <Text style={styles.muted}>Chưa có lịch sử thay đổi.</Text> : null}
+    </View>
+  </>;
+}
+
+function formatElapsed(milliseconds: number): string {
+  const totalMinutes = Math.floor(milliseconds / 60_000);
+  const days = Math.floor(totalMinutes / 1_440);
+  const hours = Math.floor((totalMinutes % 1_440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days} ngày ${hours} giờ`;
+  if (hours > 0) return `${hours} giờ ${minutes} phút`;
+  return `${minutes} phút`;
+}
+
 function issueStatusColor(status: IssueDto['status']): 'blue' | 'green' | 'gray' {
   if (status === 'RESOLVED') return 'green';
   if (status === 'CLOSED') return 'gray';
@@ -550,6 +628,7 @@ const styles = StyleSheet.create({
   info: { gap: 3 },
     infoLabel: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 16 },
   infoValue: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  historyRow: { gap: 3, paddingVertical: 8, borderTopWidth: 1, borderColor: color.border },
   emptyDetail: { flex: 1, minHeight: 180, justifyContent: 'center', gap: 8 },
   emptyTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
       historyTitle: { color: color.text, fontFamily: font.family, fontSize: 15, lineHeight: 22, fontWeight: '700' },

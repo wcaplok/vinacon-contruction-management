@@ -1,4 +1,4 @@
-import type { IssueDto } from '@vinacon/shared';
+import { ISSUE_STATUSES, type IssueDto, type ListView } from '@vinacon/shared';
 import { db } from '../db/kysely';
 import { allowedIssueActions } from '../services/issue-actions';
 import { reporterRightsHolders } from '../services/issue-handler';
@@ -23,7 +23,7 @@ type IssueRow = {
   inspectionId: string | number | null;
   checklistItemId: string | number | null;
   escalationCount: number;
-    handlerSince: Date | string;
+  handlerSince: Date | string;
   recordedAt: Date | string;
   receivedAt: Date | string;
   resolvedAt: Date | string | null;
@@ -69,7 +69,11 @@ export const ISSUES: QueryHandler<'ISSUES'> = async (ctx, params) => {
       'task.area_id as areaId',
     ])
     .where('task.project_id', '=', String(params.projectId));
-    if (issueIds !== null) query = query.where('issue.id', 'in', issueIds);
+  if (issueIds !== null) query = query.where('issue.id', 'in', issueIds);
+  const closedStatus = ISSUE_STATUSES.at(-1)!;
+  const openStatuses = ISSUE_STATUSES.filter((status) => status !== closedStatus);
+  if (params.view === 'OPEN') query = query.where('issue.status', 'in', openStatuses);
+  if (params.view === 'PROCESSED') query = query.where('issue.status', '=', closedStatus);
   if (params.status) query = query.where('issue.status', '=', params.status);
   if (params.level) query = query.where('issue.level', '=', params.level);
   if (params.category) query = query.where('issue.category', '=', params.category);
@@ -122,8 +126,11 @@ export const ISSUES: QueryHandler<'ISSUES'> = async (ctx, params) => {
     visibleRows.push(row);
   }
 
-  const total = visibleRows.length;
-  const pageRows = visibleRows.slice((params.page - 1) * params.pageSize, params.page * params.pageSize);
+  const orderedRows = params.view
+    ? await orderIssueRows(visibleRows, params.view, params.projectId)
+    : visibleRows;
+  const total = orderedRows.length;
+  const pageRows = orderedRows.slice((params.page - 1) * params.pageSize, params.page * params.pageSize);
   const items: IssueDto[] = pageRows.map((row) => ({
     id: Number(row.id),
     taskId: Number(row.taskId),
@@ -158,6 +165,45 @@ export const ISSUES: QueryHandler<'ISSUES'> = async (ctx, params) => {
   }));
   return { items, total };
 };
+
+async function orderIssueRows(rows: IssueRow[], view: ListView, projectId: number): Promise<IssueRow[]> {
+  if (rows.length === 0) return rows;
+  const closedStatus = ISSUE_STATUSES.at(-1)!;
+  const openStatuses = ISSUE_STATUSES.filter((status) => status !== closedStatus);
+  const resolvedStatus = openStatuses.at(-1)!;
+  const threshold = view === 'PROCESSED' ? null : await db.selectFrom('project_threshold')
+    .select('issue_resolve_hours as issueResolveHours')
+    .where('project_id', '=', String(projectId))
+    .executeTakeFirst();
+  const cutoff = Date.now() - Number(threshold?.issueResolveHours ?? 48) * 60 * 60 * 1000;
+  const overdue = (row: IssueRow) => {
+    if (!openStatuses.includes(row.status)) return false;
+    const since = row.status === resolvedStatus ? row.resolvedAt : row.handlerSince;
+    return since !== null && timestamp(since) < cutoff;
+  };
+  const oldestFirst = (left: IssueRow, right: IssueRow) =>
+    timestamp(left.recordedAt) - timestamp(right.recordedAt) || Number(left.id) - Number(right.id);
+  const newestClosedFirst = (left: IssueRow, right: IssueRow) =>
+    timestamp(right.closedAt) - timestamp(left.closedAt) || Number(right.id) - Number(left.id);
+  const openPriority = (left: IssueRow, right: IssueRow) =>
+    Number(right.isBlocking) - Number(left.isBlocking)
+    || Number(overdue(right)) - Number(overdue(left))
+    || oldestFirst(left, right);
+
+  if (view === 'OPEN') return rows.sort(openPriority);
+  if (view === 'PROCESSED') return rows.sort(newestClosedFirst);
+  return rows.sort((left, right) => {
+    const leftClosed = left.status === closedStatus;
+    const rightClosed = right.status === closedStatus;
+    if (leftClosed !== rightClosed) return Number(leftClosed) - Number(rightClosed);
+    return leftClosed ? newestClosedFirst(left, right) : openPriority(left, right);
+  });
+}
+
+function timestamp(value: Date | string | null): number {
+  if (value === null) return 0;
+  return value instanceof Date ? value.getTime() : Date.parse(value);
+}
 
 function formatDateTime(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : value;

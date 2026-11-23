@@ -109,7 +109,7 @@ pnpm dev:app                            # w: Web; a: Android
 - API (Render): https://vinacon-api.onrender.com; kiểm tra sức khỏe tại `/health`. `WEB_ORIGIN` được đặt theo origin của Web. Gói Render Free có thể cold-start sau thời gian nhàn rỗi.
 - Khi cấu hình service trực tiếp trong Render Dashboard, đặt Start Command là `pnpm --filter @vinacon/api start` như trong `render.yaml`. Lệnh này dùng `tsx` để Node phân giải các import của bản build.
 - CSDL (Render PostgreSQL 16): dịch vụ `vinacon-db`, database `vinacon_db`; ứng dụng kết nối bằng `DATABASE_URL` lưu trong biến môi trường của service API. Không đưa connection string hoặc credential vào GitHub.
-- Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`, version `1.0.6`; APK cài nội bộ được đính kèm ở [GitHub Release v1.0.6](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.6).
+- Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`, version `1.0.7`; APK cài nội bộ được đính kèm ở [GitHub Release v1.0.7](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.7).
 
 ### Lưu ảnh kiểm trên Cloudinary
 

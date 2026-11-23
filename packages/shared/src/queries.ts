@@ -190,6 +190,8 @@ export const QUERIES = {
     params: pageParams.extend({
       projectId: id,
       mine: z.enum(['REPORTED', 'HANDLING']).optional(),
+      /** Chế độ danh sách; bỏ trống để giữ hành vi lọc cũ cho các màn hình liên kết. */
+      view: z.enum(LIST_VIEWS).optional(),
       status: z.enum(ISSUE_STATUSES).optional(),
       level: z.enum(ISSUE_LEVELS).optional(),
       category: z.enum(ISSUE_CATEGORIES).optional(),
@@ -197,7 +199,7 @@ export const QUERIES = {
         /** Danh sách mã vướng mắc được mở từ số liệu tổng quan (FR-44, GD-10) */
         ids: z.string().optional(),
     }),
-    returns: 'issueSchema[] + total (Tổ trưởng: chỉ vướng mắc của Công việc Tổ mình hoặc do mình ghi, mình xử lý)',
+    returns: 'issueSchema[] + total; OPEN ưu tiên chặn, quá hạn, ghi cũ; PROCESSED mới đóng trước; ALL gồm cả hai nhóm (Tổ trưởng: chỉ vướng mắc của Công việc Tổ mình hoặc do mình ghi, mình xử lý)',
   }),
   ISSUE: def({ title: 'Chi tiết vướng mắc', fr: ['FR-30', 'FR-31'], path: '/issues/:issueId', actors: [PM, CO, { ...QC, channels: M }, { role: 'CREW_LEADER', channels: M, scope: 'PROJECT' }], params: z.object({ issueId: id }), returns: 'issueSchema + history[] (audit_log của vướng mắc)' }),
 

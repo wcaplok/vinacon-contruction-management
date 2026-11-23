@@ -1,7 +1,7 @@
 // MH-M10 Danh sách và chi tiết Vướng mắc
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ISSUE_CATEGORY_LABEL, ISSUE_LEVELS, ISSUE_LEVEL_LABEL, ISSUE_STATUS_LABEL, SCREENS, issueSchema, taskDetailSchema, type IssueDto, type IssueLevel } from '@vinacon/shared';
+import { ISSUE_CATEGORY_LABEL, ISSUE_LEVELS, ISSUE_LEVEL_LABEL, ISSUE_STATUS_LABEL, ISSUE_STATUSES, LIST_VIEWS, SCREENS, issueSchema, taskDetailSchema, type IssueDto, type IssueLevel, type ListView } from '@vinacon/shared';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../src/api/hooks';
@@ -28,7 +28,9 @@ const issueDetailSchema = issueSchema.extend({
     newHandlerName: z.string().nullable(),
   })),
 });
+type IssueHistory = z.infer<typeof issueDetailSchema>['history'];
 type IssueTab = 'REPORTED' | 'HANDLING' | 'ALL';
+const viewLabels: Record<ListView, string> = { OPEN: 'Cần xử lý', PROCESSED: 'Đã xử lý', ALL: 'Tất cả' };
 
 export default function MobileIssuesScreen() {
   const { projectId: rawProjectId, issueId: rawIssueId, ids: rawIds, level: rawLevel, taskId: rawTaskId } = useLocalSearchParams<{ projectId: string; issueId?: string | string[]; ids?: string | string[]; level?: string | string[]; taskId?: string | string[] }>();
@@ -43,11 +45,13 @@ export default function MobileIssuesScreen() {
   const linkedTaskText = Array.isArray(rawTaskId) ? rawTaskId[0] : rawTaskId;
   const linkedTaskNumber = linkedTaskText ? Number(linkedTaskText) : null;
   const linkedTaskId = linkedTaskNumber !== null && Number.isSafeInteger(linkedTaskNumber) && linkedTaskNumber > 0 ? linkedTaskNumber : null;
+  const hasLinkedContext = linkedIssueId !== null || hasIssueIds || linkedLevel !== undefined || linkedTaskId !== null;
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const allowedRole = project?.roles.some((role) => ['CREW_LEADER', 'QC', 'COORDINATOR', 'PROJECT_MANAGER'].includes(role)) ?? false;
-  const [tab, setTab] = useState<IssueTab>(linkedIssueId === null && !hasIssueIds && !linkedLevel && linkedTaskId === null ? 'HANDLING' : 'ALL');
+  const [tab, setTab] = useState<IssueTab>(hasLinkedContext ? 'ALL' : 'HANDLING');
+  const [view, setView] = useState<ListView>(hasLinkedContext ? 'ALL' : 'OPEN');
   const [selectedId, setSelectedId] = useState<number | null>(linkedIssueId);
   const [escalationOpen, setEscalationOpen] = useState(false);
   const [resolutionOpen, setResolutionOpen] = useState(false);
@@ -61,6 +65,7 @@ export default function MobileIssuesScreen() {
     projectId,
     page: 1,
     pageSize: 50,
+    view,
     ...(tab === 'ALL' || hasIssueIds || linkedLevel ? {} : { mine: tab }),
     ...(linkedLevel ? { level: linkedLevel } : {}),
     ...(hasIssueIds ? { ids: linkedIds } : {}),
@@ -214,6 +219,17 @@ export default function MobileIssuesScreen() {
           contentContainerStyle={styles.tabs}
           accessibilityRole="tablist"
         >
+          {LIST_VIEWS.map((value) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: view === value }} onPress={() => setView(value)} style={[styles.tab, view === value && styles.tabSelected]}>
+            <Text style={[styles.tabText, view === value && styles.tabTextSelected]}>{viewLabels[value]}</Text>
+          </Pressable>)}
+        </ScrollView>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.tabScroll}
+          contentContainerStyle={styles.tabs}
+          accessibilityRole="tablist"
+        >
           {([
             ['HANDLING', 'Tôi xử lý'],
             ['REPORTED', 'Tôi ghi'],
@@ -259,6 +275,10 @@ export default function MobileIssuesScreen() {
                 <Text style={styles.historyTitle}>Cách giải quyết</Text>
                 <Text style={styles.infoValue}>{detail.resolution}</Text>
               </View> : null}
+              <View style={styles.infoCard}>
+                <Info label="Số lần chuyển cấp" value={String(detail.escalationCount)} />
+              </View>
+              <IssueHistoryPanels issue={detail} history={detail.history} />
               {detail.allowedActions.includes('MARK_EXTERNAL') ? <View style={styles.causeCard}>
                 <Text style={styles.historyTitle}>Nguyên nhân</Text>
                 <Button
@@ -268,9 +288,9 @@ export default function MobileIssuesScreen() {
                   onPress={() => void changeExternalCause()}
                 />
                   <Text style={styles.detailHint}>Khi vướng mắc đóng, lần Không đạt này không tính cho Tổ trong báo cáo chất lượng.</Text>
-              </View> : detail.externalCause === true ? <View style={styles.infoCard}>
+              </View> : detail.externalCause !== null ? <View style={styles.infoCard}>
                 <Text style={styles.historyTitle}>Nguyên nhân</Text>
-                <Text style={styles.infoValue}>Nguyên nhân ngoài Tổ</Text>
+                <Text style={styles.infoValue}>{detail.externalCause ? 'Nguyên nhân ngoài Tổ' : 'Trong phạm vi Tổ'}</Text>
               </View> : null}
           </> : null}
           {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
@@ -392,6 +412,61 @@ function Info({ label, value }: { label: string; value: string }) {
   return <View style={styles.info}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value}</Text></View>;
 }
 
+function IssueHistoryPanels({ issue, history }: { issue: IssueDto; history: IssueHistory }) {
+  const statusByAction: Record<string, IssueDto['status']> = {
+    ISSUE_CREATE: ISSUE_STATUSES[0]!,
+    ISSUE_ACCEPT: ISSUE_STATUSES[1]!,
+    ISSUE_REJECT: ISSUE_STATUSES[1]!,
+    ISSUE_RESOLVE: ISSUE_STATUSES[2]!,
+    ISSUE_CLOSE: ISSUE_STATUSES.at(-1)!,
+  };
+  const orderedHistory = [...history].sort((left, right) =>
+    Date.parse(left.occurredAt) - Date.parse(right.occurredAt) || left.id - right.id);
+  const durations: Array<{ id: number; status: IssueDto['status']; since: number; elapsed: number }> = [];
+  let currentStatus: IssueDto['status'] = ISSUE_STATUSES[0]!;
+  let currentSince = Date.parse(issue.recordedAt);
+  for (const event of orderedHistory) {
+    const nextStatus = statusByAction[event.action];
+    const occurredAt = Date.parse(event.occurredAt);
+    if (!nextStatus || nextStatus === currentStatus || !Number.isFinite(occurredAt)) continue;
+    durations.push({ id: event.id, status: currentStatus, since: currentSince, elapsed: Math.max(0, occurredAt - currentSince) });
+    currentStatus = nextStatus;
+    currentSince = occurredAt;
+  }
+  if (currentStatus !== issue.status) currentStatus = issue.status;
+  durations.push({ id: 0, status: currentStatus, since: currentSince, elapsed: Math.max(0, Date.now() - currentSince) });
+
+  return <>
+    <View style={styles.infoCard}>
+      <Text style={styles.historyTitle}>Thời gian ở từng trạng thái</Text>
+      {durations.map((item) => <View key={item.id || `current-${item.status}`} style={styles.historyRow}>
+        <Text style={styles.infoValue}>{ISSUE_STATUS_LABEL[item.status]} · {formatElapsed(item.elapsed)}</Text>
+        <Text style={styles.muted}>Từ {fmtDateTime(new Date(item.since).toISOString())}</Text>
+      </View>)}
+    </View>
+    <View style={styles.infoCard}>
+      <Text style={styles.historyTitle}>Lịch sử vướng mắc</Text>
+      {orderedHistory.map((event) => <View key={event.id} style={styles.historyRow}>
+        <Text style={styles.infoValue}>{event.actionLabel} · {event.actorName}</Text>
+        <Text style={styles.muted}>{fmtDateTime(event.occurredAt)}</Text>
+        {event.reason ? <Text style={styles.infoValue}>Lý do: {event.reason}</Text> : null}
+        {event.fromLevel || event.toLevel ? <Text style={styles.muted}>{event.fromLevel ? ISSUE_LEVEL_LABEL[event.fromLevel] : ''}{event.fromLevel && event.toLevel ? ' → ' : ''}{event.toLevel ? ISSUE_LEVEL_LABEL[event.toLevel] : ''}{event.newHandlerName ? ` · ${event.newHandlerName}` : ''}</Text> : null}
+      </View>)}
+      {orderedHistory.length === 0 ? <Text style={styles.muted}>Chưa có lịch sử thay đổi.</Text> : null}
+    </View>
+  </>;
+}
+
+function formatElapsed(milliseconds: number): string {
+  const totalMinutes = Math.floor(milliseconds / 60_000);
+  const days = Math.floor(totalMinutes / 1_440);
+  const hours = Math.floor((totalMinutes % 1_440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days} ngày ${hours} giờ`;
+  if (hours > 0) return `${hours} giờ ${minutes} phút`;
+  return `${minutes} phút`;
+}
+
 function issueStatusColor(status: IssueDto['status']): 'blue' | 'green' | 'gray' {
   if (status === 'RESOLVED') return 'green';
   if (status === 'CLOSED') return 'gray';
@@ -437,6 +512,7 @@ const styles = StyleSheet.create({
   infoLabel: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '500' },
   infoValue: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   historyTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  historyRow: { gap: 3, paddingVertical: 8, borderTopWidth: 1, borderColor: color.border },
   detailHint: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   stickyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, padding: 12, borderTopWidth: 1, borderColor: color.border, backgroundColor: color.bg },
   actionButton: { flexGrow: 1, flexBasis: '45%' },

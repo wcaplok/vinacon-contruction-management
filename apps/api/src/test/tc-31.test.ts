@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'kysely';
 import { db } from '../db/kysely';
+import { withAction } from '../db/withAction';
 import { cmd, getError, login, q, useTestDatabase, type Session } from './helpers';
 
 useTestDatabase();
@@ -130,6 +131,19 @@ describe('TC-31: Cập nhật cách xử lý, đóng vướng mắc (FR-31)', ()
       .where('event_code', '=', 'BLOCKING_ISSUE_CLOSED')
       .where('object_id', '=', String(taskId))
       .execute()).toHaveLength(1);
+
+    const openHandling = await q<{ items: Array<{ id: number }> }>(setup.coordinator, 'ISSUES', {
+      projectId: setup.projectId, page: 1, pageSize: 50, mine: 'HANDLING', view: 'OPEN',
+    });
+    const closedHandling = await q<{ items: Array<{ id: number }> }>(setup.coordinator, 'ISSUES', {
+      projectId: setup.projectId, page: 1, pageSize: 50, mine: 'HANDLING', view: 'PROCESSED',
+    });
+    const closedReported = await q<{ items: Array<{ id: number }> }>(setup.leader, 'ISSUES', {
+      projectId: setup.projectId, page: 1, pageSize: 50, mine: 'REPORTED', view: 'PROCESSED',
+    });
+    expect(openHandling.body.items.some((item) => item.id === created.body.id)).toBe(false);
+    expect(closedHandling.body.items[0]?.id).toBe(created.body.id);
+    expect(closedReported.body.items.some((item) => item.id === created.body.id)).toBe(true);
   });
 
   it('tự đóng khi người xử lý đồng thời là người ghi nhận', async () => {
@@ -161,6 +175,54 @@ describe('TC-31: Cập nhật cách xử lý, đóng vướng mắc (FR-31)', ()
       .where('event_code', '=', 'BLOCKING_ISSUE_CLOSED')
       .where('object_id', '=', String(taskId))
       .execute()).toHaveLength(1);
+
+    const closedHandling = await q<{ items: Array<{ id: number }> }>(setup.coordinator, 'ISSUES', {
+      projectId: setup.projectId, page: 1, pageSize: 50, mine: 'HANDLING', view: 'PROCESSED',
+    });
+    expect(closedHandling.body.items[0]?.id).toBe(created.body.id);
+  });
+
+  it('ưu tiên vướng mắc chặn, quá hạn rồi đến thời điểm ghi nhận cũ nhất', async () => {
+    const oldestTaskId = await createRunningTask('TC-31.3 vướng mắc cũ');
+    const oldest = await cmd<Created>(setup.leader, 'ISSUE_CREATE', {
+      taskId: oldestTaskId,
+      category: 'SITE',
+      level: 'COORDINATION',
+      content: 'Vướng mắc không chặn được ghi trước',
+      isBlocking: false,
+    });
+    expect(oldest.response.status).toBe(200);
+
+    const overdueTaskId = await createRunningTask('TC-31.3 vướng mắc quá hạn');
+    const overdue = await cmd<Created>(setup.leader, 'ISSUE_CREATE', {
+      taskId: overdueTaskId,
+      category: 'MATERIAL',
+      level: 'COORDINATION',
+      content: 'Vướng mắc không chặn đã quá hạn',
+      isBlocking: false,
+    });
+    expect(overdue.response.status).toBe(200);
+    await withAction({ accountId: null, actingRole: 'SYSTEM' }, 'TC31_FIXTURE_TIME', async (trx) => {
+      await trx.updateTable('issue').set({ handler_since: new Date('2000-01-01T00:00:00.000Z') })
+        .where('id', '=', String(overdue.body.id)).execute();
+    });
+
+    const blockingTaskId = await createRunningTask('TC-31.3 vướng mắc chặn');
+    const blocking = await cmd<Created>(setup.leader, 'ISSUE_CREATE', {
+      taskId: blockingTaskId,
+      category: 'SAFETY',
+      level: 'COORDINATION',
+      content: 'Vướng mắc mới có chặn Công việc',
+      isBlocking: true,
+    });
+    expect(blocking.response.status).toBe(200);
+
+    const list = await q<{ items: Array<{ id: number }> }>(setup.coordinator, 'ISSUES', {
+      projectId: setup.projectId, page: 1, pageSize: 50, mine: 'HANDLING', view: 'OPEN',
+    });
+    const orderedIds = list.body.items.map((item) => item.id);
+    expect(orderedIds.indexOf(blocking.body.id)).toBeLessThan(orderedIds.indexOf(overdue.body.id));
+    expect(orderedIds.indexOf(overdue.body.id)).toBeLessThan(orderedIds.indexOf(oldest.body.id));
   });
 });
 

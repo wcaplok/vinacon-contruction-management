@@ -208,11 +208,11 @@ export default function WebIssuesReportScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.tabs}>
+      <ScrollView horizontal showsHorizontalScrollIndicator style={styles.tabs} contentContainerStyle={styles.tabList}>
         <ReportTab label="Báo cáo tiến độ" onPress={() => router.push(`/web/p/${projectId}/reports/progress` as never)} />
         <ReportTab label="Báo cáo chất lượng" onPress={() => router.push(`/web/p/${projectId}/reports/quality` as never)} />
         <ReportTab label="Báo cáo vướng mắc" active />
-      </View>
+      </ScrollView>
 
       <View style={styles.filters}>
         <View style={[styles.filterRow, compact && styles.filterRowCompact]}>
@@ -369,8 +369,9 @@ const styles = StyleSheet.create({
   title: { color: '#1A1A1A', fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
   exportButton: { minWidth: 98, height: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF' },
   exportText: { color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  tabs: { minHeight: 40, flexDirection: 'row', alignItems: 'stretch', gap: 24, borderBottomWidth: 1, borderColor: '#D4D4D4' },
-  tab: { justifyContent: 'center', paddingHorizontal: 2, borderBottomWidth: 2, borderColor: 'transparent' },
+  tabs: { minHeight: 40, flexGrow: 0, flexShrink: 0, borderBottomWidth: 1, borderColor: '#D4D4D4' },
+  tabList: { minWidth: '100%', flexDirection: 'row', alignItems: 'stretch', gap: 24 },
+  tab: { flexShrink: 0, justifyContent: 'center', paddingHorizontal: 2, borderBottomWidth: 2, borderColor: 'transparent' },
   tabActive: { borderColor: '#1D4ED8' },
   tabText: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   tabTextActive: { color: '#1D4ED8', fontWeight: '600' },

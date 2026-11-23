@@ -42,7 +42,7 @@ export function WebShell() {
       <View style={[styles.body, compactNavigation && styles.bodyCompact]}>
         <ScrollView
           horizontal={compactNavigation}
-          showsHorizontalScrollIndicator={false}
+          showsHorizontalScrollIndicator={compactNavigation}
           style={[styles.sidebar, compactNavigation && styles.sidebarCompact]}
           contentContainerStyle={compactNavigation ? styles.sidebarContentCompact : undefined}
         >

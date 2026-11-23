@@ -334,7 +334,7 @@ const styles = StyleSheet.create({
   filterRowCompact: { alignItems: 'stretch', flexDirection: 'column' },
   filter: { width: 200, minWidth: 160, minHeight: 36, height: 36 },
   metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-    metricCard: { flexGrow: 1, flexBasis: 170, minWidth: 160, minHeight: 160, justifyContent: 'space-between', gap: 12, padding: 16, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF' },
+    metricCard: { flexGrow: 1, flexBasis: 170, minWidth: 140, minHeight: 160, justifyContent: 'space-between', gap: 12, padding: 16, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF' },
   metricWarning: { borderColor: '#D4D4D4', backgroundColor: '#FFFFFF' },
   metricLabel: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   metricValue: { color: '#1D4ED8', fontFamily: font.family, fontSize: 28, lineHeight: 34, fontWeight: '700' },

@@ -51,7 +51,7 @@ export default function WebIssuesScreen() {
   const createParam = firstParam(rawCreate);
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
   const { width } = useWindowDimensions();
-  const narrow = width < 1000;
+  const narrow = width < 1120;
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const canManage = Boolean(project?.roles.some((role) => role === 'COORDINATOR' || role === 'PROJECT_MANAGER')) && me?.channel === 'WEB';
@@ -290,8 +290,14 @@ export default function WebIssuesScreen() {
       {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
       {issuesQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{issuesQuery.error instanceof Error ? issuesQuery.error.message : 'Không tải được danh sách vướng mắc.'}</Text> : null}
 
-      <View style={[styles.layout, narrow && styles.layoutNarrow]}>
-        <View style={[styles.listPanel, narrow && styles.panelNarrow]}>
+      <View style={styles.layout}>
+        <ScrollView
+          style={styles.layoutScroll}
+          contentContainerStyle={[styles.layoutScrollContent, narrow ? styles.layoutScrollContentNarrow : styles.layoutScrollContentWide]}
+          scrollEnabled={narrow}
+          showsVerticalScrollIndicator={narrow}
+        >
+        <View style={[styles.listPanel, narrow && styles.listPanelNarrow]}>
           <IssueListFilters view={view} mine={mine} onViewChange={changeView} onMineChange={changeFilter} />
           {issuesQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
           <ScrollView style={styles.tableScroll}>
@@ -317,8 +323,8 @@ export default function WebIssuesScreen() {
           </View>
         </View>
 
-        <View style={[styles.detailPanel, narrow && styles.panelNarrow]}>
-          <ScrollView style={styles.detailScroll} contentContainerStyle={styles.detailScrollContent}>
+        <View style={[styles.detailPanel, narrow && styles.detailPanelNarrow]}>
+          <ScrollView style={[styles.detailScroll, narrow && styles.detailScrollNarrow]} contentContainerStyle={styles.detailScrollContent}>
               {selected ? <>
                 <View style={styles.detailHeader}>
                   <StatusChip label={ISSUE_STATUS_LABEL[selected.status]} colorName={issueStatusColor(selected.status)} />
@@ -370,6 +376,7 @@ export default function WebIssuesScreen() {
             {selectedIssue?.allowedActions.includes('REJECT') ? <Button kind="secondary" label="Chưa đồng ý" onPress={openRejectResolution} /> : null}
           </View> : null}
         </View>
+        </ScrollView>
       </View>
 
       <Modal transparent visible={dialogOpen} animationType="fade" onRequestClose={() => setDialogOpen(false)}>
@@ -589,12 +596,17 @@ const styles = StyleSheet.create({
   title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '700' },
   subtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 19 },
   layout: { flex: 1, minHeight: 0, flexDirection: 'row', alignItems: 'stretch' },
-  layoutNarrow: { flexDirection: 'column' },
+  layoutScroll: { flex: 1, minHeight: 0 },
+  layoutScrollContent: { flexGrow: 1 },
+  layoutScrollContentWide: { height: '100%', flexDirection: 'row', alignItems: 'stretch' },
+  layoutScrollContentNarrow: { flexDirection: 'column', alignItems: 'stretch' },
   listPanel: { flex: 1, minWidth: 0, minHeight: 0, backgroundColor: color.bg },
   detailPanel: { width: 520, minHeight: 0, flexShrink: 0, gap: 12, paddingLeft: 20, borderLeftWidth: 1, borderColor: color.border, backgroundColor: color.bg },
-  panelNarrow: { width: '100%', minWidth: 0, paddingLeft: 0, paddingTop: 16, marginTop: 12, borderLeftWidth: 0, borderTopWidth: 1 },
+  listPanelNarrow: { width: '100%', minWidth: 0, height: 320, minHeight: 320, flex: 0 },
+  detailPanelNarrow: { width: '100%', minWidth: 0, minHeight: 0, flex: 0, paddingLeft: 0, paddingTop: 16, marginTop: 12, borderLeftWidth: 0, borderTopWidth: 1 },
   tableScroll: { flex: 1, minHeight: 0 },
   detailScroll: { flex: 1, minHeight: 0 },
+  detailScrollNarrow: { flex: 0, minHeight: 0 },
   detailScrollContent: { gap: 12, paddingBottom: 12 },
     detailActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: color.border },
   cell: { color: color.text, fontFamily: font.family, fontSize: 13, lineHeight: 18 },

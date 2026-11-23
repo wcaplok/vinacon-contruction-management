@@ -798,8 +798,8 @@ const styles = StyleSheet.create({
   sectionGroup: { gap: 6, paddingLeft: 4 },
   sectionHeading: { color: color.text, fontFamily: font.family, fontSize: 13, fontWeight: '700' },
   areaCheckboxGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingLeft: 8 },
-  areaCheckboxItem: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 140 },
-  areaLabel: { color: color.text, fontFamily: font.family, fontSize: 13 },
+  areaCheckboxItem: { maxWidth: '100%', minWidth: 0, flexGrow: 1, flexBasis: 220, flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  areaLabel: { flex: 1, minWidth: 0, color: color.text, fontFamily: font.family, fontSize: 13 },
 
   readonlyField: { gap: 6 },
   readonlyBox: {

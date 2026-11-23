@@ -27,7 +27,7 @@ export function ProjectSetupTabs({
   return (
     <ScrollView
       horizontal
-      showsHorizontalScrollIndicator={false}
+      showsHorizontalScrollIndicator
       style={styles.container}
       contentContainerStyle={styles.list}
     >
@@ -58,7 +58,7 @@ export function ProjectSetupTabs({
 const styles = StyleSheet.create({
   container: { width: '100%', flexGrow: 0, flexShrink: 0 },
   list: { flexDirection: 'row', alignItems: 'flex-start', gap: 20 },
-  tab: { height: 28, justifyContent: 'space-between' },
+  tab: { height: 28, flexShrink: 0, justifyContent: 'space-between' },
   label: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   activeLabel: { color: '#1D4ED8', fontWeight: '600' },
   underline: { height: 2, backgroundColor: 'transparent' },

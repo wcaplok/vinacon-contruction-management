@@ -3,8 +3,9 @@ export type TableSortValue = string | number | boolean | null | undefined;
 
 const collator = new Intl.Collator('vi', { numeric: true, sensitivity: 'accent' });
 
-export function getNextTableSort(current: TableSort | null, key: string): TableSort {
-  return { key, direction: current?.key === key && current.direction === 'ascending' ? 'descending' : 'ascending' };
+export function getNextTableSort(current: TableSort | null, key: string): TableSort | null {
+  if (current?.key !== key) return { key, direction: 'ascending' };
+  return current.direction === 'ascending' ? { key, direction: 'descending' } : null;
 }
 
 export function sortTableRows<T>(

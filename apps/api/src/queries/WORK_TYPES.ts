@@ -26,7 +26,8 @@ export const WORK_TYPES: QueryHandler<'WORK_TYPES'> = async (_ctx, params) => {
         'effective.version_no as effectiveVersionNo',
     ])
     .where('workType.project_id', '=', project.id)
-    .orderBy('workType.code');
+    .$if(params.onlyUsable, (query) => query.orderBy('workType.code'))
+    .$if(!params.onlyUsable, (query) => query.orderBy('workType.created_at', 'desc').orderBy('workType.id', 'desc'));
   if (params.onlyUsable) {
     typesQuery = typesQuery.where('workType.is_active', '=', true).where('effective.id', 'is not', null);
   }

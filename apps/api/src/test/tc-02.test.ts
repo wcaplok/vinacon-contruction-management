@@ -5,6 +5,16 @@ import { cmd, expectError, login, q, request, uniquePhone, useTestDatabase } fro
 useTestDatabase();
 
 describe('TC-02: Quản lý tài khoản', () => {
+  it('đưa tài khoản vừa tạo lên đầu trước khi phân trang', async () => {
+    const admin = await login('0900000001');
+    const created = await cmd<{ id: number }>(admin, 'ACCOUNT_CREATE', {
+      fullName: 'Võ Kiểm Thử', phone: uniquePhone(), isAdmin: false,
+    });
+    expect(created.response.ok).toBe(true);
+    const first = await q<{ items: { id: number }[] }>(admin, 'ACCOUNTS', { page: 1, pageSize: 1 });
+    expect(first.body.items.map((row) => row.id)).toEqual([created.body.id]);
+  });
+
   it('tạo, tìm, cập nhật, khóa và mở khóa mà vẫn giữ vai trò và dữ liệu cũ', async () => {
     const admin = await login('0900000001');
     const phone = uniquePhone();

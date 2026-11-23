@@ -69,13 +69,15 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
   if (view === 'OPEN') query = query.where('task.status', 'not in', [...PROCESSED_TASK_STATUSES]);
   if (view === 'PROCESSED') query = query.where('task.status', 'in', [...PROCESSED_TASK_STATUSES]);
 
+  const groupRanks = CREW_TASK_GROUPS.flatMap((group, index) =>
+    CREW_TASK_GROUP_STATUSES[group].map((status) => sql`when ${status} then ${sql.lit(index)}`));
   const rows = await query
     .orderBy(sql<number>`case when ${sql.ref('task.status')} in (${processedStatusValues}) then 1 else 0 end`, 'asc')
     .orderBy(sql<Date | null>`case when ${sql.ref('task.status')} in (${processedStatusValues}) then coalesce((
       select max(history.changed_at) from vinacon.task_status_history history
       where history.task_id = ${sql.ref('task.id')} and history.to_status = ${sql.ref('task.status')}
     ), ${sql.ref('task.updated_at')}) end`, 'desc')
-    .orderBy(sql<number>`case ${sql.ref('task.status')} ${sql.join(CREW_TASK_GROUPS.flatMap((group, index) => CREW_TASK_GROUP_STATUSES[group].map((status) => sql`when ${sql.val(status)} then ${sql.val(index)}`)))} else ${sql.val(CREW_TASK_GROUPS.length)} end`, 'asc')
+    .orderBy(sql<number>`case ${sql.ref('task.status')} ${sql.join(groupRanks, sql` `)} else ${sql.lit(CREW_TASK_GROUPS.length)} end`, 'asc')
     .orderBy('tracking.effective_due_date', 'asc')
     .orderBy('task.code', 'asc')
     .orderBy('task.id', 'asc')

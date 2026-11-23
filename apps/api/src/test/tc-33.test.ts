@@ -46,6 +46,24 @@ describe('TC-33: Theo dõi tiến độ, cảnh báo sắp và quá hạn (FR-33
     setup = await prepare(String(Date.now()));
   });
 
+  it('truy vết Web lấy bản ghi mới trước, thẻ đang xử lý trở về hạn gần nhất sau khi bỏ sắp xếp', async () => {
+    const first = await createTask('A - kiểm tra thứ tự', addDays(vietnamToday(), 1));
+    const latest = await createTask('B - kiểm tra thứ tự', addDays(vietnamToday(), 4));
+    const filter = { projectId: setup.projectId, ids: [first, latest].join(','), page: 1, pageSize: 1 };
+    const open = { ...filter, view: 'OPEN' };
+    for (const [params, expected] of [
+      [filter, latest],
+      [open, first],
+      [{ ...open, sortBy: 'NAME', sortDirection: 'desc' }, latest],
+      [{ ...open, sortBy: 'STATUS', sortDirection: 'asc' }, first],
+      [open, first],
+    ] as const) {
+      const result = await q<TrackingPage>(setup.manager, 'TASK_TRACKING', params);
+      expect(result.response.status).toBe(200);
+      expect(result.body.items.map((row) => row.id)).toEqual([expected]);
+    }
+  });
+
   it('tính cảnh báo theo hạn hiệu lực và chỉ quá hạn trước khi Tổ báo Thi công xong', async () => {
     const today = vietnamToday();
     const overdueTaskId = await createAssignedTask('TC-33 quá hạn', addDays(today, -1));

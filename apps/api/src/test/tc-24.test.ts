@@ -10,6 +10,7 @@ interface ProjectMember {
   memberId: number;
   accountId: number;
   role: string;
+  areaIds: number[];
 }
 
 interface Created {
@@ -207,10 +208,15 @@ describe('TC-24: Xin và duyệt ngoại lệ điều kiện bắt đầu (FR-24
     });
     expect(coordinatorRequest.response.status).toBe(200);
 
+    // FR-11 yêu cầu khu vực có Công việc mở luôn còn Điều phối viên phụ trách.
+    const members = await q<ProjectMember[]>(setup.manager, 'PROJECT_MEMBERS', { projectId: setup.projectId });
+    const backup = members.body.find((member) => member.role === 'COORDINATOR' && member.memberId !== setup.coordinatorMemberId)!;
+    expect((await cmd(setup.manager, 'MEMBER_SET_AREAS', { memberId: backup.memberId, areaIds: [...backup.areaIds, setup.areaId] })).response.status).toBe(200);
     expect((await cmd(setup.manager, 'MEMBER_SET_AREAS', { memberId: setup.coordinatorMemberId, areaIds: [setup.otherAreaId] })).response.status).toBe(200);
     const otherAreaExceptions = await q<ExceptionRow[]>(setup.coordinator, 'EXCEPTIONS', { projectId: setup.projectId, view: 'ALL' });
     expect(otherAreaExceptions.body.some((row) => row.id === request.body.id || row.id === coordinatorRequest.body.id)).toBe(false);
     expect((await cmd(setup.manager, 'MEMBER_SET_AREAS', { memberId: setup.coordinatorMemberId, areaIds: [setup.areaId] })).response.status).toBe(200);
+    expect((await cmd(setup.manager, 'MEMBER_SET_AREAS', { memberId: backup.memberId, areaIds: backup.areaIds })).response.status).toBe(200);
   });
 
   it('chỉ Quản lý dự án quyết định; Duyệt ghi dấu miễn và Không duyệt giữ điều kiện chặn', async () => {

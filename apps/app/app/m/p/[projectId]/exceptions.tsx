@@ -158,7 +158,7 @@ const styles = StyleSheet.create({
   statusTabs: { flexDirection: 'row', gap: 6, borderBottomWidth: 1, borderColor: color.border },
   statusTab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderBottomWidth: 2, borderColor: 'transparent' },
   statusTabSelected: { borderColor: color.primary },
-  statusTabText: { color: color.textMuted, fontFamily: font.family, fontSize: 15, lineHeight: 22 },
+  statusTabText: { color: color.textMuted, fontFamily: font.family, fontSize: font.mobile.small, lineHeight: 22 },
   statusTabTextSelected: { color: color.primary, fontWeight: '700' },
     requestList: { gap: 8 },
   card: { gap: 10, padding: 14, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },

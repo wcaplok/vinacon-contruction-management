@@ -135,8 +135,7 @@ export default function AccountsScreen() {
     return items
       .filter((account) => statusFilter === 'ALL' || account.status === statusFilter)
       .filter((account) => adminFilter === 'ALL' || account.isAdmin === (adminFilter === 'ADMIN'))
-      .filter((account) => !query || account.fullName.toLocaleLowerCase('vi-VN').includes(query) || account.phone.includes(query))
-      .sort((left, right) => left.phone.localeCompare(right.phone));
+      .filter((account) => !query || account.fullName.toLocaleLowerCase('vi-VN').includes(query) || account.phone.includes(query));
   }, [accountsQuery.data, adminFilter, search, statusFilter]);
   const pageSize = 8;
   const pageCount = Math.max(1, Math.ceil(accounts.length / pageSize));

@@ -84,7 +84,8 @@ export const CREWS: QueryHandler<'CREWS'> = async (_ctx, params) => {
     );
 
   const [rows, count] = await Promise.all([
-    rowsQuery.orderBy('crew.code').limit(params.pageSize).offset((params.page - 1) * params.pageSize).execute(),
+    rowsQuery.orderBy('crew.created_at', 'desc').orderBy('crew.id', 'desc')
+      .limit(params.pageSize).offset((params.page - 1) * params.pageSize).execute(),
     countQuery.executeTakeFirstOrThrow(),
   ]);
 

@@ -1,4 +1,4 @@
-import { CREW_CARD_NOTE, CREW_REPORTED_TASK_STATUS, PROCESSED_TASK_STATUSES, TASK_STATUS_LIFECYCLE_ORDER, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
+import { CREW_CARD_NOTE, CREW_REPORTED_TASK_STATUS, PROCESSED_TASK_STATUSES, TASK_STATUS_LIFECYCLE_ORDER, type Channel, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
 import { sql } from 'kysely';
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
@@ -38,7 +38,7 @@ export const TASK_TRACKING: QueryHandler<'TASK_TRACKING'> = async (ctx, params) 
   let rowsQuery = makeFilteredQuery(params, coordinatorAreaIds, requestedTaskIds);
   if (view === 'OPEN') rowsQuery = rowsQuery.where('task.status', 'not in', [...PROCESSED_TASK_STATUSES]);
   if (view === 'PROCESSED') rowsQuery = rowsQuery.where('task.status', 'in', [...PROCESSED_TASK_STATUSES]);
-  rowsQuery = applyOrdering(rowsQuery, params, view);
+  rowsQuery = applyOrdering(rowsQuery, params, view, ctx.channel);
   const rows = await rowsQuery
     .select([
       'task.id as id',
@@ -168,8 +168,10 @@ function applyOrdering(
   query: TaskTrackingQuery,
   params: QueryParsed<'TASK_TRACKING'>,
   view: 'OPEN' | 'PROCESSED' | 'ALL',
+  channel: Channel,
 ): TaskTrackingQuery {
   if (params.view === undefined && params.sortBy === undefined) {
+    if (channel === 'WEB') return query.orderBy('task.created_at', 'desc').orderBy('task.id', 'desc');
     return query.orderBy('task.code', 'asc').orderBy('task.id', 'asc');
   }
   const isProcessed = sql<boolean>`${sql.ref('task.status')} in (${sql.join(PROCESSED_TASK_STATUSES.map((status) => sql.val(status)))})`;
@@ -246,7 +248,8 @@ function applyCustomSort(
 }
 
 function taskStatusRank() {
-  return sql<number>`case ${sql.ref('task.status')} ${sql.join(TASK_STATUS_LIFECYCLE_ORDER.map((status, index) => sql`when ${sql.val(status)} then ${sql.val(index)}`))} end`;
+  const ranks = TASK_STATUS_LIFECYCLE_ORDER.map((status, index) => sql`when ${status} then ${sql.lit(index)}`);
+  return sql<number>`case ${sql.ref('task.status')} ${sql.join(ranks, sql` `)} end`;
 }
 
 function makeFilteredQuery(params: QueryParsed<'TASK_TRACKING'>, coordinatorAreaIds: number[] | null, taskIds: string[] | null) {

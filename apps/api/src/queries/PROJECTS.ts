@@ -11,7 +11,8 @@ export const PROJECTS: QueryHandler<'PROJECTS'> = async (ctx, params) => {
     .select(['id', 'code', 'name', 'status', 'investor', 'planned_start_date', 'planned_end_date', 'location', 'description'])
     .$if(Boolean(allowedProjects), (query) => query.where('id', 'in', allowedProjects?.map(String) ?? []))
     .$if(Boolean(q), (query) => query.where((eb) => eb.or([eb('code', 'ilike', `%${q}%`), eb('name', 'ilike', `%${q}%`)])))
-    .orderBy('code')
+    .$if(ctx.channel === 'WEB', (query) => query.orderBy('created_at', 'desc').orderBy('id', 'desc'))
+    .$if(ctx.channel !== 'WEB', (query) => query.orderBy('code'))
     .execute();
   if (rows.length === 0) return [];
 

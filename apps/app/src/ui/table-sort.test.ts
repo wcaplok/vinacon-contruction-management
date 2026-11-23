@@ -8,6 +8,7 @@ describe('Sắp xếp bảng trên Web', () => {
     expect(ascending).toEqual({ key: 'due', direction: 'ascending' });
     const descending = getNextTableSort(ascending, 'due');
     expect(descending).toEqual({ key: 'due', direction: 'descending' });
+    expect(getNextTableSort(descending, 'due')).toBeNull();
     expect(getNextTableSort(descending, 'code')).toEqual({ key: 'code', direction: 'ascending' });
   });
 

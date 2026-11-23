@@ -35,7 +35,7 @@ export function DataTable<T>({
   getRowBackgroundColor?(row: T): string | undefined;
   getRowOpacity?(row: T): number | undefined;
   rowHeight?: number;
-  sorting?: { value: TableSort | null; onChange(sort: TableSort): void };
+  sorting?: { value: TableSort | null; onChange(sort: TableSort | null): void };
   pagination?: { page: number; pageSize: number; onSort?(): void };
   serverSorted?: boolean;
 }) {
@@ -102,7 +102,8 @@ export function DataTable<T>({
           {columns.map((column, columnIndex) => {
             const direction = sortColumn === column ? sort?.direction : undefined;
             const sortable = isWeb && Boolean(column.sortValue);
-            const nextDirectionLabel = direction === 'ascending' ? 'giảm dần' : 'tăng dần';
+            const nextAction = direction === 'descending' ? 'trở về thứ tự mặc định'
+              : direction === 'ascending' ? 'sắp xếp giảm dần' : 'sắp xếp tăng dần';
             return <View
               key={column.key}
               role={isWeb ? 'columnheader' : undefined}
@@ -111,14 +112,15 @@ export function DataTable<T>({
             >
               {sortable ? <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${column.label} – sắp xếp ${nextDirectionLabel}`}
+                accessibilityLabel={`${column.label} – ${nextAction}`}
                 onPress={() => changeSort(column.key)}
                 style={({ pressed }) => [styles.sortButton, direction && styles.sortedHeader, pressed && styles.sortedHeader]}
               >
                 <Text style={[styles.headerText, styles.sortLabel, direction && styles.sortActive]}>{column.label}</Text>
-                <Text aria-hidden style={[styles.sortArrow, direction && styles.sortActive]}>
-                  {direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕'}
-                </Text>
+                <View aria-hidden style={styles.sortIcon}>
+                  {direction !== 'descending' && <View style={[styles.caret, styles.caretUp, direction && styles.activeUp]} />}
+                  {direction !== 'ascending' && <View style={[styles.caret, styles.caretDown, direction && styles.activeDown]} />}
+                </View>
               </Pressable> : <Text style={[styles.headerText, styles.staticLabel]}>{column.label}</Text>}
             </View>;
           })}
@@ -144,7 +146,12 @@ const styles = StyleSheet.create({
   staticLabel: { paddingHorizontal: 12, paddingVertical: 8 },
   sortButton: { flex: 1, minHeight: 40, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 5 },
   sortLabel: { flexShrink: 1 },
-  sortArrow: { color: color.textMuted, fontSize: 13, lineHeight: 18 },
+  sortIcon: { width: 12, height: 16, alignItems: 'center', justifyContent: 'center', gap: 2, flexShrink: 0 },
+  caret: { width: 0, height: 0, borderLeftWidth: 4, borderRightWidth: 4, borderColor: 'transparent' },
+  caretUp: { borderBottomWidth: 5, borderBottomColor: color.textMuted },
+  caretDown: { borderTopWidth: 5, borderTopColor: color.textMuted },
+  activeUp: { borderBottomColor: color.primary },
+  activeDown: { borderTopColor: color.primary },
   sortedHeader: { backgroundColor: color.primaryLight },
   sortActive: { color: color.primary },
   rowButton: { flex: 1 },

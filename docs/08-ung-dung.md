@@ -83,7 +83,7 @@ Một thành phần một tệp, tên theo mã. Màn hình không tự vẽ thà
 | TP-07 | `Timeline.tsx` | `TimelineItem[]` | Hiện cả "ghi trên máy" và "máy chủ nhận" khi có |
 | TP-08 | `WarningChips.tsx` | `warnings` | Quá hạn đỏ; Sắp đến hạn, Có vướng mắc chặn, Cần chú ý cam; luôn có chữ |
 | TP-09 | `ProjectPicker.tsx` | — | Dự án từ `ME`; dự án Đã kết thúc ghi "chỉ xem" |
-| TP-10 | `DataTable.tsx` | cột, dòng, phân trang | Web. Dòng trống hiện "Chưa có". Chọn dòng mở khung chi tiết bên phải. Nhấn tiêu đề có mũi tên để sắp xếp toàn bộ kết quả đang lọc và quay về trang đầu. Nhấn lại để đảo chiều. |
+| TP-10 | `DataTable.tsx` | cột, dòng, phân trang | Web. Nhấn tiêu đề có mũi tên để lần lượt sắp xếp tăng, giảm và trở về mặc định. Chọn cột khác bắt đầu từ tăng dần. Mỗi lần đổi áp dụng cho toàn bộ kết quả đã lọc và đưa bảng phân trang về trang đầu. |
 | TP-11 | `Field.tsx`, `SelectField.tsx`, `DateField.tsx`, `NumberField.tsx` | react-hook-form | Nhãn trên ô, `*` cho bắt buộc, lỗi dưới ô; tập đóng là danh sách chọn từ `labels.ts` |
 | Nút | `Button.tsx` | `kind: 'primary' | 'secondary' | 'disabled'` | Mobile tối thiểu 48 × 48 dp |
 | Hành động Công việc | `TaskActions.tsx` | `AllowedAction[]` | Ánh xạ `action` → hộp xác nhận hoặc màn hình; **không tự quyết nút nào hiện** |
@@ -104,6 +104,32 @@ export const touch = { minSize: 48 };
 ```
 
 Mã màu trên là giá trị khởi đầu; nếu kiểu màu trong Figma khác thì lấy theo Figma và cập nhật một lần ở `theme.ts`. Kiểm tương phản chữ/nền ≥ 4,5:1 (NFR-08).
+
+### Kiểm kê bảng có tiêu đề cột
+
+Web có 37 vị trí hiển thị bảng nghiệp vụ, gồm 35 bảng TP-10 và hai bảng Tiến độ, Nhật ký trong chi tiết Công việc. Mỗi vị trí tính một lần, kể cả bảng trong hộp thoại hoặc chỉ xuất hiện sau khi lọc. Các chế độ xem dùng chung một bảng tính một lần. Hai ví dụ trong trang trưng bày thành phần nằm ngoài tổng này. Mobile dùng thẻ và dòng tóm tắt, có 0 bảng có tiêu đề cột.
+
+Trong bản trước thay đổi, 25 bảng hỗ trợ tăng và giảm. Cả 25 nay có thể trở về mặc định bằng lần nhấn thứ ba. Hai tam giác xám chỉ cột có thể sắp xếp, một tam giác hướng lên hoặc xuống chỉ cột và chiều đang chọn. Cột thao tác hoặc cột tĩnh không hiện biểu tượng.
+
+| Các bảng có tiêu đề sắp xếp | Số bảng | Thứ tự mặc định sau lần nhấn thứ ba |
+|---|---:|---|
+| Tài khoản, Tổ, Dự án, Loại công việc, danh sách Công việc trong truy vết báo cáo | 5 | Thời điểm tạo giảm dần. Cùng thời điểm thì ID lớn hơn trước. |
+| Theo dõi Công việc | 1 | Lần nhấn thứ ba xóa lựa chọn sắp xếp đã lưu trong trình duyệt. Thẻ đang xử lý ưu tiên hạn hiệu lực, thẻ đã xử lý ưu tiên thời điểm xử lý gần nhất. Thẻ tất cả đưa Công việc đang xử lý lên trước. |
+| Lịch sử thay đổi, danh sách vướng mắc dự án, yêu cầu xem xét, danh sách lần Không đạt | 4 | Mới nhất theo thời điểm sự kiện, ghi vướng mắc, gửi yêu cầu hoặc ghi kết quả kiểm. Bốn bảng này đã có thứ tự thời gian đó trước khi bổ sung lần nhấn thứ ba. |
+| Hàng chờ kiểm | 1 | Yêu cầu tạm dừng ở cuối. Trong mỗi nhóm ưu tiên mốc trước thi công, rồi đến thời điểm vào hàng từ cũ đến mới. |
+| Tổng quan dự án gồm trạng thái Công việc, cấp vướng mắc và mức hoàn tất theo khu vực | 3 | Thứ tự trạng thái, cấp hoặc khu vực. |
+| Báo cáo tiến độ gồm hoạt động trong ngày, trạng thái cuối kỳ, PPC từng tuần và Công việc có hạn trong kỳ | 4 | Theo mã Công việc, danh mục trạng thái, tuần theo thời gian và hạn hiệu lực tương ứng. |
+| Báo cáo chất lượng gồm tỷ lệ Đạt lần đầu theo nhóm và số liệu theo tuần | 2 | Theo mã Tổ hoặc Loại công việc, hoặc theo tuần. |
+| Báo cáo vướng mắc gồm theo loại, theo cấp, theo trạng thái, đang mở quá hạn và theo Công việc trễ hạn | 5 | Ba bảng phân bố theo danh mục. Hai bảng chi tiết theo thời gian chờ giảm dần và hạn hiệu lực tăng dần. |
+
+| Các bảng có tiêu đề tĩnh | Số bảng |
+|---|---:|
+| Hồ sơ Tổ gồm thành viên, dự án tham gia và Công việc của Tổ | 3 |
+| Giao Tổ gồm danh sách Tổ và danh sách Công việc trùng lịch | 2 |
+| Tổ tham gia dự án, thành viên dự án, yêu cầu ngoại lệ, cơ cấu hạng mục và khu vực | 4 |
+| Chi tiết Công việc gồm danh sách Công việc bên cạnh, Tiến độ và Nhật ký | 3 |
+
+Trong nhóm tiêu đề tĩnh, danh sách ngoại lệ xếp yêu cầu chờ duyệt từ cũ đến mới, sau đó xếp các yêu cầu đã xử lý theo thời điểm xử lý gần nhất. Bảng cập nhật tiến độ hiện lần ghi mới nhất trước. Danh sách Công việc bên cạnh dùng cùng truy vấn với Theo dõi Công việc. Nhật ký thi công ưu tiên ngày nhật ký, sau đó mới đến thời điểm ghi.
 
 ## 5. Định dạng (`src/format.ts`)
 

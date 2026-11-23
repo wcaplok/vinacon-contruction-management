@@ -13,7 +13,7 @@ Mục 1–5 là quy ước viết tay; mục 6 sinh tự động từ `packages/
 | Ghi | Theo `COMMANDS`: `POST`, `PUT`, `PATCH`, `DELETE`. Đầu vào = tham số đường dẫn + thân JSON |
 | Kết quả lệnh | `CommandResult` (`dto.ts`): `{ ok: true, id, applied?, notAppliedReason?, duplicate?, data? }` |
 | Phân trang | Danh sách dài nhận `page` (từ 1), `pageSize` (≤ 200, mặc định 50); trả `{ items, total }` |
-| Sắp xếp mặc định | Theo dõi: cảnh báo trước (khi `warningsFirst`), rồi hạn hiệu lực tăng dần; hàng chờ kiểm: thời gian chờ giảm dần (FR-37); thông báo: mới nhất trước |
+| Sắp xếp mặc định | Tài khoản, Tổ, Dự án Web, Loại công việc và truy vấn Công việc Web không chọn thẻ ưu tiên thời điểm tạo mới nhất, sau đó ID giảm dần. Theo dõi theo thẻ giữ thứ tự của từng nhóm đang xử lý và đã xử lý. Danh sách Loại công việc dùng để chọn (`onlyUsable`) theo mã. Hàng chờ kiểm ưu tiên yêu cầu chưa tạm dừng, mốc trước thi công rồi thời điểm vào hàng. Thông báo ưu tiên mới nhất. |
 | CORS | Chỉ cho miền của bản Web (biến `WEB_ORIGIN`) |
 | Giới hạn | `AUTH_LOGIN` tối đa 10 lần/phút/IP (ngoài khóa 5 lần sai của NFR-12) |
 | Kích thước | Thân JSON ≤ 1 MB; ảnh ≤ 1 MB mỗi tệp (NFR-04) |

@@ -283,4 +283,54 @@ describe('TC-05: Quản lý Tổ', () => {
     expect(scoped.response.ok).toBe(true);
     expect(scoped.body.items.every((item) => item.projectCodes.includes('NXA'))).toBe(true);
   });
+
+  it('TC-05: Quản trị viên quản lý danh mục nghề dùng chung, tên mới theo khóa ngoại và chỉ xóa nghề chưa dùng', async () => {
+    const admin = await login('0900000001');
+    const qc = await login('0900000005');
+    const project = await db.selectFrom('project').select('id').where('code', '=', 'NXA').executeTakeFirstOrThrow();
+    const suffix = Date.now();
+    const tradeName = `Nghề TC-05 ${suffix}`;
+    const created = await cmd<{ ok: true; id: number }>(admin, 'TRADE_CREATE', { name: tradeName });
+    expect(created.response.status).toBe(200);
+
+    const trades = await q<Array<{ id: number; name: string }>>(admin, 'TRADES');
+    expect(trades.body).toContainEqual({ id: created.body.id, name: tradeName });
+
+    const duplicate = await expectError(cmd(admin, 'TRADE_CREATE', { name: tradeName }), 'CONFLICT', 'uq_trade_name');
+    expect(duplicate.message).toBe('Tên nghề đã tồn tại.');
+    await expectError(cmd(admin, 'TRADE_CREATE', { name: 'x'.repeat(51) }), 'VALIDATION');
+
+    const leader = await db.selectFrom('account').select('id').where('phone', '=', '0900000011').executeTakeFirstOrThrow();
+    const crewCode = `TC05-${suffix}`;
+    const crew = await cmd<{ ok: true; id: number }>(admin, 'CREW_CREATE', {
+      code: crewCode,
+      name: 'Tổ kiểm chứng danh mục nghề',
+      tradeId: created.body.id,
+      leaderAccountId: Number(leader.id),
+    });
+    const workType = await cmd<{ ok: true; id: number }>(qc, 'WORK_TYPE_CREATE', {
+      projectId: Number(project.id),
+      code: `TC05${suffix}`,
+      name: 'Loại công việc kiểm chứng nghề',
+      tradeId: created.body.id,
+    });
+
+    const renamed = `Nghề đã sửa TC-05 ${suffix}`;
+    const updated = await cmd(admin, 'TRADE_UPDATE', { tradeId: created.body.id, name: renamed });
+    expect(updated.response.status).toBe(200);
+    const crewList = await q<{ items: Array<{ id: number; tradeName: string }> }>(admin, 'CREWS', { q: crewCode });
+    expect(crewList.body.items).toContainEqual(expect.objectContaining({ id: crew.body.id, tradeName: renamed }));
+    const workTypes = await q<Array<{ id: number; tradeId: number | null }>>(qc, 'WORK_TYPES', { projectId: Number(project.id) });
+    expect(workTypes.body).toContainEqual(expect.objectContaining({ id: workType.body.id, tradeId: created.body.id }));
+
+    const blocked = await expectError(cmd(admin, 'TRADE_DELETE', { tradeId: created.body.id }), 'BLOCKED', 'FR-05');
+    expect(blocked.message).toContain('1 Tổ');
+    expect(blocked.message).toContain('1 Loại công việc');
+    await expectError(cmd(qc, 'TRADE_UPDATE', { tradeId: created.body.id, name: 'Không đủ quyền' }), 'FORBIDDEN');
+
+    const unused = await cmd<{ ok: true; id: number }>(admin, 'TRADE_CREATE', { name: `Nghề chưa dùng ${suffix}` });
+    expect((await cmd(admin, 'TRADE_DELETE', { tradeId: unused.body.id })).response.ok).toBe(true);
+    const afterDelete = await q<Array<{ id: number; name: string }>>(admin, 'TRADES');
+    expect(afterDelete.body.some((trade) => trade.id === unused.body.id)).toBe(false);
+  });
 });

@@ -5,7 +5,7 @@
 | Tầng | Công cụ | Chạy khi | Phải đạt |
 |---|---|---|---|
 | Hợp đồng | `pnpm --filter @vinacon/shared typecheck && check` | Mỗi lần sửa `packages/shared` | Không lỗi |
-| CSDL | `db/test.sql` + `db/test_002.sql` trong một phiên psql | Mỗi migration | 76/76 ĐẠT (tăng khi thêm tình huống) |
+| CSDL | `db/test.sql` + `db/test_002.sql` trong một phiên psql | Mỗi migration | 77/77 ĐẠT (tăng khi thêm tình huống) |
 | API | Vitest gọi HTTP vào máy chủ thật, CSDL Docker dựng lại từ `001 + 002 + seed` trước mỗi tệp kiểm | Mỗi commit | Mọi TC-01–TC-53 có ca tự động và đạt |
 | Giao diện | Trình diễn theo kịch bản (mục 4) trên Web và máy Android thật | Cuối mỗi mốc có màn hình | Theo bảng 8.3 của đặc tả giao diện |
 

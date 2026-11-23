@@ -5,12 +5,13 @@
 | Tệp | Nội dung | Sửa được không |
 |---|---|---|
 | `db/migrations/001_schema.sql` | Thiết kế CSDL gốc: 32 thực thể (DATA-01–DATA-32) thành 33 bảng, trigger, hàm, khung nhìn, quyền | Không |
-| `db/migrations/002_truoc_lap_trinh.sql` | 19 điểm sửa trước khi lập trình (M00–M19), xem mục 2 | Không (sửa tiếp thì viết `003_…`) |
+| `db/migrations/002_truoc_lap_trinh.sql` | 19 điểm sửa trước khi lập trình (M00–M19), xem mục 2 | Không (sửa tiếp thì viết migration mới) |
+| `db/migrations/003_*.sql`, `004_quan_ly_danh_muc_nghe.sql` | Migration tăng dần sau thiết kế gốc | Có, chỉ thêm thay đổi; áp dụng bằng tài khoản chủ sở hữu |
 | `db/seed.sql` | Dữ liệu mẫu dự án NXA (đặc tả giao diện 9.3); mật khẩu mọi tài khoản `Vinacon2026` | Thêm dữ liệu thử được |
 | `db/comments.sql` | Chú thích từng bảng, cột | Cập nhật khi có migration mới |
-| `db/test.sql`, `db/test_002.sql` | 76 tình huống kiểm chứng luật ở CSDL; phải đạt 76/76 | Thêm tình huống được |
+| `db/test.sql`, `db/test_002.sql` | 77 tình huống kiểm chứng luật và quyền ở CSDL; phải đạt 77/77 | Thêm tình huống được |
 
-Chạy lại CSDL dev: `001` → `002` → `seed` → `comments`. Kiểm chứng: chạy `test.sql` rồi `test_002.sql` trong **cùng một phiên psql** (dùng bảng tạm chung). Kết quả hiện tại: 76 ĐẠT, 0 KHÔNG ĐẠT (PostgreSQL 16.15, 18/10/2026).
+Chạy lại CSDL kiểm thử: migration `001` → `002` → các migration tăng dần → `seed` → `comments`. Kiểm chứng: chạy `test.sql` rồi `test_002.sql` trong **cùng một phiên psql** (dùng bảng tạm chung). Thêm kiểm chứng tương ứng khi thêm tình huống hoặc quyền.
 
 Kiểu TypeScript của bảng sinh bằng `kysely-codegen --dialect postgres --schema vinacon --out-file apps/api/src/db/types.ts`; chạy lại sau mỗi migration, không sửa tay tệp sinh ra.
 
@@ -119,6 +120,7 @@ Ký hiệu: `setAction(X, lý do)` trước bước, "→ notify E" là gọi `n
 | `PROJECT_ACTIVATE…REOPEN` | Đổi `project.status` với `app.reason`; `[FR-09]` từ CLOSE → `BLOCKED` với danh sách Công việc mở, vướng mắc chưa đóng |
 | `PROJECT_REPLACE_MANAGER` | Thêm PROJECT_MANAGER mới rồi `valid_to = now()` cho `endMemberId`; `reassignForProject` |
 | `SECTION_DELETE`, `AREA_DELETE` | `DELETE`; lỗi khóa ngoại (`23503`) → `RULE` câu "Đã có khu vực / Công việc / người phụ trách; dùng Ngừng dùng" (GD-06). GD-06 chặt hơn SRS FR-10 (4) ("chỉ khi chưa có Công việc") vì dòng khu vực phụ trách không xóa được (RL-19): Cần xác thực khi khảo sát thực tế |
+| `TRADE_CREATE`, `TRADE_UPDATE`, `TRADE_DELETE` | Quản lý danh mục dùng chung trong `withAction`; tên tối đa 50 ký tự, trùng tên trả `CONFLICT` cho ô nhập. Khi xóa, khóa nghề rồi đếm `crew` và `work_type`; nếu còn tham chiếu thì trả `BLOCKED` với số lượng từng loại. Migration `004_quan_ly_danh_muc_nghe.sql` chỉ cấp `DELETE` cho `vinacon_app` trên `trade`. |
 | `MEMBER_ADD` | Thêm `project_member`; vai trò COORDINATOR thì thêm `area_assignment` cho từng `areaId` |
 | `MEMBER_SET_AREAS` | So danh sách: dòng bỏ thì `valid_to = now()`, dòng mới thì thêm. Sau đó `reassignForProject` |
 | `MEMBER_END` | `valid_to = now()` (trigger tự kết thúc khu vực phụ trách và chặn bỏ trống khu vực có việc mở – `[FR-11]` → `BLOCKED`); `reassignForProject` |
@@ -354,4 +356,4 @@ CREATE ROLE vinacon_api LOGIN PASSWORD '<mật khẩu>' IN ROLE vinacon_app;
 ALTER ROLE vinacon_api SET search_path = vinacon;
 ```
 
-Chạy migration bằng tài khoản chủ sở hữu CSDL, không bằng `vinacon_api`.
+Chạy migration bằng tài khoản chủ sở hữu CSDL, không bằng `vinacon_api`. Migration `004_quan_ly_danh_muc_nghe.sql` cấp riêng quyền `DELETE` trên `trade`; quyền quản lý danh mục vẫn bị giới hạn ở các lệnh API dành cho Quản trị viên trên Web.

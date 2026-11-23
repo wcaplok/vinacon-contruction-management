@@ -96,7 +96,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 
 <!-- SINH TỰ ĐỘNG: BẮT ĐẦU -->
 
-### 6.1 Lệnh (94)
+### 6.1 Lệnh (97)
 
 | Mã | Tên | Phương thức, đường dẫn | Ai, kênh, phạm vi | FR | Đầu vào | app.action | Sự kiện | Ngoại tuyến |
 |---|---|---|---|---|---|---|---|---|
@@ -113,6 +113,9 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 | `CREW_UPDATE` | Sửa Tổ | `PATCH /crews/:crewId` | QTV W (COMPANY) | FR-05 | crewId, name?, tradeId?, note? | CREW_UPDATE |  |  |
 | `CREW_DEACTIVATE` | Ngừng hoạt động Tổ | `POST /crews/:crewId/deactivate` | QTV W (COMPANY) | FR-05 | crewId | CREW_DEACTIVATE |  |  |
 | `CREW_REACTIVATE` | Kích hoạt lại Tổ | `POST /crews/:crewId/reactivate` | QTV W (COMPANY) | FR-05 | crewId | CREW_REACTIVATE |  |  |
+| `TRADE_CREATE` | Thêm nghề | `POST /trades` | QTV W (COMPANY) | FR-05 | name | TRADE_CREATE |  |  |
+| `TRADE_UPDATE` | Sửa nghề | `PATCH /trades/:tradeId` | QTV W (COMPANY) | FR-05 | tradeId, name | TRADE_UPDATE |  |  |
+| `TRADE_DELETE` | Xóa nghề | `DELETE /trades/:tradeId` | QTV W (COMPANY) | FR-05 | tradeId | TRADE_DELETE |  |  |
 | `CREW_CHANGE_LEADER` | Đổi Tổ trưởng | `POST /crews/:crewId/change-leader` | QTV W (COMPANY) | FR-07 | crewId, newLeaderAccountId, reason | CREW_CHANGE_LEADER | CREW_LEADER_CHANGED, ISSUE_TRANSFERRED |  |
 | `CREW_MEMBER_ADD` | Thêm thành viên Tổ | `POST /crews/:crewId/members` | TT M (OWN_CREW); QTV W (COMPANY) | FR-06 | crewId, fullName, note? | CREW_MEMBER_ADD |  |  |
 | `CREW_MEMBER_LEAVE` | Nghỉ | `POST /crew-members/:crewMemberId/leave` | TT M (OWN_CREW); QTV W (COMPANY) | FR-06 | crewMemberId | CREW_MEMBER_LEAVE |  |  |
@@ -204,6 +207,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 - `ACCOUNT_RESET_PASSWORD`: Sinh mật khẩu tạm, buộc đổi ở lần đăng nhập sau (FR-03 (2)); gỡ mã push khỏi mọi phiên Mobile đang mở nhưng không kết thúc phiên.
 - `CREW_CREATE`: Cùng giao dịch: thêm crew rồi dòng crew_member LEADER (valid_from = vn_today()).
 - `CREW_DEACTIVATE`: Bị chặn thì trả BLOCKED kèm crew_open_tasks().
+- `TRADE_DELETE`: Chỉ xóa khi chưa có Tổ hoặc Loại công việc nào dùng nghề; nếu còn được dùng thì trả BLOCKED kèm số lượng từng loại.
 - `CREW_CHANGE_LEADER`: Một giao dịch: đặt valid_to = vn_today() cho dòng LEADER cũ, thêm dòng LEADER mới. Chuyển quyền vướng mắc của Tổ trưởng cũ theo 3.6.2.
 - `CREW_MEMBER_LEAVE`: Chỉ dòng WORKER đang hiệu lực; đặt valid_to = vn_today().
 - `CREW_MEMBER_RETURN`: Cập nhật lại đúng dòng WORKER đã nghỉ; valid_from = vn_today(), valid_to = NULL.
@@ -228,9 +232,9 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 - `REVIEW_REQUEST_WITHDRAW`: withdraw_reason = MESSAGES.LEADER_WITHDRAW_REASON (GD-05).
 - `REVIEW_REQUEST_DECIDE`: Trên Mobile chỉ nhận decision KEEP (bảng 4.1). REVOKE dùng chung hàm thu hồi với TASK_REVOKE.
 - `TASK_REVOKE`: Các bước FR-21 (4) theo docs/02 mục 5.3.
-- `CHECKLIST_SAVE`: Upsert theo (task_id, checklist_item_id); ghi Đạt sẽ xóa `waived_by_exception_id`, ghi Chưa đạt giữ dấu miễn hiện có.
+- `CHECKLIST_SAVE`: Upsert theo (task_id, checklist_item_id); không đụng waived_by_exception_id.
 - `INSPECTION_REQUEST_WITHDRAW`: Chỉ yêu cầu BEFORE đang WAITING; withdraw_reason = "Tổ trưởng rút".
-- `EXCEPTION_DECIDE`: Duyệt: gắn dấu miễn cho mục checklist chưa Đạt (thêm dòng NOT_PASS nếu chưa có); mục đã Đạt giữ nguyên và không bị đánh dấu miễn.
+- `EXCEPTION_DECIDE`: Duyệt: ghi waived_by_exception_id cho các mục checklist (thêm dòng NOT_PASS nếu chưa có).
 - `EXCEPTION_WITHDRAW`: Chỉ Tổ trưởng của phân công hiện tại được rút ngoại lệ đang Chờ duyệt; ghi lý do vào close_reason.
 - `TASK_START`: Lỗi FR-25 trả BLOCKED với start_blockers().
 - `PROGRESS_UPDATE`: Một progress_update và, nếu có chữ, một daily_log nối progress_update_id; khối lượng tùy chọn, lớn hơn 0, tối đa hai chữ số thập phân; log_date = ngày của deviceTime theo giờ VN.

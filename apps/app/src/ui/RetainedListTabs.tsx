@@ -21,7 +21,13 @@ export function RetainedListTabs({
   ];
 
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityRole="tablist">
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.scroll}
+      contentContainerStyle={styles.row}
+      accessibilityRole="tablist"
+    >
       {items.map(({ view, count }) => (
         <Pressable
           key={view}
@@ -58,7 +64,8 @@ export function ProcessedTaskSearchHint({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  scroll: { height: 48, flexGrow: 0, flexShrink: 0, alignSelf: 'stretch' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 },
   tab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: color.border, borderRadius: 22, backgroundColor: color.bg },
   selected: { borderColor: color.primary, backgroundColor: color.primaryLight },
   label: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '500' },

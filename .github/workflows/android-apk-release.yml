@@ -1,0 +1,101 @@
+name: Dựng APK Android và tạo GitHub Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Thẻ phát hành khớp phiên bản trong apps/app/app.json
+        required: true
+        default: v1.0.8
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Dựng APK Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Lấy mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Cài pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Cài Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Kiểm tra nhánh và phiên bản phát hành
+        id: release
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Chỉ được phát hành từ nhánh main."
+            exit 1
+          fi
+
+          app_version="$(node -p "require('./apps/app/app.json').expo.version")"
+          expected_tag="v${app_version}"
+          if [[ "$RELEASE_TAG" != "$expected_tag" ]]; then
+            echo "::error::Thẻ phát hành phải là ${expected_tag}."
+            exit 1
+          fi
+
+          existing_tag="$(git ls-remote --tags origin "refs/tags/${RELEASE_TAG}")"
+          if [[ -n "$existing_tag" ]]; then
+            echo "::error::Thẻ ${RELEASE_TAG} đã tồn tại; dừng để tránh ghi đè release."
+            exit 1
+          fi
+
+          echo "app_version=${app_version}" >> "$GITHUB_OUTPUT"
+
+      - name: Cài dependency của app
+        run: pnpm install --frozen-lockfile --filter @vinacon/app... --child-concurrency=1 --network-concurrency=1
+
+      - name: Dựng APK bằng EAS local trên GitHub runner
+        working-directory: apps/app
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          NODE_OPTIONS: --max-old-space-size=2048
+          JAVA_TOOL_OPTIONS: -Xmx2048m -XX:MaxMetaspaceSize=512m -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false
+        run: |
+          set -euo pipefail
+          if [[ -z "${EXPO_TOKEN:-}" ]]; then
+            echo "::error::Thiếu secret EXPO_TOKEN trong GitHub Actions."
+            exit 1
+          fi
+
+          mkdir -p artifacts
+          pnpm dlx eas-cli@27.11.0 build \
+            --platform android \
+            --profile preview \
+            --local \
+            --non-interactive \
+            --freeze-credentials \
+            --message "VINACON v${{ steps.release.outputs.app_version }} release" \
+            --output "./artifacts/vinacon-${{ steps.release.outputs.app_version }}.apk"
+
+      - name: Tạo GitHub Release và tải APK lên
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ steps.release.outputs.app_version }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          apk_path="apps/app/artifacts/vinacon-${APP_VERSION}.apk"
+          test -s "$apk_path"
+          gh release create "$RELEASE_TAG" "$apk_path" \
+            --target "$GITHUB_SHA" \
+            --title "VINACON ${RELEASE_TAG}" \
+            --notes "Bản APK Android VINACON ${APP_VERSION}, dựng từ mã nguồn trên nhánh main."

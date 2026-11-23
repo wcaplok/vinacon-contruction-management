@@ -5,6 +5,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import {
   INSPECTION_REQUEST_TYPE_LABEL,
   INSPECTION_REQUEST_TYPES,
+  INSPECTION_REQUEST_STATUS_LABEL,
+  INSPECTION_QUEUE_STATUS,
   SCREENS,
   WARNING_LABEL,
   inspectionQueueRowSchema,
@@ -105,7 +107,7 @@ export default function MobileInspectionQueueScreen() {
         </View>
       ) : null}
       {!queueQuery.isLoading && showFilters ? (
-        <Text style={styles.summary}>{rows.length} yêu cầu đang chờ · sắp theo thời gian chờ, lâu nhất lên đầu</Text>
+        <Text style={styles.summary}>{rows.length} yêu cầu · mốc trước thi công xếp trước, Tạm rời xếp cuối; trong nhóm, yêu cầu vào hàng chờ lâu nhất lên đầu</Text>
       ) : null}
       {queueQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
       {!queueQuery.isLoading && rows.length === 0 ? (
@@ -114,7 +116,7 @@ export default function MobileInspectionQueueScreen() {
         </View>
       ) : null}
       {rows.map((row) => (
-        <View key={row.requestId} style={styles.card}>
+        <View key={row.requestId} style={[styles.card, row.status === INSPECTION_QUEUE_STATUS.ON_HOLD && styles.onHoldCard]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Mở yêu cầu kiểm ${row.taskCode} ${row.taskName}`}
@@ -123,6 +125,7 @@ export default function MobileInspectionQueueScreen() {
           >
             <View style={styles.chips}>
               <StatusChip label={requestTypeLabel(row)} colorName="blue" numberOfLines={1} />
+              {row.status === INSPECTION_QUEUE_STATUS.ON_HOLD ? <StatusChip label={INSPECTION_REQUEST_STATUS_LABEL[row.status]} colorName="gray" numberOfLines={1} /> : null}
               {row.overdue ? <OverdueChip hours={inspectionWaitHours} /> : null}
             </View>
             <Text style={styles.taskName}>{row.taskCode} {row.taskName}</Text>
@@ -187,6 +190,7 @@ const styles = StyleSheet.create({
   filterValue: { fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   summary: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   card: { gap: 8, padding: 16, borderRadius: 12, backgroundColor: color.bg },
+  onHoldCard: { opacity: 0.55 },
   cardContent: { gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   warningChip: { borderWidth: 1, borderColor: color.status.orange[1], borderRadius: 4 },

@@ -242,6 +242,14 @@ export const timelineItemSchema = z.object({
   reason: z.string().nullable(),
   refId: z.number().nullable(),
 });
+
+/** Số lượng hai nhóm trạng thái sau khi áp dụng các bộ lọc còn lại. */
+export const listViewCountsSchema = z.object({
+  open: z.number().int().nonnegative(),
+  processed: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+export type ListViewCounts = z.infer<typeof listViewCountsSchema>;
 export type TimelineItem = z.infer<typeof timelineItemSchema>;
 
 export const inspectionQueueRowSchema = z.object({
@@ -260,6 +268,7 @@ export const inspectionQueueRowSchema = z.object({
   queuedAt: dateTime,
   waitingHours: z.number(),
   overdue: z.boolean(),
+  status: z.enum(INSPECTION_REQUEST_STATUSES),
 });
 
 export const issueSchema = z.object({

@@ -13,6 +13,10 @@ export type ProjectRole = (typeof PROJECT_ROLES)[number];
 export const CHANNELS = ['WEB', 'MOBILE'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
+/** Chế độ lọc danh sách, chỉ dùng ở API và giao diện, không lưu trong CSDL. */
+export const LIST_VIEWS = ['OPEN', 'PROCESSED', 'ALL'] as const;
+export type ListView = (typeof LIST_VIEWS)[number];
+
 export const DEVICE_PLATFORMS = ['ANDROID', 'IOS'] as const;
 export type DevicePlatform = (typeof DEVICE_PLATFORMS)[number];
 
@@ -59,6 +63,28 @@ export const TASK_STATUSES = [
   'CANCELLED',
 ] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+/** Thứ tự vòng đời dùng khi sắp cột Trạng thái trên danh sách Công việc. */
+export const TASK_STATUS_LIFECYCLE_ORDER: readonly TaskStatus[] = TASK_STATUSES;
+export const PROCESSED_TASK_STATUSES = ['COMPLETED', 'CANCELLED'] as const satisfies readonly TaskStatus[];
+export const CREW_REPORTED_TASK_STATUS = 'CREW_REPORTED' as const satisfies TaskStatus;
+
+export const TASK_TRACKING_SORT_FIELDS = ['CODE', 'NAME', 'AREA', 'CREW', 'STATUS', 'START_DATE', 'DUE_DATE'] as const;
+export type TaskTrackingSortField = (typeof TASK_TRACKING_SORT_FIELDS)[number];
+
+export const CREW_TASK_GROUPS = [
+  'NEEDS_FIX', 'NEEDS_ACCEPTANCE', 'NEEDS_REPORT', 'PREPARE_START', 'IN_PROGRESS', 'WAITING', 'SUSPENDED',
+] as const;
+export type CrewTaskGroup = (typeof CREW_TASK_GROUPS)[number];
+export const CREW_TASK_GROUP_STATUSES: Record<CrewTaskGroup, readonly TaskStatus[]> = {
+  NEEDS_FIX: ['REWORK_REQUIRED'],
+  NEEDS_ACCEPTANCE: ['AWAITING_ACCEPTANCE'],
+  NEEDS_REPORT: ['PASSED'],
+  PREPARE_START: ['ACCEPTED'],
+  IN_PROGRESS: ['IN_PROGRESS'],
+  WAITING: ['CONSTRUCTION_DONE', 'CREW_REPORTED'],
+  SUSPENDED: ['SUSPENDED'],
+};
 
 /** Mã thao tác chuyển trạng thái (task_transition_rule.action, task_status_history.action) */
 export const TASK_TRANSITION_ACTIONS = [
@@ -109,6 +135,8 @@ export type InspectionRequestType = (typeof INSPECTION_REQUEST_TYPES)[number];
 
 export const INSPECTION_REQUEST_STATUSES = ['WAITING', 'ON_HOLD', 'INSPECTED', 'WITHDRAWN'] as const;
 export type InspectionRequestStatus = (typeof INSPECTION_REQUEST_STATUSES)[number];
+export const INSPECTION_QUEUE_STATUS = { WAITING: 'WAITING', ON_HOLD: 'ON_HOLD' } as const satisfies Record<string, InspectionRequestStatus>;
+export const INSPECTION_QUEUE_STATUSES = [INSPECTION_QUEUE_STATUS.WAITING, INSPECTION_QUEUE_STATUS.ON_HOLD] as const;
 
 export const CONCLUSIONS = ['PASS', 'FAIL'] as const;
 export type Conclusion = (typeof CONCLUSIONS)[number];

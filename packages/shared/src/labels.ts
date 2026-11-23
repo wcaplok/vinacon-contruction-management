@@ -7,6 +7,7 @@ import type {
   ApplyStatus,
   BlockerKind,
   CatalogStatus,
+  CrewTaskGroup,
   ChecklistGroup,
   ChecklistResult,
   Conclusion,
@@ -18,6 +19,7 @@ import type {
   IssueCategory,
   IssueLevel,
   IssueStatus,
+  ListView,
   PointTiming,
   ProgressStep,
   ProjectStatus,
@@ -33,6 +35,29 @@ import type {
   ThresholdKey,
 } from './enums';
 import type { TaskFormPdfType } from './queries';
+
+export const LIST_VIEW_LABEL: Record<ListView, string> = {
+  OPEN: 'Cần xử lý',
+  PROCESSED: 'Đã xử lý',
+  ALL: 'Tất cả',
+};
+
+/** Nhãn theo issue #94 cho danh sách Công việc. */
+export const TASK_LIST_VIEW_LABEL: Record<ListView, string> = {
+  OPEN: 'Đang mở',
+  PROCESSED: 'Đã xong',
+  ALL: 'Tất cả',
+};
+
+export const CREW_TASK_GROUP_LABEL: Record<CrewTaskGroup, string> = {
+  NEEDS_FIX: 'Cần sửa',
+  NEEDS_ACCEPTANCE: 'Cần tiếp nhận',
+  NEEDS_REPORT: 'Cần gửi báo cáo',
+  PREPARE_START: 'Chuẩn bị bắt đầu',
+  IN_PROGRESS: 'Đang làm',
+  WAITING: 'Chờ người khác',
+  SUSPENDED: 'Tạm dừng',
+};
 
 /** Danh sách đơn vị dùng chung cho khối lượng Công việc. */
 export const TASK_UNITS = ['tấn', 'kg', 'm³', 'm²', 'm', 'cái', 'bộ'] as const;

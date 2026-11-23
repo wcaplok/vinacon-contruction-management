@@ -3,10 +3,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   PROGRESS_STEP_LABEL,
-  PROGRESS_STEPS,
+  PROCESSED_TASK_STATUSES,
   SCREENS,
   TASK_STATUS_LABEL,
   TASK_STATUSES,
+  listViewCountsSchema,
   WARNING_LABEL,
   taskCardSchema,
   type TaskCardDto,
@@ -16,19 +17,21 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions
 import { z } from 'zod';
 import { useQ } from '../../../../../src/api/hooks';
 import { useSession } from '../../../../../src/session';
-import { fmtDue, fmtQty } from '../../../../../src/format';
+import { fmtDate, fmtDue, fmtQty } from '../../../../../src/format';
 import { Button } from '../../../../../src/ui/Button';
 import { DataTable, type DataColumn } from '../../../../../src/ui/DataTable';
 import { DateField } from '../../../../../src/ui/DateField';
 import { SelectField, type SelectOption } from '../../../../../src/ui/SelectField';
 import { TaskStatusChip } from '../../../../../src/ui/TaskStatusChip';
 import { WarningChips } from '../../../../../src/ui/WarningChips';
-import type { TableSort } from '../../../../../src/ui/table-sort';
+import { RetainedListTabs, ProcessedTaskSearchHint } from '../../../../../src/ui/RetainedListTabs';
+import { useRetainedListView } from '../../../../../src/api/use-retained-list-view';
+import { useBrowserTaskSort } from '../../../../../src/ui/use-browser-task-sort';
 import { color, font } from '../../../../../src/ui/theme';
 
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W13')!;
 
-const trackingSchema = z.object({ items: z.array(taskCardSchema), total: z.number() });
+const trackingSchema = z.object({ items: z.array(taskCardSchema), total: z.number(), viewCounts: listViewCountsSchema });
 const structureSchema = z.object({
   sections: z.array(z.object({
     id: z.number(), code: z.string(), name: z.string(), isActive: z.boolean(),
@@ -94,8 +97,9 @@ export default function TaskTrackingScreen() {
   const isActiveProject = project?.status === 'ACTIVE';
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<TableSort | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [view, setView] = useRetainedListView(`vinacon:list-view:task-tracking:${projectId}:${me?.accountId ?? 0}`);
+  const [sort, setSort] = useBrowserTaskSort(`vinacon:task-sort:${projectId}:${me?.accountId ?? 0}`);
 
   const trackingParams = useMemo(() => ({
     projectId,
@@ -112,8 +116,10 @@ export default function TaskTrackingScreen() {
     ...(filters.q.trim() ? { q: filters.q.trim() } : {}),
     ...(firstParam(idsParam) ? { ids: firstParam(idsParam) } : {}),
     ...(canCoordinate ? { myAreasOnly: filters.myAreasOnly } : {}),
-  }), [projectId, page, filters, canCoordinate, idsParam]);
-  const trackingQuery = useQ('TASK_TRACKING', trackingParams, { enabled: projectId > 0, allPages: sort !== null });
+    view,
+    ...(sort ? { sortBy: sortField(sort.key), sortDirection: sort.direction === 'ascending' ? 'asc' as const : 'desc' as const } : {}),
+  }), [projectId, page, filters, canCoordinate, idsParam, view, sort]);
+  const trackingQuery = useQ('TASK_TRACKING', trackingParams, { enabled: projectId > 0 });
   const structureQuery = useQ('PROJECT_STRUCTURE', { projectId }, { enabled: projectId > 0 });
   const workTypesQuery = useQ('WORK_TYPES', { projectId }, { enabled: projectId > 0 });
   const crewsQuery = useQ('PROJECT_CREWS', { projectId }, { enabled: projectId > 0 });
@@ -124,6 +130,7 @@ export default function TaskTrackingScreen() {
   const crews = crewsSchema.safeParse(crewsQuery.data);
   const rows = tracking.success ? tracking.data.items : [];
   const total = tracking.success ? tracking.data.total : 0;
+  const viewCounts = tracking.success ? tracking.data.viewCounts : { open: 0, processed: 0, total: 0 };
   const sections = structure.success ? structure.data.sections : [];
   const selectedSection = sections.find((section) => String(section.id) === filters.sectionId);
   const areas = (selectedSection?.areas ?? sections.flatMap((section) => section.areas)).filter((area) => area.isActive);
@@ -205,15 +212,12 @@ export default function TaskTrackingScreen() {
     { key: 'name', label: 'Tên Công việc', width: 180, sortValue: (row) => row.name, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.name}</Text> },
     { key: 'area', label: 'Khu vực', width: 90, sortValue: (row) => row.areaCode, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.areaCode} · {row.areaName}</Text> },
     { key: 'crew', label: 'Tổ', width: 130, sortValue: (row) => row.crewName, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.crewName ?? 'Chưa phân tổ'}</Text> },
+    { key: 'status', label: 'Trạng thái', width: 250, sortValue: (row) => TASK_STATUSES.indexOf(row.status), render: (row) => <TaskStatusChip status={row.status} /> },
+    { key: 'startDate', label: 'Ngày bắt đầu', width: 110, sortValue: (row) => row.plannedStartDate, render: (row) => <Text style={styles.cell}>{fmtDate(row.plannedStartDate)}</Text> },
     { key: 'due', label: 'Hạn', width: 110, sortValue: (row) => row.effectiveDueDate, render: (row) => <Text style={styles.cell}>{fmtDue(row)}</Text> },
-    { key: 'status', label: 'Trạng thái', width: 250, sortValue: (row) => TASK_STATUS_LABEL[row.status], render: (row) => <TaskStatusChip status={row.status} /> },
-    { key: 'progress', label: 'Tiến độ', width: 140, sortValue: (row) => row.progressStep ? PROGRESS_STEPS.indexOf(row.progressStep) : null, render: (row) => <Text style={styles.cell}>{row.progressStep ? PROGRESS_STEP_LABEL[row.progressStep] : 'Chưa cập nhật'}{row.plannedQuantity !== null && row.unit ? ` · ${fmtQty(row.cumulativeQuantity, row.plannedQuantity, row.unit)}` : ''}</Text> },
+    { key: 'progress', label: 'Tiến độ', width: 140, render: (row) => <Text style={styles.cell}>{row.progressStep ? PROGRESS_STEP_LABEL[row.progressStep] : 'Chưa cập nhật'}{row.plannedQuantity !== null && row.unit ? ` · ${fmtQty(row.cumulativeQuantity, row.plannedQuantity, row.unit)}` : ''}</Text> },
     {
       key: 'warning', label: 'Cảnh báo', width: 182,
-      sortValue: ({ warnings }) => [
-        warnings.overdue && WARNING_LABEL.OVERDUE, warnings.dueSoon && WARNING_LABEL.DUE_SOON,
-        warnings.blockingIssue && WARNING_LABEL.BLOCKING_ISSUE, ...warnings.attention.map((warning) => WARNING_LABEL[warning]),
-      ].filter(Boolean).join(' · '),
       render: (row) => <WarningChips warnings={row.warnings} webLayout />,
     },
   ];
@@ -240,6 +244,8 @@ export default function TaskTrackingScreen() {
           <Text style={styles.drilldownText}>Danh sách mở từ số liệu tổng quan.</Text>
           <Pressable accessibilityRole="button" onPress={() => router.replace(`/web/p/${projectId}/tasks` as never)}><Text style={styles.drilldownLink}>Bỏ lọc số liệu</Text></Pressable>
         </View> : null}
+      <RetainedListTabs value={view} counts={viewCounts} onChange={(next) => { setView(next); setPage(1); }} taskLabels />
+      {view === 'OPEN' ? <ProcessedTaskSearchHint query={filters.q} counts={viewCounts} onView={() => { setView('PROCESSED'); setPage(1); }} /> : null}
       <View style={styles.filterPanel}>
         <View style={[styles.filterRow, narrow && styles.filterRowNarrow]}>
           <SelectField label="Hạng mục" value={filters.sectionId} options={sectionOptions} allOptionValue="" onChange={(value) => {
@@ -259,6 +265,7 @@ export default function TaskTrackingScreen() {
             <TextInput accessibilityLabel="Tìm theo mã hoặc tên Công việc" value={filters.q} onChangeText={(value) => updateFilter('q', value)} placeholder="Mã hoặc tên" style={styles.searchInput} />
           </View>
           <Button kind="secondary" size="compact" label="Xóa lọc" style={styles.clearFiltersButton} onPress={clearFilters} />
+          {sort ? <Button kind="secondary" size="compact" label="Về mặc định" style={styles.clearFiltersButton} onPress={() => { setSort(null); setPage(1); }} /> : null}
       </View>
     </View>
 
@@ -267,9 +274,10 @@ export default function TaskTrackingScreen() {
             columns={columns}
             rows={rows}
             sorting={{ value: sort, onChange: (next) => { setSort(next); setPage(1); } }}
-            pagination={sort ? { page, pageSize } : undefined}
+            serverSorted
             tableWidth={1152}
             getRowKey={(row) => row.id}
+            getRowOpacity={(row) => PROCESSED_TASK_STATUSES.some((status) => status === row.status) ? 0.55 : 1}
             onRowPress={(row) => router.push(`/web/p/${projectId}/tasks/${row.id}` as never)}
             emptyLabel={trackingQuery.isLoading ? 'Đang tải danh sách Công việc…'
               : hasFilters ? 'Chưa có Công việc phù hợp với bộ lọc.' : 'Dự án chưa có Công việc nào.'}
@@ -327,6 +335,18 @@ const styles = StyleSheet.create({
   error: { color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   notice: { padding: 12, color: '#92400E', backgroundColor: '#FEF3C7', borderRadius: 8, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
 });
+
+function sortField(key: string): 'CODE' | 'NAME' | 'AREA' | 'CREW' | 'STATUS' | 'START_DATE' | 'DUE_DATE' {
+  switch (key) {
+    case 'code': return 'CODE';
+    case 'name': return 'NAME';
+    case 'area': return 'AREA';
+    case 'crew': return 'CREW';
+    case 'status': return 'STATUS';
+    case 'startDate': return 'START_DATE';
+    default: return 'DUE_DATE';
+  }
+}
 
 function firstParam(value: SearchParam): string | undefined {
   return Array.isArray(value) ? value[0] : value;

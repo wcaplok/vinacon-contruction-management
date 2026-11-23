@@ -4,6 +4,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
   INSPECTION_REQUEST_TYPE_LABEL,
+  INSPECTION_REQUEST_STATUS_LABEL,
+  INSPECTION_QUEUE_STATUS,
   INSPECTION_REQUEST_TYPES,
   SCREENS,
   WARNING_LABEL,
@@ -79,6 +81,7 @@ export default function WebInspectionQueueScreen() {
     { key: 'task', label: 'Công việc', width: 200, sortValue: (row) => row.taskCode, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.taskCode} {row.taskName}</Text> },
     { key: 'point', label: 'Mốc kiểm', width: 170, sortValue: (row) => row.pointName, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.pointName}</Text> },
     { key: 'type', label: 'Loại', width: 120, sortValue: (row) => requestTypeLabel(row), render: (row) => <StatusChip label={requestTypeLabel(row)} colorName="blue" numberOfLines={1} /> },
+    { key: 'status', label: 'Trạng thái', width: 105, render: (row) => <Text style={styles.cell}>{INSPECTION_REQUEST_STATUS_LABEL[row.status]}</Text> },
     { key: 'crew', label: 'Tổ', width: 130, sortValue: (row) => row.crewName ?? row.crewCode, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.crewName ?? row.crewCode ?? '—'}</Text> },
     { key: 'area', label: 'Khu vực', width: 70, sortValue: (row) => row.areaCode, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.areaCode}</Text> },
     { key: 'queuedAt', label: 'Vào hàng', width: 150, sortValue: (row) => Date.parse(row.queuedAt), render: (row) => <Text numberOfLines={1} style={styles.cell}>{formatQueueDateTime(row.queuedAt)}</Text> },
@@ -135,7 +138,7 @@ export default function WebInspectionQueueScreen() {
         </View>
       </View>
       <Text style={styles.caption}>
-        Số liệu lúc {formatQueueDateTime(new Date(queueQuery.dataUpdatedAt || Date.now()).toISOString())} · mặc định xếp theo thời gian đã chờ, lâu nhất lên đầu · mọi QC của dự án thấy cùng hàng chờ
+        Số liệu lúc {formatQueueDateTime(new Date(queueQuery.dataUpdatedAt || Date.now()).toISOString())} · mốc trước thi công xếp trước, Tạm rời xếp cuối · mọi QC của dự án thấy cùng hàng chờ
       </Text>
       {queueQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
       <DataTable
@@ -144,6 +147,7 @@ export default function WebInspectionQueueScreen() {
         pagination={{ page: safePage, pageSize: PAGE_SIZE, onSort: () => setPage(1) }}
         tableWidth={1152}
         getRowKey={(row) => row.requestId}
+        getRowOpacity={(row) => row.status === INSPECTION_QUEUE_STATUS.ON_HOLD ? 0.55 : 1}
         onRowPress={(row) => openTask(row.taskId)}
         emptyLabel="Không có yêu cầu kiểm đang chờ."
       />

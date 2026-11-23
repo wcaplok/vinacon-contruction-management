@@ -20,9 +20,11 @@ export function DataTable<T>({
   tableWidth,
   getRowKey,
   getRowBackgroundColor,
+  getRowOpacity,
   rowHeight = 48,
   sorting,
   pagination,
+  serverSorted = false,
 }: {
   columns: DataColumn<T>[];
   rows: T[];
@@ -31,16 +33,18 @@ export function DataTable<T>({
   tableWidth?: number;
   getRowKey?(row: T, index: number): string | number;
   getRowBackgroundColor?(row: T): string | undefined;
+  getRowOpacity?(row: T): number | undefined;
   rowHeight?: number;
   sorting?: { value: TableSort | null; onChange(sort: TableSort): void };
   pagination?: { page: number; pageSize: number; onSort?(): void };
+  serverSorted?: boolean;
 }) {
   const [availableWidth, setAvailableWidth] = useState(0);
   const [localSort, setLocalSort] = useState<TableSort | null>(null);
   const isWeb = Platform.OS === 'web';
   const sort = sorting ? sorting.value : localSort;
   const sortColumn = isWeb && sort ? columns.find((column) => column.key === sort.key) : undefined;
-  const orderedRows = sort && sortColumn?.sortValue ? sortTableRows(rows, sortColumn.sortValue, sort.direction) : rows;
+  const orderedRows = !serverSorted && sort && sortColumn?.sortValue ? sortTableRows(rows, sortColumn.sortValue, sort.direction) : rows;
   const firstIndex = pagination ? (pagination.page - 1) * pagination.pageSize : 0;
   const visibleRows = pagination ? orderedRows.slice(firstIndex, firstIndex + pagination.pageSize) : orderedRows;
   const baseColumnWidths = columns.map((column) => column.width ?? 120);
@@ -80,7 +84,7 @@ export function DataTable<T>({
         : <View key={column.key} role={isWeb ? 'cell' : undefined} style={cellStyle}>{content}</View>;
     });
 
-    return <View key={key} role={isWeb ? 'row' : undefined} style={[styles.row, { minHeight: rowHeight }]}>{cells}</View>;
+    return <View key={key} role={isWeb ? 'row' : undefined} style={[styles.row, { minHeight: rowHeight }, getRowOpacity ? { opacity: getRowOpacity(row) } : null]}>{cells}</View>;
   });
 
   function changeSort(key: string) {

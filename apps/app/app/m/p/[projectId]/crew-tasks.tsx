@@ -3,7 +3,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { SCREENS, TASK_STATUSES, TASK_STATUS_LABEL, taskCardSchema, type Blocker, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
+import { z } from 'zod';
+import { CREW_TASK_GROUP_LABEL, CREW_TASK_GROUP_STATUSES, CREW_TASK_GROUPS, PROCESSED_TASK_STATUSES, SCREENS, TASK_LIST_VIEW_LABEL, TASK_STATUSES, TASK_STATUS_LABEL, listViewCountsSchema, taskCardSchema, type Blocker, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
 import { ApiClientError } from '../../../../src/api/client';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
@@ -15,14 +16,20 @@ import { RefusalDialog } from '../../../../src/ui/RefusalDialog';
 import { TaskCard } from '../../../../src/ui/TaskCard';
 import { TaskActionSheet } from '../../../../src/ui/TaskActionSheet';
 import { color, font } from '../../../../src/ui/theme';
+import { RetainedListTabs } from '../../../../src/ui/RetainedListTabs';
+import { useRetainedListView } from '../../../../src/api/use-retained-list-view';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M01');
+const crewTaskGroups = CREW_TASK_GROUPS.map((group) => ({ group, statuses: CREW_TASK_GROUP_STATUSES[group] }));
+const crewTaskListSchema = z.object({ items: taskCardSchema.array(), total: z.number(), viewCounts: listViewCountsSchema });
 
 export default function CrewTasksScreen() {
   const { projectId: rawProjectId } = useLocalSearchParams<{ projectId: string }>();
   const projectId = Number(rawProjectId);
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
+  const { me, token } = useSession();
   const [selectedStatus, setSelectedStatus] = useState<TaskStatus | null>(null);
+  const [view, setView] = useRetainedListView(`vinacon:list-view:crew-tasks:${projectId}:${me?.accountId ?? 0}`);
   const [selectedTask, setSelectedTask] = useState<TaskCardDto | null>(null);
   const [reportTask, setReportTask] = useState<TaskCardDto | null>(null);
   const [fixedTask, setFixedTask] = useState<TaskCardDto | null>(null);
@@ -31,15 +38,30 @@ export default function CrewTasksScreen() {
   const [startRefusal, setStartRefusal] = useState<{ task: TaskCardDto; message: string; blockers: Blocker[] } | null>(null);
   const [menuTask, setMenuTask] = useState<TaskCardDto | null>(null);
   const netInfo = useNetInfo();
-  const { me, token } = useSession();
   const queryClient = useQueryClient();
   const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
-  const params = { projectId, ...(selectedStatus ? { status: selectedStatus } : {}) };
+  const params = { projectId, view, ...(selectedStatus ? { status: selectedStatus } : {}) };
   const tasksQuery = useQ('MY_CREW_TASKS', params, { enabled: validProjectId });
   const accept = useCmd('TASK_ACCEPT', { invalidate: ['MY_CREW_TASKS', 'TASK'] });
   const start = useCmd('TASK_START', { invalidate: ['MY_CREW_TASKS', 'TASK', 'TASK_START_BLOCKERS'] });
   const withdrawDone = useCmd('TASK_WITHDRAW_DONE', { invalidate: ['MY_CREW_TASKS', 'TASK'] });
-  const tasks = tasksQuery.data ? taskCardSchema.array().parse(tasksQuery.data) : [];
+  const parsedTasks = crewTaskListSchema.safeParse(tasksQuery.data);
+  const tasks = parsedTasks.success ? parsedTasks.data.items : [];
+  const viewCounts = parsedTasks.success ? parsedTasks.data.viewCounts : { open: 0, processed: 0, total: 0 };
+  const processedTasks = tasks.filter((task) => PROCESSED_TASK_STATUSES.some((status) => status === task.status));
+  const renderedGroups = view === 'PROCESSED'
+    ? (processedTasks.length ? [{ key: 'PROCESSED', title: TASK_LIST_VIEW_LABEL.PROCESSED, rows: processedTasks, muted: true }] : [])
+    : [
+      ...crewTaskGroups.map(({ group, statuses }) => ({
+        key: group,
+        title: CREW_TASK_GROUP_LABEL[group],
+        rows: tasks.filter((task) => statuses.includes(task.status)),
+        muted: false,
+      })).filter((group) => group.rows.length > 0),
+      ...(view === 'ALL' && processedTasks.length ? [{
+        key: 'PROCESSED', title: TASK_LIST_VIEW_LABEL.PROCESSED, rows: processedTasks, muted: true,
+      }] : []),
+    ];
 
   async function confirmAcceptance() {
     if (!selectedTask) return;
@@ -170,6 +192,7 @@ export default function CrewTasksScreen() {
     <View style={styles.page}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{SCREEN.name}</Text>
+        <RetainedListTabs value={view} counts={viewCounts} onChange={setView} taskLabels />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
           <FilterChip label="Tất cả" active={selectedStatus === null} onPress={() => setSelectedStatus(null)} />
           {TASK_STATUSES.filter((status) => status !== 'UNASSIGNED').map((status) => (
@@ -185,27 +208,34 @@ export default function CrewTasksScreen() {
         {tasksQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
         {tasksQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{tasksQuery.error instanceof Error ? tasksQuery.error.message : 'Không tải được danh sách Công việc.'}</Text> : null}
         {!tasksQuery.isLoading && !tasksQuery.error && tasks.length === 0 ? (
-          <Text style={styles.empty}>Chưa có Công việc được giao cho Tổ.</Text>
+          <Text style={styles.empty}>{view === 'PROCESSED'
+            ? 'Chưa có Công việc đã xong phù hợp với bộ lọc.'
+            : selectedStatus ? 'Chưa có Công việc phù hợp với bộ lọc.' : 'Chưa có Công việc được giao cho Tổ.'}</Text>
         ) : null}
-        <View style={styles.list}>
-          {tasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-                startRequiresConnection={!connected}
-              onPress={() => router.push(`/m/tasks/${task.id}` as never)}
-              onActionMenu={() => setMenuTask(task)}
-              onAction={(action) => {
-                if (action === 'ACCEPT') setSelectedTask(task);
-                  else if (action === 'START') chooseStart(task);
+        {renderedGroups.map((group) => (
+          <View key={group.key} style={styles.taskGroup}>
+            <Text style={styles.groupTitle}>{group.title} ({group.rows.length})</Text>
+            <View style={[styles.list, group.muted && styles.processedGroup]}>
+              {group.rows.map((task) => (
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  startRequiresConnection={!connected}
+                  onPress={() => router.push(`/m/tasks/${task.id}` as never)}
+                  onActionMenu={() => setMenuTask(task)}
+                  onAction={(action) => {
+                    if (action === 'ACCEPT') setSelectedTask(task);
+                    else if (action === 'START') chooseStart(task);
                     else if (action === 'REPORT_DONE') setReportTask(task);
                     else if (action === 'SUBMIT_REPORT') router.push(`/m/tasks/${task.id}/crew-report` as never);
-                  else if (action === 'UPDATE_PROGRESS') router.push(`/m/tasks/${task.id}/progress` as never);
+                    else if (action === 'UPDATE_PROGRESS') router.push(`/m/tasks/${task.id}/progress` as never);
                     if (action === 'VIEW_DEFECTS' && task.firstDefect) router.push(`/m/inspections/${task.firstDefect.inspectionId}` as never);
-              }}
-            />
-          ))}
-        </View>
+                  }}
+                />
+              ))}
+            </View>
+          </View>
+        ))}
       </ScrollView>
 
       <ConfirmDialog
@@ -322,6 +352,9 @@ const styles = StyleSheet.create({
   filterText: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   filterTextActive: { color: color.primary, fontWeight: '700' },
   list: { gap: 12 },
+  taskGroup: { gap: 8 },
+  groupTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
+  processedGroup: { opacity: 0.55 },
   empty: { paddingVertical: 20, color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   error: { color: '#991B1B', fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   state: { padding: 16, color: color.text },

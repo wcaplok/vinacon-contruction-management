@@ -1,4 +1,4 @@
-import { CREW_CARD_NOTE, EXCEPTION_STATUSES, TASK_ACTION_RULES, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
+import { CREW_CARD_NOTE, CREW_TASK_GROUPS, CREW_TASK_GROUP_STATUSES, EXCEPTION_STATUSES, PROCESSED_TASK_STATUSES, TASK_ACTION_RULES, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
 import { sql } from 'kysely';
 import { db } from '../db/kysely';
 import { loadCrewReportAvailability, loadWithdrawDoneAllowed } from '../services/task-actions';
@@ -7,8 +7,27 @@ import type { QueryHandler } from './types';
 
 export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) => {
   const crewIds = [...(ctx.projects.get(params.projectId)?.crewIds ?? [])];
-  if (crewIds.length === 0) return [];
+  const view = params.view ?? 'ALL';
+  const processedStatusValues = sql.join(PROCESSED_TASK_STATUSES.map((status) => sql.val(status)));
+  const emptyResult = { items: [], total: 0, viewCounts: { open: 0, processed: 0, total: 0 } };
+  if (crewIds.length === 0) return params.view === undefined ? [] : emptyResult;
   const projectActive = ctx.projects.get(params.projectId)?.status === 'ACTIVE';
+
+  let countQuery = db
+    .selectFrom('v_task_tracking as tracking')
+    .innerJoin('task as task', 'task.id', 'tracking.task_id')
+    .select([
+      sql<number>`count(*) filter (where ${sql.ref('task.status')} not in (${processedStatusValues}))::int`.as('open'),
+      sql<number>`count(*) filter (where ${sql.ref('task.status')} in (${processedStatusValues}))::int`.as('processed'),
+      sql<number>`count(*)::int`.as('total'),
+    ])
+    .where('tracking.project_id', '=', String(params.projectId))
+    .where('tracking.crew_id', 'in', crewIds.map(String));
+  if (params.status !== undefined) countQuery = countQuery.where('task.status', '=', params.status);
+  const count = await countQuery.executeTakeFirstOrThrow();
+  const viewCounts = { open: Number(count.open), processed: Number(count.processed), total: Number(count.total) };
+  const total = view === 'OPEN' ? viewCounts.open
+    : view === 'PROCESSED' ? viewCounts.processed : viewCounts.total;
 
   let query = db
     .selectFrom('v_task_tracking as tracking')
@@ -47,13 +66,21 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
     .where('tracking.project_id', '=', String(params.projectId))
     .where('tracking.crew_id', 'in', crewIds.map(String));
   if (params.status !== undefined) query = query.where('task.status', '=', params.status);
+  if (view === 'OPEN') query = query.where('task.status', 'not in', [...PROCESSED_TASK_STATUSES]);
+  if (view === 'PROCESSED') query = query.where('task.status', 'in', [...PROCESSED_TASK_STATUSES]);
 
   const rows = await query
-    .orderBy('tracking.is_overdue', 'desc')
+    .orderBy(sql<number>`case when ${sql.ref('task.status')} in (${processedStatusValues}) then 1 else 0 end`, 'asc')
+    .orderBy(sql<Date | null>`case when ${sql.ref('task.status')} in (${processedStatusValues}) then coalesce((
+      select max(history.changed_at) from vinacon.task_status_history history
+      where history.task_id = ${sql.ref('task.id')} and history.to_status = ${sql.ref('task.status')}
+    ), ${sql.ref('task.updated_at')}) end`, 'desc')
+    .orderBy(sql<number>`case ${sql.ref('task.status')} ${sql.join(CREW_TASK_GROUPS.flatMap((group, index) => CREW_TASK_GROUP_STATUSES[group].map((status) => sql`when ${sql.val(status)} then ${sql.val(index)}`)))} else ${sql.val(CREW_TASK_GROUPS.length)} end`, 'asc')
     .orderBy('tracking.effective_due_date', 'asc')
     .orderBy('task.code', 'asc')
+    .orderBy('task.id', 'asc')
     .execute();
-  if (rows.length === 0) return [];
+  if (rows.length === 0) return params.view === undefined ? [] : { items: [], total, viewCounts };
 
   const taskIds = rows.map((row) => String(row.id));
     const crewReportAvailability = await loadCrewReportAvailability(db, taskIds);
@@ -144,7 +171,7 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
     if (suspension.reason && !suspendReasonByTask.has(key)) suspendReasonByTask.set(key, suspension.reason);
   }
 
-  return rows.map((row): TaskCardDto => {
+  const items = rows.map((row): TaskCardDto => {
     const status = row.status as TaskStatus;
     const id = Number(row.id);
     const attention: TaskCardDto['warnings']['attention'] = [];
@@ -159,7 +186,7 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
       const hasWaitingBeforeRequest = beforeRequests.some((request) =>
         String(request.taskId) === String(id) && request.status === 'WAITING',
       );
-      const actions = TASK_ACTION_RULES
+      const actions = PROCESSED_TASK_STATUSES.some((processedStatus) => processedStatus === status) ? [] : TASK_ACTION_RULES
             .filter((rule) => ['ACCEPT', 'START', 'UPDATE_PROGRESS', 'REPORT_DONE', 'REPORT_FIXED', 'VIEW_DEFECTS', 'WITHDRAW_DONE', 'SUBMIT_REPORT', 'REVIEW_REQUEST', 'REVIEW_WITHDRAW', 'CHECKLIST', 'REQUEST_INSPECTION', 'WITHDRAW_INSPECTION_REQUEST', 'EXCEPTION_REQUEST', 'EXCEPTION_WITHDRAW', 'WRITE_LOG', 'CREATE_ISSUE'].includes(rule.action)
         && rule.roles.includes('CREW_LEADER')
         && rule.channels.includes('MOBILE')
@@ -224,6 +251,7 @@ export const MY_CREW_TASKS: QueryHandler<'MY_CREW_TASKS'> = async (ctx, params) 
       actions,
     };
   });
+  return params.view === undefined ? items : { items, total, viewCounts };
 };
 
 function formatDate(value: Date | string): string {

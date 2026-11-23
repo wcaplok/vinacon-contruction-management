@@ -6,6 +6,7 @@ import {
   TASK_STATUS_LABEL,
   TASK_STATUSES,
   WARNING_LABEL,
+  listViewCountsSchema,
   taskCardSchema,
   type TaskStatus,
 } from '@vinacon/shared';
@@ -16,10 +17,12 @@ import { useSession } from '../../../../src/session';
 import { TaskCard } from '../../../../src/ui/TaskCard';
 import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
 import { color, font } from '../../../../src/ui/theme';
+import { RetainedListTabs, ProcessedTaskSearchHint } from '../../../../src/ui/RetainedListTabs';
+import { useRetainedListView } from '../../../../src/api/use-retained-list-view';
 
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M17')!;
 
-const trackingSchema = z.object({ items: z.array(taskCardSchema), total: z.number() });
+const trackingSchema = z.object({ items: z.array(taskCardSchema), total: z.number(), viewCounts: listViewCountsSchema });
 const structureSchema = z.object({
   sections: z.array(z.object({
     id: z.number(),
@@ -68,6 +71,7 @@ export default function MobileTaskTrackingScreen() {
   const projectId = Number(projectIdParam);
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
   const { me } = useSession();
+  const [view, setView] = useRetainedListView(`vinacon:list-view:task-tracking:${projectId}:${me?.accountId ?? 0}`);
   const project = me?.projects.find((item) => item.id === projectId);
   const canCoordinate = Boolean(project?.roles.includes('COORDINATOR'));
   const canView = Boolean(project?.roles.some((role) => role === 'COORDINATOR' || role === 'PROJECT_MANAGER'))
@@ -97,6 +101,7 @@ export default function MobileTaskTrackingScreen() {
     page: 1,
     pageSize,
     warningsFirst: true,
+    view,
     ...(filters.sectionId ? { sectionId: Number(filters.sectionId) } : {}),
     ...(filters.areaId ? { areaId: Number(filters.areaId) } : {}),
     ...(filters.status ? { status: filters.status } : {}),
@@ -104,13 +109,14 @@ export default function MobileTaskTrackingScreen() {
       ...(firstParam(idsParam) ? { ids: firstParam(idsParam) } : {}),
     ...(filters.q.trim() ? { q: filters.q.trim() } : {}),
     ...(canCoordinate ? { myAreasOnly: filters.myAreasOnly } : {}),
-    }), [projectId, filters, canCoordinate, idsParam]);
-  const trackingQuery = useQ('TASK_TRACKING', trackingParams, { enabled: validProjectId && canView });
+    }), [projectId, filters, canCoordinate, idsParam, view]);
+  const trackingQuery = useQ('TASK_TRACKING', trackingParams, { enabled: validProjectId && canView, allPages: true });
   const structureQuery = useQ('PROJECT_STRUCTURE', { projectId }, { enabled: validProjectId && canView });
   const tracking = trackingSchema.safeParse(trackingQuery.data);
   const structure = structureSchema.safeParse(structureQuery.data);
   const tasks = tracking.success ? tracking.data.items : [];
   const total = tracking.success ? tracking.data.total : 0;
+  const viewCounts = tracking.success ? tracking.data.viewCounts : { open: 0, processed: 0, total: 0 };
   const sections = structure.success ? structure.data.sections.filter((section) => section.isActive) : [];
 
   const locationOptions: SelectOption[] = [
@@ -153,6 +159,8 @@ export default function MobileTaskTrackingScreen() {
         <Text style={styles.title}>{SCREEN.name}</Text>
         {tracking.success ? <Text style={styles.total}>{`${total} Công việc`}</Text> : null}
       </View>
+      <RetainedListTabs value={view} counts={viewCounts} onChange={setView} taskLabels />
+      {view === 'OPEN' ? <ProcessedTaskSearchHint query={filters.q} counts={viewCounts} onView={() => setView('PROCESSED')} /> : null}
         {firstParam(idsParam) ? <View style={styles.drilldownNotice}>
           <Text style={styles.drilldownText}>Danh sách mở từ số liệu tổng quan.</Text>
           <Pressable accessibilityRole="button" onPress={() => router.replace(`/m/p/${projectId}/tasks` as never)}><Text style={styles.drilldownLink}>Bỏ lọc</Text></Pressable>
@@ -228,15 +236,16 @@ export default function MobileTaskTrackingScreen() {
       ) : null}
       <View style={styles.taskList}>
         {tasks.map((task) => (
-          <TaskCard
-            key={task.id}
-            task={task}
-            onAction={() => undefined}
-            onPress={() => router.push(`/m/tasks/${task.id}` as never)}
-            showCrew
-            showProgress
+          <View key={task.id} style={task.status === 'COMPLETED' || task.status === 'CANCELLED' ? styles.processedCard : undefined}>
+            <TaskCard
+              task={task}
+              onAction={() => undefined}
+              onPress={() => router.push(`/m/tasks/${task.id}` as never)}
+              showCrew
+              showProgress
               trackingLayout
-          />
+            />
+          </View>
         ))}
       </View>
     </ScrollView>
@@ -294,6 +303,7 @@ const styles = StyleSheet.create({
   scopeToggle: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   scopeLabel: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   taskList: { gap: 12 },
+  processedCard: { opacity: 0.55 },
   muted: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   error: { color: '#991B1B', fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   emptyState: { padding: 20, borderWidth: 1, borderColor: color.border, borderRadius: 10, backgroundColor: color.bgMuted },

@@ -24,7 +24,7 @@ import { Field } from '../../../../../src/ui/Field';
 import { SelectField, type SelectOption } from '../../../../../src/ui/SelectField';
 import { StatusChip } from '../../../../../src/ui/StatusChip';
 import { RetainedListTabs } from '../../../../../src/ui/RetainedListTabs';
-import { catalogVersionCounts, catalogVersionsForView } from '../../../../../src/ui/catalog-version-history';
+import { catalogNoteForDisplay, catalogVersionCounts, catalogVersionsForView } from '../../../../../src/ui/catalog-version-history';
 import { color, font } from '../../../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W12')!;
@@ -88,7 +88,9 @@ export default function QualityCatalogScreen() {
   const projectId = Number(params.projectId);
   const workTypeId = Number(params.workTypeId);
   const { width } = useWindowDimensions();
-  const isNarrow = width < 860;
+  // WebShell reserves 240 px for its desktop navigation and 48 px for page padding.
+  // Stack the editor and history before that reduced content width becomes cramped.
+  const isNarrow = width < 1024;
   const session = useSession();
   const project = session.me?.projects.find((item) => item.id === projectId);
   const isClosed = project?.status === 'CLOSED';
@@ -130,7 +132,9 @@ export default function QualityCatalogScreen() {
   const versionViewCounts = useMemo(() => catalogVersionCounts(versions), [versions]);
   const parsedDetail = useMemo(() => catalogVersionSchema.safeParse(detailQuery.data), [detailQuery.data]);
   const detail = parsedDetail.success ? parsedDetail.data : undefined;
-  const selectedVersion = visibleVersions.find((version) => String(version.id) === selectedVersionId);
+  const selectedVersion = versions.find((version) => String(version.id) === selectedVersionId);
+  const displayedChangeNote = catalogNoteForDisplay(selectedVersion?.changeNote ?? null);
+  const displayedReturnReason = catalogNoteForDisplay(detail?.returnReason ?? null);
   const isEditing = Boolean(isQc && !isClosed && detail?.status === 'DRAFT');
   const hasOpenVersion = versions.some((version) => version.status === 'DRAFT' || version.status === 'PENDING');
   const currentEffectiveVersion = versions.find((version) => version.status === 'EFFECTIVE');
@@ -143,17 +147,17 @@ export default function QualityCatalogScreen() {
   const canSubmit = inspectionPoints.some((point) => point.timing === 'AFTER') && !anyPointHasBlankField;
 
   useEffect(() => {
-    if (visibleVersions.length === 0) {
+    if (versions.length === 0) {
       if (selectedVersionId) setSelectedVersionId('');
       return;
     }
-    if (visibleVersions.some((version) => String(version.id) === selectedVersionId)) return;
-    setSelectedVersionId(String(visibleVersions[0].id));
-  }, [visibleVersions, selectedVersionId]);
+    if (versions.some((version) => String(version.id) === selectedVersionId)) return;
+    setSelectedVersionId(String(versions[0].id));
+  }, [versions, selectedVersionId]);
 
   useEffect(() => {
     if (!detail) return;
-    setChangeNote(detail.changeNote ?? '');
+    setChangeNote(catalogNoteForDisplay(detail.changeNote) ?? '');
     setChecklistItems(detail.checklistItems.map((item) => ({
       key: String(item.id),
       group: item.group,
@@ -291,7 +295,7 @@ export default function QualityCatalogScreen() {
   const screenTitle = SCREEN?.name ?? 'Danh mục chất lượng';
   const allMutationError = [createDraft, saveDraft, deleteDraft, submitDraft, issueDraft, returnDraft]
     .find((mutation) => mutation.error)?.error;
-  const versionOptions = visibleVersions.map((version) => ({
+  const versionOptions = versions.map((version) => ({
     value: String(version.id),
     label: `Phiên bản ${version.versionNo} · ${CATALOG_STATUS_LABEL[version.status]}`,
   }));
@@ -384,7 +388,7 @@ export default function QualityCatalogScreen() {
               />
             </View>
             {selectedVersion ? <StatusChip label={CATALOG_STATUS_LABEL[selectedVersion.status]} colorName={statusColor(selectedVersion.status)} textStyle={styles.chipText} /> : null}
-            {selectedVersion?.changeNote ? <Text style={styles.toolbarNote}>{selectedVersion.changeNote}</Text> : null}
+            {displayedChangeNote ? <Text style={styles.toolbarNote}>{displayedChangeNote}</Text> : null}
           </View>
 
           {isDraftLoading ? <Text style={styles.muted}>Đang tải nội dung phiên bản…</Text> : null}
@@ -393,10 +397,10 @@ export default function QualityCatalogScreen() {
           {detail ? (
             <View style={[styles.mainLayout, isNarrow && styles.mainLayoutNarrow]}>
               <View style={styles.editorColumn}>
-                {detail.returnReason ? (
+                {displayedReturnReason ? (
                   <View style={styles.returnNotice}>
                     <Text style={styles.returnTitle}>Lý do trả về</Text>
-                    <Text style={styles.returnText}>{detail.returnReason}</Text>
+                    <Text style={styles.returnText}>{displayedReturnReason}</Text>
                   </View>
                 ) : null}
 
@@ -588,6 +592,7 @@ export default function QualityCatalogScreen() {
                     value={versionView}
                     counts={versionViewCounts}
                     onChange={(next) => setVersionView(next)}
+                    variant="wrap"
                   />
                   <View style={styles.historyList}>
                     {visibleVersions.map((version) => (
@@ -612,16 +617,16 @@ export default function QualityCatalogScreen() {
                           <Text style={styles.historyText}>Ngày hết hiệu lực: {displayDate(version.supersededAt)}</Text>
                         ) : null}
                         <Text style={styles.historyText}>Số Công việc đang dùng: {version.taskCount}</Text>
-                        {version.returnReason ? <Text numberOfLines={3} style={styles.historyReturn}>Lý do trả về: {version.returnReason}</Text> : null}
+                        {catalogNoteForDisplay(version.returnReason) ? <Text numberOfLines={3} style={styles.historyReturn}>Lý do trả về: {catalogNoteForDisplay(version.returnReason)}</Text> : null}
                       </Pressable>
                     ))}
                     {visibleVersions.length === 0 ? <Text style={styles.muted}>Không có phiên bản trong nhóm này.</Text> : null}
                   </View>
                 </View>
-                {detail.returnReason ? (
+                {displayedReturnReason ? (
                   <View style={styles.card}>
                     <Text style={styles.sectionTitle}>Ý kiến rà soát</Text>
-                    <Text style={styles.historyText}>{detail.returnReason}</Text>
+                    <Text style={styles.historyText}>{displayedReturnReason}</Text>
                   </View>
                 ) : null}
               </View>
@@ -645,7 +650,7 @@ export default function QualityCatalogScreen() {
           ) : null}
           {detail && canIssue ? (
             <View style={[styles.footerActions, isNarrow && styles.footerActionsNarrow]}>
-              <Text style={styles.muted}>Rà checklist theo RL-20, đặc biệt mục thời tiết, máy móc và yếu tố bên ngoài trước khi ban hành.</Text>
+              <Text style={styles.muted}>Rà soát checklist, nhất là các mục về thời tiết, máy móc và yếu tố bên ngoài trước khi ban hành.</Text>
               <View style={styles.actionButtons}>
                 <Button size="compact" kind="secondary" label="Trả về" disabled={saving} onPress={() => setConfirmAction('return')} />
                 <Button size="compact" label="Ban hành" disabled={saving} onPress={() => setConfirmAction('issue')} />
@@ -669,38 +674,38 @@ export default function QualityCatalogScreen() {
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1 },
-  page: { flexGrow: 1, gap: 16, backgroundColor: color.bg, paddingBottom: 32 },
+  scroll: { flex: 1, minWidth: 0, width: '100%' },
+  page: { flexGrow: 1, minWidth: 0, width: '100%', gap: 16, backgroundColor: color.bg, paddingBottom: 32 },
   heading: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 20 },
   headingNarrow: { alignItems: 'flex-start', flexDirection: 'column' },
-  titleBlock: { gap: 4 },
+  titleBlock: { minWidth: 0, maxWidth: '100%', gap: 4 },
   breadcrumb: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
   subtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   headingActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
   headingActionsNarrow: { justifyContent: 'flex-start' },
-  versionToolbar: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
+  versionToolbar: { minWidth: 0, width: '100%', flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
   versionToolbarNarrow: { alignItems: 'stretch', flexDirection: 'column' },
-  versionSelect: { width: 280, maxWidth: '100%' },
-  toolbarNote: { flex: 1, minWidth: 180, paddingBottom: 8, color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
-  mainLayout: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  versionSelect: { width: '100%', maxWidth: 280, minWidth: 0 },
+  toolbarNote: { flex: 1, minWidth: 0, paddingBottom: 8, color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  mainLayout: { width: '100%', minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
   mainLayoutNarrow: { flexDirection: 'column' },
   editorColumn: { flex: 1, minWidth: 0, gap: 16 },
-  historyColumn: { width: 280, gap: 16 },
-  historyColumnNarrow: { width: '100%' },
-  card: { gap: 16, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
+  historyColumn: { width: 280, flexShrink: 0, gap: 16 },
+  historyColumnNarrow: { width: '100%', minWidth: 0 },
+  card: { width: '100%', minWidth: 0, gap: 16, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
   cardHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 },
-  cardHeadingCopy: { flex: 1, minWidth: 240, gap: 4 },
-  sectionTitle: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  cardHeadingCopy: { flex: 1, minWidth: 0, gap: 4 },
+  sectionTitle: { minWidth: 0, color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   chipText: { fontFamily: font.family },
-  muted: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  muted: { minWidth: 0, color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   success: { color: '#166534', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   error: { color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   readOnlyNotice: { padding: 12, borderRadius: 8, backgroundColor: '#F3F4F6', color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   returnNotice: { gap: 6, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#F59E0B', backgroundColor: '#FFFBEB' },
   returnTitle: { color: '#92400E', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  returnText: { color: '#78350F', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
-  groupGrid: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 },
+  returnText: { minWidth: 0, color: '#78350F', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+  groupGrid: { width: '100%', minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 },
   groupGridNarrow: { flexDirection: 'column' },
   groupCard: { flexBasis: '48%', flexGrow: 1, minWidth: 260, gap: 10, padding: 12, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8 },
   groupCardNarrow: { width: '100%', minWidth: 0, flexBasis: 'auto' },
@@ -718,7 +723,7 @@ const styles = StyleSheet.create({
   linkText: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   removeText: { color: '#991B1B', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   pointsList: { gap: 12 },
-  pointCard: { gap: 12, padding: 12, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8 },
+  pointCard: { width: '100%', minWidth: 0, gap: 12, padding: 12, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8 },
   pointHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   pointTitle: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   pointFields: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
@@ -731,18 +736,18 @@ const styles = StyleSheet.create({
   criterionContent: { flex: 1.3, minWidth: 0, flexBasis: 240 },
   criterionMethod: { flex: 1, minWidth: 0, flexBasis: 220 },
   removeCriterion: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 4 },
-  textArea: { minHeight: 64, height: 64, paddingTop: 8 },
-  webInput: { minHeight: 36, height: 36 },
+  textArea: { width: '100%', minWidth: 0, maxWidth: '100%', minHeight: 64, height: 64, paddingTop: 8 },
+  webInput: { width: '100%', minWidth: 0, maxWidth: '100%', minHeight: 36, height: 36 },
   footerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, paddingTop: 12, borderTopWidth: 1, borderColor: color.border },
   footerActionsNarrow: { alignItems: 'flex-start', flexDirection: 'column' },
-  footerHint: { flex: 1, minWidth: 280 },
-  actionButtons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
+  footerHint: { flex: 1, minWidth: 0 },
+  actionButtons: { minWidth: 0, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
   historyList: { gap: 8, marginTop: 2 },
   historyRow: { gap: 6, padding: 10, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, backgroundColor: color.bg },
   historyRowSelected: { borderColor: color.primary, backgroundColor: '#EFF6FF' },
   historyRowHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   historyVersion: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  historyText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
-  historyReturn: { color: '#92400E', fontFamily: font.family, fontSize: 13, lineHeight: 18 },
+  historyText: { minWidth: 0, color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
+  historyReturn: { minWidth: 0, color: '#92400E', fontFamily: font.family, fontSize: 13, lineHeight: 18 },
   emptyCard: { gap: 10, padding: 24, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
 });

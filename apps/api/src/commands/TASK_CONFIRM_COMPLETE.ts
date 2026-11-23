@@ -24,7 +24,7 @@ export const TASK_CONFIRM_COMPLETE: CommandHandler<'TASK_CONFIRM_COMPLETE'> = as
     if (blockers.length > 0) {
       const selfConfirm = blockers.some((blocker) => blocker.kind === 'SELF_CONFIRM');
       if (selfConfirm) {
-        throw new ApiError('BLOCKED', 'Bạn đang là Tổ trưởng của Tổ thực hiện; không tự xác nhận Hoàn tất (RL-05).', {
+        throw new ApiError('BLOCKED', 'Bạn đang là Tổ trưởng của Tổ thực hiện; không tự xác nhận Hoàn tất.', {
           rule: 'RL-05',
           blockers,
         });

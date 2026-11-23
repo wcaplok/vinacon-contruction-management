@@ -336,7 +336,7 @@ export default function TaskEditScreen() {
     return (
       <View style={styles.page}>
         <Text style={styles.title}>{`Sửa Công việc ${task.code}`}</Text>
-        <Text style={styles.notice}>Công việc chỉ sửa được khi ở Chưa phân tổ và chưa từng giao. Công việc đã giao chuyển sang quy trình điều chỉnh của FR-34.</Text>
+        <Text style={styles.notice}>Chỉ sửa trực tiếp khi Công việc chưa phân tổ và chưa từng giao. Công việc đã giao không thể sửa tại đây; hãy dùng chức năng điều chỉnh Công việc.</Text>
         <Button kind="secondary" size="compact" label="Quay lại" onPress={goBack} />
       </View>
     );
@@ -434,7 +434,7 @@ export default function TaskEditScreen() {
           {predecessorMode
             ? <Text style={styles.helperText}>Thông tin chung chỉ xem. Việc tiền nhiệm chưa Hoàn tất vẫn có thể giao cho Tổ; điều kiện được kiểm tra khi Tổ trưởng Bắt đầu.</Text>
             : <Text style={styles.helperText}>Chọn hạng mục trước; Khu vực chỉ liệt kê khu vực đang dùng thuộc phạm vi phụ trách. Loại công việc chỉ có loại đang dùng, đã có danh mục Hiệu lực.</Text>}
-          {task && !isDraftEditable && !predecessorMode ? <Text style={styles.notice}>Công việc chỉ sửa được khi ở Chưa phân tổ và chưa từng giao. Công việc đã giao chuyển sang quy trình điều chỉnh của FR-34.</Text> : null}
+          {task && !isDraftEditable && !predecessorMode ? <Text style={styles.notice}>Chỉ sửa trực tiếp khi Công việc chưa phân tổ và chưa từng giao. Công việc đã giao không thể sửa tại đây; hãy dùng chức năng điều chỉnh Công việc.</Text> : null}
           {task && !predecessorMode ? <Pressable accessibilityRole="link" onPress={() => router.push(`/web/p/${projectId}/tasks/edit?taskId=${task.id}&mode=clone` as never)}><Text style={styles.linkText}>Nhân bản Công việc sang khu vực khác</Text></Pressable> : null}
           <View style={styles.actions}>
             <Button kind="secondary" size="compact" label="Quay lại" onPress={goBack} />

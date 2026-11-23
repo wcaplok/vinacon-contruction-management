@@ -75,7 +75,7 @@ describe('TC-14: Quản lý danh mục chất lượng (FR-14)', () => {
     const type = await cmd<{ ok: true; id: number }>(qc, 'WORK_TYPE_CREATE', {
       projectId,
       code: `T14-${suffix}`,
-      name: 'Loại công việc kiểm chứng FR-14',
+      name: 'Cốt thép móng kiểm tra',
     });
     expect(type.response.status).toBe(200);
     const workTypeId = type.body.id;
@@ -95,7 +95,7 @@ describe('TC-14: Quản lý danh mục chất lượng (FR-14)', () => {
 
     await cmd(qc, 'CATALOG_DRAFT_SAVE', {
       versionId: version1Id,
-      changeNote: 'Bản đầu theo TC-14',
+      changeNote: 'Ban hành lần đầu theo danh mục mẫu.',
       checklistItems: [{ group: 'SITE', content: 'Mặt bằng đã bàn giao', isMandatory: true }],
       inspectionPoints: [{
         name: 'Kiểm tra trước thi công',
@@ -124,13 +124,13 @@ describe('TC-14: Quản lý danh mục chất lượng (FR-14)', () => {
     };
     const save1 = await cmd(qc, 'CATALOG_DRAFT_SAVE', {
       versionId: version1Id,
-      changeNote: 'Bản đầu theo TC-14',
+      changeNote: 'Ban hành lần đầu theo danh mục mẫu.',
       ...version1Content,
     });
     expect(save1.response.status).toBe(200);
     const detail1 = await q<CatalogVersionDetail>(qc, 'CATALOG_VERSION', { versionId: version1Id });
     expect(detail1.response.status).toBe(200);
-    expect(detail1.body).toMatchObject({ versionNo: 1, status: 'DRAFT', changeNote: 'Bản đầu theo TC-14' });
+    expect(detail1.body).toMatchObject({ versionNo: 1, status: 'DRAFT', changeNote: 'Ban hành lần đầu theo danh mục mẫu.' });
     expect(detail1.body.checklistItems.map(({ group }) => group)).toEqual(['SITE', 'SAFETY']);
     expect(detail1.body.inspectionPoints.map(({ timing }) => timing)).toEqual(['BEFORE', 'AFTER']);
 
@@ -172,7 +172,7 @@ describe('TC-14: Quản lý danh mục chất lượng (FR-14)', () => {
     expect(returnWithoutReason.response.ok).toBe(false);
     const returned = await cmd(manager, 'CATALOG_RETURN', {
       versionId: version2Id,
-      reason: 'Checklist có nội dung theo dõi thời tiết, cần loại bỏ theo RL-20',
+      reason: 'Checklist có mục theo dõi thời tiết không phù hợp, cần chỉnh sửa.',
     });
     expect(returned.response.status).toBe(200);
     const returnedDetail = await q<CatalogVersionDetail>(qc, 'CATALOG_VERSION', { versionId: version2Id });
@@ -181,7 +181,7 @@ describe('TC-14: Quản lý danh mục chất lượng (FR-14)', () => {
 
     await cmd(qc, 'CATALOG_DRAFT_SAVE', {
       versionId: version2Id,
-      changeNote: 'Đã bỏ mục không phù hợp RL-20',
+      changeNote: 'Đã bỏ mục theo dõi thời tiết không phù hợp.',
       ...version1Content,
     });
     const resubmit2 = await cmd(qc, 'CATALOG_SUBMIT', { versionId: version2Id });

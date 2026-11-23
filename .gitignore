@@ -9,3 +9,13 @@ web-dist/
 .vercel
 .env*
 .openidea/
+
+# Local runtime data (including the per-project package store and emulator state)
+.runtime/
+.avd/
+
+# Expo-generated native projects and local release artifacts
+/apps/app/android/
+/apps/app/ios/
+/apps/app/google-services.json
+/outputs/

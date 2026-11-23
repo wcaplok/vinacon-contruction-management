@@ -1,7 +1,7 @@
 // MH-M10 Danh sách và chi tiết Vướng mắc
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ISSUE_CATEGORY_LABEL, ISSUE_LEVELS, ISSUE_LEVEL_LABEL, ISSUE_STATUS_LABEL, ISSUE_STATUSES, LIST_VIEWS, SCREENS, issueSchema, taskDetailSchema, type IssueDto, type IssueLevel, type ListView } from '@vinacon/shared';
+import { ISSUE_CATEGORY_LABEL, ISSUE_LEVELS, ISSUE_LEVEL_LABEL, ISSUE_STATUS_LABEL, ISSUE_STATUSES, SCREENS, issueSchema, taskDetailSchema, type IssueDto, type IssueLevel, type ListView } from '@vinacon/shared';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../src/api/hooks';
@@ -10,6 +10,7 @@ import { fmtDateTime } from '../../../../src/format';
 import { Button } from '../../../../src/ui/Button';
 import { SelectField } from '../../../../src/ui/SelectField';
 import { StatusChip } from '../../../../src/ui/StatusChip';
+import { IssueListFilters, type IssueMineFilter } from '../../../../src/ui/IssueListFilters';
 import { color, font } from '../../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M10')!;
@@ -29,9 +30,6 @@ const issueDetailSchema = issueSchema.extend({
   })),
 });
 type IssueHistory = z.infer<typeof issueDetailSchema>['history'];
-type IssueTab = 'REPORTED' | 'HANDLING' | 'ALL';
-const viewLabels: Record<ListView, string> = { OPEN: 'Cần xử lý', PROCESSED: 'Đã xử lý', ALL: 'Tất cả' };
-
 export default function MobileIssuesScreen() {
   const { projectId: rawProjectId, issueId: rawIssueId, ids: rawIds, level: rawLevel, taskId: rawTaskId } = useLocalSearchParams<{ projectId: string; issueId?: string | string[]; ids?: string | string[]; level?: string | string[]; taskId?: string | string[] }>();
   const projectId = Number(rawProjectId);
@@ -50,7 +48,7 @@ export default function MobileIssuesScreen() {
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const allowedRole = project?.roles.some((role) => ['CREW_LEADER', 'QC', 'COORDINATOR', 'PROJECT_MANAGER'].includes(role)) ?? false;
-  const [tab, setTab] = useState<IssueTab>(hasLinkedContext ? 'ALL' : 'HANDLING');
+  const [tab, setTab] = useState<IssueMineFilter>(hasLinkedContext ? 'ALL' : 'HANDLING');
   const [view, setView] = useState<ListView>(hasLinkedContext ? 'ALL' : 'OPEN');
   const [selectedId, setSelectedId] = useState<number | null>(linkedIssueId);
   const [escalationOpen, setEscalationOpen] = useState(false);
@@ -212,32 +210,7 @@ export default function MobileIssuesScreen() {
             <Text numberOfLines={1} style={styles.subtitle}>{project?.name ?? 'Dự án'}</Text>
           </View>
         </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.tabScroll}
-          contentContainerStyle={styles.tabs}
-          accessibilityRole="tablist"
-        >
-          {LIST_VIEWS.map((value) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: view === value }} onPress={() => setView(value)} style={[styles.tab, view === value && styles.tabSelected]}>
-            <Text style={[styles.tabText, view === value && styles.tabTextSelected]}>{viewLabels[value]}</Text>
-          </Pressable>)}
-        </ScrollView>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.tabScroll}
-          contentContainerStyle={styles.tabs}
-          accessibilityRole="tablist"
-        >
-          {([
-            ['HANDLING', 'Tôi xử lý'],
-            ['REPORTED', 'Tôi ghi'],
-            ['ALL', 'Tất cả'],
-          ] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: tab === value }} onPress={() => setTab(value)} style={[styles.tab, tab === value && styles.tabSelected]}>
-            <Text style={[styles.tabText, tab === value && styles.tabTextSelected]}>{label}</Text>
-          </Pressable>)}
-        </ScrollView>
+        <IssueListFilters view={view} mine={tab} onViewChange={setView} onMineChange={setTab} />
         <ScrollView style={styles.scroll} contentContainerStyle={styles.listContent}>
           {query.error ? <Text accessibilityRole="alert" style={styles.error}>{query.error instanceof Error ? query.error.message : 'Không tải được danh sách vướng mắc.'}</Text> : null}
           {query.isLoading ? <ActivityIndicator color={color.primary} /> : null}
@@ -481,12 +454,6 @@ const styles = StyleSheet.create({
   headerCopy: { flex: 1, minWidth: 0, gap: 1 },
   title: { color: color.text, fontFamily: font.family, fontSize: 17, lineHeight: 24, fontWeight: '700' },
   subtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
-  tabScroll: { width: '100%', flexGrow: 0, flexShrink: 0 },
-  tabs: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
-  tab: { minHeight: 48, flexGrow: 0, flexShrink: 0, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: color.border, borderRadius: 24, backgroundColor: color.bg },
-  tabSelected: { borderColor: color.primary, backgroundColor: color.primaryLight },
-  tabText: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
-  tabTextSelected: { color: color.primary, fontWeight: '700' },
   scroll: { flex: 1 },
   listContent: { gap: 12, padding: 12, paddingBottom: 20 },
   detailContent: { gap: 12, padding: 16, paddingBottom: 24 },

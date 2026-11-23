@@ -1,7 +1,7 @@
 // MH-W19 Danh sách và chi tiết Vướng mắc
 import { useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ISSUE_CATEGORIES, ISSUE_CATEGORY_LABEL, ISSUE_LEVELS, ISSUE_LEVEL_LABEL, ISSUE_STATUS_LABEL, ISSUE_STATUSES, LIST_VIEWS, SCREENS, issueSchema, taskCardSchema, taskDetailSchema, type IssueCategory, type IssueDto, type IssueLevel, type ListView, type TaskCardDto } from '@vinacon/shared';
+import { ISSUE_CATEGORIES, ISSUE_CATEGORY_LABEL, ISSUE_LEVELS, ISSUE_LEVEL_LABEL, ISSUE_STATUS_LABEL, ISSUE_STATUSES, SCREENS, issueSchema, taskCardSchema, taskDetailSchema, type IssueCategory, type IssueDto, type IssueLevel, type ListView, type TaskCardDto } from '@vinacon/shared';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../src/api/hooks';
@@ -12,6 +12,7 @@ import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
 import type { TableSort } from '../../../../src/ui/table-sort';
 import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
 import { StatusChip } from '../../../../src/ui/StatusChip';
+import { IssueListFilters, type IssueMineFilter } from '../../../../src/ui/IssueListFilters';
 import { color, font } from '../../../../src/ui/theme';
 
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W19')!;
@@ -32,9 +33,7 @@ const issueDetailSchema = issueSchema.extend({
   })),
 });
 const taskPageSchema = z.object({ items: z.array(taskCardSchema), total: z.number() });
-type MineFilter = '' | 'REPORTED' | 'HANDLING';
 type IssueHistory = z.infer<typeof issueDetailSchema>['history'];
-const viewLabels: Record<ListView, string> = { OPEN: 'Cần xử lý', PROCESSED: 'Đã xử lý', ALL: 'Tất cả' };
 
 export default function WebIssuesScreen() {
   const { projectId: rawProjectId, taskId: rawTaskId, create: rawCreate, issueId: rawIssueId, ids: rawIds, level: rawLevel } = useLocalSearchParams<{ projectId: string; taskId?: string | string[]; create?: string | string[]; issueId?: string | string[]; ids?: string | string[]; level?: string | string[] }>();
@@ -57,7 +56,7 @@ export default function WebIssuesScreen() {
   const project = me?.projects.find((item) => item.id === projectId);
   const canManage = Boolean(project?.roles.some((role) => role === 'COORDINATOR' || role === 'PROJECT_MANAGER')) && me?.channel === 'WEB';
   const canCreate = Boolean(project?.roles.includes('COORDINATOR')) && me?.channel === 'WEB';
-  const [mine, setMine] = useState<MineFilter>(hasLinkedContext ? '' : 'HANDLING');
+  const [mine, setMine] = useState<IssueMineFilter>(hasLinkedContext ? 'ALL' : 'HANDLING');
   const [view, setView] = useState<ListView>(hasLinkedContext ? 'ALL' : 'OPEN');
   const [selectedId, setSelectedId] = useState<number | null>(linkedIssueId);
   const [page, setPage] = useState(1);
@@ -86,7 +85,7 @@ export default function WebIssuesScreen() {
     page,
     pageSize: 20,
     view,
-    ...(mine ? { mine } : {}),
+    ...(mine !== 'ALL' ? { mine } : {}),
     ...(linkedTaskId && Number.isSafeInteger(linkedTaskId) && linkedTaskId > 0 ? { taskId: linkedTaskId } : {}),
       ...(linkedLevel ? { level: linkedLevel } : {}),
       ...(hasIssueIds ? { ids: linkedIds } : {}),
@@ -136,7 +135,7 @@ export default function WebIssuesScreen() {
     if (selectedId === null || !issues.some((item) => item.id === selectedId)) setSelectedId(issues[0]!.id);
   }, [issues, selectedId]);
 
-  function changeFilter(nextMine: MineFilter) {
+  function changeFilter(nextMine: IssueMineFilter) {
     setMine(nextMine);
     setPage(1);
     setSelectedId(null);
@@ -293,20 +292,7 @@ export default function WebIssuesScreen() {
 
       <View style={[styles.layout, narrow && styles.layoutNarrow]}>
         <View style={[styles.listPanel, narrow && styles.panelNarrow]}>
-          <View style={styles.tabs} accessibilityRole="tablist">
-            {LIST_VIEWS.map((value) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: view === value }} onPress={() => changeView(value)} style={[styles.tab, view === value && styles.tabSelected]}>
-              <Text style={[styles.tabText, view === value && styles.tabTextSelected]}>{viewLabels[value]}</Text>
-            </Pressable>)}
-          </View>
-          <View style={styles.tabs} accessibilityRole="tablist">
-            {([
-              ['HANDLING', 'Tôi xử lý'],
-              ['REPORTED', 'Tôi ghi'],
-              ['', 'Tất cả'],
-            ] as const).map(([value, label]) => <Pressable key={value || 'ALL'} accessibilityRole="tab" accessibilityState={{ selected: mine === value }} onPress={() => changeFilter(value)} style={[styles.tab, mine === value && styles.tabSelected]}>
-              <Text style={[styles.tabText, mine === value && styles.tabTextSelected]}>{label}</Text>
-            </Pressable>)}
-          </View>
+          <IssueListFilters view={view} mine={mine} onViewChange={changeView} onMineChange={changeFilter} />
           {issuesQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
           <ScrollView style={styles.tableScroll}>
             <DataTable
@@ -611,11 +597,6 @@ const styles = StyleSheet.create({
   detailScroll: { flex: 1, minHeight: 0 },
   detailScrollContent: { gap: 12, paddingBottom: 12 },
     detailActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: color.border },
-  tabs: { minHeight: 40, flexDirection: 'row', flexWrap: 'wrap', gap: 16, borderBottomWidth: 1, borderColor: color.border },
-  tab: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 2, borderBottomWidth: 2, borderColor: 'transparent' },
-  tabSelected: { borderColor: color.primary },
-  tabText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
-  tabTextSelected: { color: color.primary, fontWeight: '700' },
   cell: { color: color.text, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
   cellStrong: { color: color.text, fontFamily: font.family, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   blockingText: { color: '#991B1B', fontWeight: '700' },

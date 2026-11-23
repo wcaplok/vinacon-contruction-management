@@ -90,7 +90,7 @@ describe('TC-61: ngưỡng dễ đọc và vùng chạm trên Mobile', () => {
       ['apps/app/app/m/inspections/[inspectionId].tsx', 'back'],
       ['apps/app/app/m/inspections/[inspectionId].tsx', 'lightboxClose'],
       ['apps/app/app/m/p/[projectId]/crew-tasks.tsx', 'filter'],
-      ['apps/app/app/m/p/[projectId]/issues.tsx', 'tab'],
+      ['apps/app/src/ui/IssueListFilters.tsx', 'tab'],
       ['apps/app/app/m/p/[projectId]/issues.tsx', 'taskLink'],
       ['apps/app/app/m/p/[projectId]/tasks.tsx', 'warningButton'],
       ['apps/app/app/m/tasks/[taskId]/index.tsx', 'tab'],

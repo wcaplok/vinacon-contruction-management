@@ -267,9 +267,15 @@ export const inspectionQueueRowSchema = z.object({
   requestType: z.enum(INSPECTION_REQUEST_TYPES),
   isSupplementary: z.boolean(),
   queuedAt: dateTime,
+  closedAt: dateTime.nullable(),
   waitingHours: z.number(),
   overdue: z.boolean(),
   status: z.enum(INSPECTION_REQUEST_STATUSES),
+  inspectionId: z.number().nullable(),
+  conclusion: z.enum(CONCLUSIONS).nullable(),
+  inspectorName: z.string().nullable(),
+  recordedAt: dateTime.nullable(),
+  withdrawReason: z.string().nullable(),
 });
 
 export const issueSchema = z.object({

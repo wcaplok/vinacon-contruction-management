@@ -135,8 +135,14 @@ export type InspectionRequestType = (typeof INSPECTION_REQUEST_TYPES)[number];
 
 export const INSPECTION_REQUEST_STATUSES = ['WAITING', 'ON_HOLD', 'INSPECTED', 'WITHDRAWN'] as const;
 export type InspectionRequestStatus = (typeof INSPECTION_REQUEST_STATUSES)[number];
-export const INSPECTION_QUEUE_STATUS = { WAITING: 'WAITING', ON_HOLD: 'ON_HOLD' } as const satisfies Record<string, InspectionRequestStatus>;
+export const INSPECTION_QUEUE_STATUS = {
+  WAITING: 'WAITING',
+  ON_HOLD: 'ON_HOLD',
+  INSPECTED: 'INSPECTED',
+  WITHDRAWN: 'WITHDRAWN',
+} as const satisfies Record<string, InspectionRequestStatus>;
 export const INSPECTION_QUEUE_STATUSES = [INSPECTION_QUEUE_STATUS.WAITING, INSPECTION_QUEUE_STATUS.ON_HOLD] as const;
+export const INSPECTION_QUEUE_PROCESSED_STATUSES = [INSPECTION_QUEUE_STATUS.INSPECTED, INSPECTION_QUEUE_STATUS.WITHDRAWN] as const;
 
 export const CONCLUSIONS = ['PASS', 'FAIL'] as const;
 export type Conclusion = (typeof CONCLUSIONS)[number];

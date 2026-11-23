@@ -96,9 +96,10 @@ const inspectionDetailSchema = z.object({
 });
 
 export default function InspectionDefectScreen() {
-  const { inspectionId: rawInspectionId } = useLocalSearchParams<{ inspectionId: string }>();
+  const { inspectionId: rawInspectionId, fromQueue: rawFromQueue } = useLocalSearchParams<{ inspectionId: string; fromQueue?: string | string[] }>();
   const inspectionId = Number(rawInspectionId);
   const validInspectionId = Number.isSafeInteger(inspectionId) && inspectionId > 0;
+  const fromQueue = (Array.isArray(rawFromQueue) ? rawFromQueue[0] : rawFromQueue) === '1';
   const { me, token } = useSession();
     const netInfo = useNetInfo();
     const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
@@ -177,7 +178,8 @@ export default function InspectionDefectScreen() {
     </Text>;
   }
   const projectRoles = me?.projects.find((project) => project.id === detail.task.projectId)?.roles ?? [];
-  if (me?.channel !== 'MOBILE' || !projectRoles.includes('CREW_LEADER')) {
+  const canViewAsQueueQc = fromQueue && projectRoles.includes('QC');
+  if (me?.channel !== 'MOBILE' || (!projectRoles.includes('CREW_LEADER') && !canViewAsQueueQc)) {
     return <Text style={styles.state}>Màn hình này dành cho Tổ trưởng trên Mobile.</Text>;
   }
 
@@ -197,7 +199,7 @@ export default function InspectionDefectScreen() {
           <Text style={styles.backText}>‹</Text>
         </Pressable>
         <View style={styles.headerText}>
-            <Text numberOfLines={1} style={styles.headerTitle}>Xem lỗi · {task.code}</Text>
+            <Text numberOfLines={1} style={styles.headerTitle}>{canViewAsQueueQc ? `Lần kiểm · ${task.code}` : `Xem lỗi · ${task.code}`}</Text>
           <Text numberOfLines={1} style={styles.headerSubtitle}>{task.projectName}</Text>
         </View>
       </View>

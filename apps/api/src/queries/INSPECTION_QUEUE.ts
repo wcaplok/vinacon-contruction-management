@@ -1,4 +1,12 @@
-import { INSPECTION_QUEUE_STATUS, INSPECTION_QUEUE_STATUSES, POINT_TIMINGS, type InspectionRequestType, type PointTiming } from '@vinacon/shared';
+import {
+  INSPECTION_QUEUE_PROCESSED_STATUSES,
+  INSPECTION_QUEUE_STATUS,
+  INSPECTION_QUEUE_STATUSES,
+  POINT_TIMINGS,
+  type InspectionRequestStatus,
+  type InspectionRequestType,
+  type PointTiming,
+} from '@vinacon/shared';
 import { sql } from 'kysely';
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
@@ -22,6 +30,8 @@ export const INSPECTION_QUEUE: QueryHandler<'INSPECTION_QUEUE'> = async (_ctx, p
       .onRef('assignment.task_id', '=', 'task.id')
       .on('assignment.revoked_at', 'is', null))
     .leftJoin('crew as crew', 'crew.id', 'assignment.crew_id')
+    .leftJoin('inspection as inspection', 'inspection.request_id', 'request.id')
+    .leftJoin('account as inspector', 'inspector.id', 'inspection.inspector_id')
     .innerJoin('project_threshold as threshold', 'threshold.project_id', 'task.project_id')
     .select([
       'request.id as requestId',
@@ -37,12 +47,20 @@ export const INSPECTION_QUEUE: QueryHandler<'INSPECTION_QUEUE'> = async (_ctx, p
       'request.request_type as requestType',
       'request.is_supplementary as isSupplementary',
       'request.queued_at as queuedAt',
+      'request.closed_at as closedAt',
+      'request.withdraw_reason as withdrawReason',
       'request.status as status',
+      'inspection.id as inspectionId',
+      'inspection.conclusion as conclusion',
+      'inspection.recorded_at as recordedAt',
+      'inspector.full_name as inspectorName',
       sql<number>`round(extract(epoch from now() - ${sql.ref('request.queued_at')}) / 3600, 1)`.as('waitingHours'),
       sql<boolean>`${sql.ref('request.queued_at')} < now() - make_interval(hours => ${sql.ref('threshold.inspection_wait_hours')})`.as('overdue'),
     ])
-    .where('task.project_id', '=', String(params.projectId))
-    .where('request.status', 'in', [...INSPECTION_QUEUE_STATUSES]);
+    .where('task.project_id', '=', String(params.projectId));
+
+  if (params.view === 'OPEN') query = query.where('request.status', 'in', [...INSPECTION_QUEUE_STATUSES]);
+  if (params.view === 'PROCESSED') query = query.where('request.status', 'in', [...INSPECTION_QUEUE_PROCESSED_STATUSES]);
 
   if (params.areaId !== undefined) query = query.where('task.area_id', '=', String(params.areaId));
   if (requestIds !== null) query = query.where('request.id', 'in', requestIds);
@@ -50,10 +68,12 @@ export const INSPECTION_QUEUE: QueryHandler<'INSPECTION_QUEUE'> = async (_ctx, p
   if (params.type !== undefined) query = query.where('request.request_type', '=', params.type);
 
   const rows = await query
+    .orderBy(sql<number>`case when ${sql.ref('request.status')} in ('WAITING', 'ON_HOLD') then 0 else 1 end`, 'asc')
     .orderBy(sql<number>`case when ${sql.ref('request.status')} = ${sql.val(INSPECTION_QUEUE_STATUS.ON_HOLD)} then 1 else 0 end`, 'asc')
-    .orderBy(sql<number>`case when ${sql.ref('point.timing')} = ${sql.val(POINT_TIMINGS[0])} then 0 else 1 end`, 'asc')
-    .orderBy('request.queued_at', 'asc')
-    .orderBy('request.id', 'asc')
+    .orderBy(sql<number>`case when ${sql.ref('request.status')} in ('WAITING', 'ON_HOLD') and ${sql.ref('point.timing')} = ${sql.val(POINT_TIMINGS[0])} then 0 when ${sql.ref('request.status')} in ('WAITING', 'ON_HOLD') then 1 else 0 end`, 'asc')
+    .orderBy(sql<Date | string | null>`case when ${sql.ref('request.status')} in ('WAITING', 'ON_HOLD') then ${sql.ref('request.queued_at')} end`, 'asc')
+    .orderBy(sql<Date | string | null>`case when ${sql.ref('request.status')} in ('INSPECTED', 'WITHDRAWN') then coalesce(${sql.ref('inspection.recorded_at')}, ${sql.ref('request.closed_at')}) end`, 'desc')
+    .orderBy('request.id', 'desc')
     .execute();
 
   return rows.map((row) => {
@@ -72,9 +92,15 @@ export const INSPECTION_QUEUE: QueryHandler<'INSPECTION_QUEUE'> = async (_ctx, p
       requestType: row.requestType as InspectionRequestType,
       isSupplementary: Boolean(row.isSupplementary),
       queuedAt: toIso(row.queuedAt),
+      closedAt: row.closedAt === null ? null : toIso(row.closedAt),
       waitingHours: Number(row.waitingHours),
       overdue: Boolean(row.overdue),
-      status: row.status as typeof INSPECTION_QUEUE_STATUSES[number],
+      status: row.status as InspectionRequestStatus,
+      inspectionId: row.inspectionId === null ? null : Number(row.inspectionId),
+      conclusion: row.conclusion as 'PASS' | 'FAIL' | null,
+      inspectorName: row.inspectorName,
+      recordedAt: row.recordedAt === null ? null : toIso(row.recordedAt),
+      withdrawReason: row.withdrawReason,
     };
   });
 };

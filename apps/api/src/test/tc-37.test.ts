@@ -1,5 +1,7 @@
 import type { TaskDetailDto } from '@vinacon/shared';
+import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../app';
 import { db } from '../db/kysely';
 import { withAction } from '../db/withAction';
 import { remindInspection } from '../jobs/reminders';
@@ -30,6 +32,11 @@ interface Setup {
 }
 
 let setup: Setup;
+const app = createApp();
+const pngBytes = Uint8Array.from(Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN7sAAAAASUVORK5CYII=',
+  'base64',
+));
 
 describe('TC-37: Hàng chờ kiểm (FR-37)', () => {
   beforeAll(async () => {
@@ -44,15 +51,19 @@ describe('TC-37: Hàng chờ kiểm (FR-37)', () => {
     const beforeRequestId = await createRequest(beforeTask, setup.beforePointId, 'BEFORE', new Date(now.getTime() - 30 * 60 * 60 * 1000));
     const afterRequestId = await createRequest(afterTask, setup.afterPointId, 'AFTER', new Date(now.getTime() - 10 * 60 * 60 * 1000));
     const reinspectRequestId = await createRequest(reinspectTask, setup.afterPointId, 'REINSPECT', new Date(now.getTime() - 20 * 60 * 60 * 1000));
+    const onHoldTask = await createDoneTask('TC-37 Mốc tạm rời');
+    const onHoldRequestId = await createRequest(onHoldTask, setup.afterPointId, 'AFTER', new Date(now.getTime() - 5 * 60 * 60 * 1000));
+    expect((await cmd(setup.coordinator, 'TASK_SUSPEND', { taskId: onHoldTask, reason: 'Tạm dừng để kiểm chứng TC-37' })).response.status).toBe(200);
 
     const mobileQueue = await q<Array<QueueRow>>(setup.qcMobile, 'INSPECTION_QUEUE', { projectId: setup.projectId });
     expect(mobileQueue.response.status).toBe(200);
     const rows = mobileQueue.body.filter((row) => row.taskName.startsWith('TC-37 '));
-    expect(rows.map((row) => row.requestType)).toEqual(['BEFORE', 'REINSPECT', 'AFTER']);
+    expect(rows.map((row) => row.requestType)).toEqual(['BEFORE', 'REINSPECT', 'AFTER', 'AFTER']);
     expect(rows.map((row) => row.taskName)).toEqual([
       'TC-37 Mốc trước thi công',
       'TC-37 Kiểm lại',
       'TC-37 Mốc sau thi công',
+      'TC-37 Mốc tạm rời',
     ]);
     expect(rows[0]).toMatchObject({ requestId: beforeRequestId, timing: 'BEFORE', overdue: true });
     expect(rows[1]).toMatchObject({ requestId: reinspectRequestId, timing: 'AFTER', overdue: false });
@@ -60,6 +71,7 @@ describe('TC-37: Hàng chờ kiểm (FR-37)', () => {
     expect(rows[0]!.waitingHours).toBeGreaterThanOrEqual(30);
     expect(rows[1]!.waitingHours).toBeGreaterThanOrEqual(20);
     expect(rows[2]!.waitingHours).toBeGreaterThanOrEqual(10);
+    expect(rows[3]).toMatchObject({ requestId: onHoldRequestId, status: 'ON_HOLD' });
     expect(Date.parse(rows[0]!.queuedAt)).toBe(new Date(now.getTime() - 30 * 60 * 60 * 1000).getTime());
     expect(rows[0]!.areaName).toBeTruthy();
     expect(rows[0]!.crewName).toBeTruthy();
@@ -83,7 +95,7 @@ describe('TC-37: Hàng chờ kiểm (FR-37)', () => {
     const beforeTiming = await q<Array<QueueRow>>(setup.qc, 'INSPECTION_QUEUE', { projectId: setup.projectId, timing: 'BEFORE' });
     expect(beforeTiming.body.filter((row) => row.taskName.startsWith('TC-37 ')).map((row) => row.requestId)).toEqual([beforeRequestId]);
     const areaOnly = await q<Array<QueueRow>>(setup.qc, 'INSPECTION_QUEUE', { projectId: setup.projectId, areaId: setup.areaId });
-    expect(areaOnly.body.filter((row) => row.taskName.startsWith('TC-37 '))).toHaveLength(3);
+    expect(areaOnly.body.filter((row) => row.taskName.startsWith('TC-37 '))).toHaveLength(4);
 
     await cmd(setup.manager, 'THRESHOLD_UPDATE', {
       projectId: setup.projectId,
@@ -119,6 +131,72 @@ describe('TC-37: Hàng chờ kiểm (FR-37)', () => {
       .execute();
     expect(noticesAfterRetry).toHaveLength(noticeCount);
   });
+
+  it('giữ lần kiểm và yêu cầu đã rút trong Đã xử lý, mở đúng kết quả của lần kiểm', async () => {
+    const withdrawnTask = await createDoneTask('TC-37 Lịch sử Đã rút');
+    const withdrawnRequestId = await createRequest(withdrawnTask, setup.afterPointId, 'AFTER', new Date());
+    expect((await cmd(setup.leader, 'TASK_WITHDRAW_DONE', { taskId: withdrawnTask })).response.status).toBe(200);
+
+    const inspectedTask = await createDoneTask('TC-37 Lịch sử Không đạt');
+    const inspectedRequestId = await createRequest(inspectedTask, setup.afterPointId, 'AFTER', new Date());
+    const criteria = await db.selectFrom('inspection_criterion')
+      .select('id')
+      .where('point_id', '=', String(setup.afterPointId))
+      .orderBy('sort_order')
+      .execute();
+    const photoUuid = randomUUID();
+    const photoTakenAt = new Date().toISOString();
+    const uploaded = await uploadPhoto(setup.qcMobile, inspectedRequestId, photoUuid, photoTakenAt);
+    expect(uploaded.response.status).toBe(200);
+    expect(uploaded.body.fileKey).toBeTruthy();
+    const recorded = await cmd<Record<string, unknown>>(setup.qcMobile, 'INSPECTION_RECORD', {
+      requestId: inspectedRequestId,
+      conclusion: 'FAIL',
+      criteria: criteria.map((criterion, index) => ({
+        criterionId: Number(criterion.id),
+        result: index === 0 ? 'FAIL' : 'PASS',
+        ...(index === 0 ? { defectDescription: 'Thiếu con kê góc A1' } : {}),
+      })),
+      photos: [{ fileKey: uploaded.body.fileKey!, criterionId: Number(criteria[0]!.id), takenAt: photoTakenAt, clientUuid: photoUuid }],
+      clientUuid: randomUUID(),
+      deviceTime: new Date().toISOString(),
+    });
+    expect(recorded.response.status).toBe(200);
+    const inspectionId = Number(recorded.body.id);
+
+    const processed = await q<Array<QueueRow>>(setup.qcMobile, 'INSPECTION_QUEUE', {
+      projectId: setup.projectId,
+      view: 'PROCESSED',
+    });
+    const historyRows = processed.body.filter((row) => [inspectedRequestId, withdrawnRequestId].includes(row.requestId));
+    expect(historyRows.map((row) => row.requestId)).toEqual([inspectedRequestId, withdrawnRequestId]);
+    expect(historyRows[0]).toMatchObject({
+      status: 'INSPECTED',
+      inspectionId,
+      conclusion: 'FAIL',
+      inspectorName: expect.any(String),
+      recordedAt: expect.any(String),
+    });
+    expect(historyRows[1]).toMatchObject({ status: 'WITHDRAWN', withdrawReason: 'Tổ trưởng rút lại Thi công xong' });
+
+    const open = await q<Array<QueueRow>>(setup.qc, 'INSPECTION_QUEUE', {
+      projectId: setup.projectId,
+      view: 'OPEN',
+    });
+    expect(open.body.some((row) => [inspectedRequestId, withdrawnRequestId].includes(row.requestId))).toBe(false);
+    const all = await q<Array<QueueRow>>(setup.qc, 'INSPECTION_QUEUE', { projectId: setup.projectId, view: 'ALL' });
+    const firstProcessedIndex = all.body.findIndex((row) => row.status === 'INSPECTED' || row.status === 'WITHDRAWN');
+    const lastOpenIndex = all.body.reduce((last, row, index) => row.status === 'WAITING' || row.status === 'ON_HOLD' ? index : last, -1);
+    expect(firstProcessedIndex).toBeGreaterThan(lastOpenIndex);
+
+    const inspectionDetail = await q<Record<string, unknown>>(setup.qcMobile, 'INSPECTION', { inspectionId });
+    expect(inspectionDetail.response.status).toBe(200);
+    expect(inspectionDetail.body).toMatchObject({
+      inspection: { id: inspectionId, conclusion: 'FAIL' },
+      criteria: expect.arrayContaining([expect.objectContaining({ result: 'FAIL', defectDescription: 'Thiếu con kê góc A1' })]),
+      photos: expect.arrayContaining([expect.objectContaining({ fileKey: uploaded.body.fileKey })]),
+    });
+  });
 });
 
 interface QueueRow {
@@ -137,6 +215,13 @@ interface QueueRow {
   queuedAt: string;
   waitingHours: number;
   overdue: boolean;
+  status: 'WAITING' | 'ON_HOLD' | 'INSPECTED' | 'WITHDRAWN';
+  closedAt: string | null;
+  inspectionId: number | null;
+  conclusion: 'PASS' | 'FAIL' | null;
+  inspectorName: string | null;
+  recordedAt: string | null;
+  withdrawReason: string | null;
 }
 
 async function prepare(suffix: string): Promise<Setup> {
@@ -299,4 +384,21 @@ async function recordPassInspection(taskId: number, pointId: number, requestId: 
       }))).execute();
     }
   });
+}
+
+async function uploadPhoto(session: Session, requestId: number, clientUuid: string, deviceTime: string) {
+  const form = new FormData();
+  form.append('clientUuid', clientUuid);
+  form.append('requestId', String(requestId));
+  form.append('deviceTime', deviceTime);
+  const fileBuffer = new ArrayBuffer(pngBytes.byteLength);
+  new Uint8Array(fileBuffer).set(pngBytes);
+  form.append('file', new File([fileBuffer], 'tc-37.png', { type: 'image/png' }));
+  const response = await app.request(new Request(new URL('/api/v1/photos', 'http://localhost'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${session.token}`, 'X-Channel': 'MOBILE' },
+    body: form,
+  }));
+  const body = await response.json() as { fileKey?: string; data?: { fileKey?: string } };
+  return { response, body: { ...body, fileKey: body.data?.fileKey ?? body.fileKey } };
 }

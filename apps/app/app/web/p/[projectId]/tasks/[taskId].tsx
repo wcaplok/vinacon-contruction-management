@@ -1,5 +1,5 @@
 // MH-W16 Chi tiết Công việc
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQueries } from '@tanstack/react-query';
 import {
@@ -122,9 +122,12 @@ type ChangePlanFields = Partial<Pick<ChangePlanValues,
   };
 
 export default function WebTaskDetailScreen() {
-  const { projectId: rawProjectId, taskId: rawTaskId } = useLocalSearchParams<{ projectId: string; taskId: string }>();
+  const { projectId: rawProjectId, taskId: rawTaskId, inspectionId: rawInspectionId } = useLocalSearchParams<{ projectId: string; taskId: string; inspectionId?: string | string[] }>();
   const projectId = Number(rawProjectId);
   const taskId = Number(rawTaskId);
+  const inspectionIdParam = Array.isArray(rawInspectionId) ? rawInspectionId[0] : rawInspectionId;
+  const focusedInspectionIdValue = Number(inspectionIdParam);
+  const focusedInspectionId = Number.isSafeInteger(focusedInspectionIdValue) && focusedInspectionIdValue > 0 ? focusedInspectionIdValue : null;
   const { width } = useWindowDimensions();
   const narrow = width < 1200;
   const { me, token } = useSession();
@@ -172,7 +175,10 @@ export default function WebTaskDetailScreen() {
   const [crewReportBacklogNote, setCrewReportBacklogNote] = useState('');
   const [crewReportProxyReason, setCrewReportProxyReason] = useState('');
   const [crewReportMessage, setCrewReportMessage] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'INFO' | 'PROGRESS' | 'INSPECTION' | 'ISSUES' | 'REVIEW' | 'HISTORY'>('INFO');
+  const [activeTab, setActiveTab] = useState<'INFO' | 'PROGRESS' | 'INSPECTION' | 'ISSUES' | 'REVIEW' | 'HISTORY'>(focusedInspectionId === null ? 'INFO' : 'INSPECTION');
+  useEffect(() => {
+    if (focusedInspectionId !== null) setActiveTab('INSPECTION');
+  }, [focusedInspectionId]);
     const [pdfExportError, setPdfExportError] = useState<string | null>(null);
     const [photoViewerInspectionId, setPhotoViewerInspectionId] = useState<number | null>(null);
     const [page, setPage] = useState(1);
@@ -595,10 +601,13 @@ export default function WebTaskDetailScreen() {
       })}
       {pdfExportError ? <Text accessibilityRole="alert" style={styles.error}>{pdfExportError}</Text> : null}
     </View>;
-    const inspectionHistory = summaryInspections.length === 0
-      ? <Text style={styles.meta}>Chưa có lần kiểm được ghi nhận.</Text>
+    const inspectionHistoryRows = focusedInspectionId === null
+      ? summaryInspections
+      : summaryInspections.filter(({ inspection }) => inspection.id === focusedInspectionId);
+    const inspectionHistory = inspectionHistoryRows.length === 0
+      ? <Text style={styles.meta}>{focusedInspectionId === null ? 'Chưa có lần kiểm được ghi nhận.' : 'Không tìm thấy lần kiểm này trong Công việc.'}</Text>
       : <>
-        {summaryInspections.map(({ point, inspection, inspectionNo }) => {
+        {inspectionHistoryRows.map(({ point, inspection, inspectionNo }) => {
           const detail = inspectionDetails.get(inspection.id) ?? null;
           const inspectionForm = detail?.inspection.isSupplementary
             ? 'Kiểm bổ sung'

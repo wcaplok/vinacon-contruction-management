@@ -9,15 +9,15 @@ export function RetainedListTabs({
   taskLabels = false,
 }: {
   value: ListView;
-  counts: ListViewCounts;
+  counts?: ListViewCounts;
   onChange(view: ListView): void;
   taskLabels?: boolean;
 }) {
   const labels = taskLabels ? TASK_LIST_VIEW_LABEL : LIST_VIEW_LABEL;
-  const items: Array<{ view: ListView; count: number }> = [
-    { view: 'OPEN', count: counts.open },
-    { view: 'PROCESSED', count: counts.processed },
-    { view: 'ALL', count: counts.total },
+  const items: Array<{ view: ListView; count: number | undefined }> = [
+    { view: 'OPEN', count: counts?.open },
+    { view: 'PROCESSED', count: counts?.processed },
+    { view: 'ALL', count: counts?.total },
   ];
 
   return (
@@ -36,7 +36,7 @@ export function RetainedListTabs({
           onPress={() => onChange(view)}
           style={[styles.tab, value === view && styles.selected]}
         >
-          <Text style={[styles.label, value === view && styles.selectedLabel]}>{labels[view]} ({count})</Text>
+          <Text style={[styles.label, value === view && styles.selectedLabel]}>{labels[view]}{count === undefined ? '' : ` (${count})`}</Text>
         </Pressable>
       ))}
     </ScrollView>

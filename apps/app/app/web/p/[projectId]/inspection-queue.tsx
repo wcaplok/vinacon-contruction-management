@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
+  CONCLUSION_LABEL,
+  LIST_VIEWS,
   INSPECTION_REQUEST_TYPE_LABEL,
   INSPECTION_REQUEST_STATUS_LABEL,
   INSPECTION_QUEUE_STATUS,
@@ -10,6 +12,7 @@ import {
   SCREENS,
   WARNING_LABEL,
   inspectionQueueRowSchema,
+  type ListView,
 } from '@vinacon/shared';
 import { z } from 'zod';
 import { useQ } from '../../../../src/api/hooks';
@@ -18,6 +21,7 @@ import { useSession } from '../../../../src/session';
 import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
 import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
 import { StatusChip } from '../../../../src/ui/StatusChip';
+import { RetainedListTabs } from '../../../../src/ui/RetainedListTabs';
 import { color, font } from '../../../../src/ui/theme';
 
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W20')!;
@@ -45,11 +49,13 @@ export default function WebInspectionQueueScreen() {
   const canView = Boolean(project?.roles.includes('QC')) && me?.channel === 'WEB';
   const [areaId, setAreaId] = useState('');
   const [requestType, setRequestType] = useState<RequestType | ''>('');
+  const [view, setView] = useState<ListView>(LIST_VIEWS[0]);
   const [page, setPage] = useState(1);
   const requestIds = Array.isArray(rawRequestIds) ? rawRequestIds[0] : rawRequestIds;
 
   const queueQuery = useQ('INSPECTION_QUEUE', {
     projectId,
+    view,
     ...(requestIds ? { requestIds } : {}),
     ...(areaId ? { areaId: Number(areaId) } : {}),
     ...(requestType ? { type: requestType } : {}),
@@ -84,21 +90,41 @@ export default function WebInspectionQueueScreen() {
     { key: 'status', label: 'Trạng thái', width: 105, render: (row) => <Text style={styles.cell}>{INSPECTION_REQUEST_STATUS_LABEL[row.status]}</Text> },
     { key: 'crew', label: 'Tổ', width: 130, sortValue: (row) => row.crewName ?? row.crewCode, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.crewName ?? row.crewCode ?? '—'}</Text> },
     { key: 'area', label: 'Khu vực', width: 70, sortValue: (row) => row.areaCode, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.areaCode}</Text> },
-    { key: 'queuedAt', label: 'Vào hàng', width: 150, sortValue: (row) => Date.parse(row.queuedAt), render: (row) => <Text numberOfLines={1} style={styles.cell}>{formatQueueDateTime(row.queuedAt)}</Text> },
-    { key: 'waiting', label: 'Đã chờ', width: 100, sortValue: (row) => row.waitingHours, render: (row) => <Text numberOfLines={1} style={styles.cell}>{formatWaiting(row.waitingHours)}</Text> },
-    {
-      key: 'warning',
-      label: 'Cảnh báo',
-      width: 212,
-      sortValue: (row) => row.overdue,
-      render: (row) => row.overdue
-        ? <OverdueChip hours={inspectionWaitHours} />
-        : <View />,
-    },
   ];
+  if (view !== 'PROCESSED') {
+    columns.push(
+      { key: 'queuedAt', label: 'Vào hàng', width: 150, sortValue: (row) => Date.parse(row.queuedAt), render: (row) => <Text numberOfLines={1} style={styles.cell}>{formatQueueDateTime(row.queuedAt)}</Text> },
+      { key: 'waiting', label: 'Đã chờ', width: 100, sortValue: (row) => row.waitingHours, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.status === 'WAITING' || row.status === 'ON_HOLD' ? formatWaiting(row.waitingHours) : '—'}</Text> },
+      {
+        key: 'warning',
+        label: 'Cảnh báo',
+        width: 212,
+        sortValue: (row) => row.overdue,
+        render: (row) => (row.status === 'WAITING' || row.status === 'ON_HOLD') && row.overdue
+          ? <OverdueChip hours={inspectionWaitHours} />
+          : <View />,
+      },
+    );
+  }
+  if (view !== 'OPEN') {
+    columns.push(
+      { key: 'conclusion', label: 'Kết luận', width: 110, render: (row) => <Text style={styles.cell}>{row.conclusion ? CONCLUSION_LABEL[row.conclusion] : '—'}</Text> },
+      { key: 'inspector', label: 'Người kiểm', width: 140, sortValue: (row) => row.inspectorName, render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.inspectorName ?? '—'}</Text> },
+      { key: 'recordedAt', label: 'Thời điểm xử lý', width: 150, sortValue: (row) => Date.parse(row.recordedAt ?? row.closedAt ?? row.queuedAt), render: (row) => <Text numberOfLines={1} style={styles.cell}>{row.recordedAt || row.closedAt ? formatQueueDateTime(row.recordedAt ?? row.closedAt!) : '—'}</Text> },
+      { key: 'withdrawReason', label: 'Lý do rút', width: 220, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.withdrawReason ?? '—'}</Text> },
+    );
+  }
 
   function openTask(taskId: number) {
     router.push(`/web/p/${projectId}/tasks/${taskId}` as never);
+  }
+
+  function openRow(row: QueueRow) {
+    if (row.status === 'INSPECTED' && row.inspectionId !== null) {
+      router.push(`/web/p/${projectId}/tasks/${row.taskId}?inspectionId=${row.inspectionId}` as never);
+      return;
+    }
+    openTask(row.taskId);
   }
 
   if (!validProjectId) return <Text style={styles.state}>Không tìm thấy dự án.</Text>;
@@ -113,6 +139,7 @@ export default function WebInspectionQueueScreen() {
         </View>
       </View>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error instanceof Error ? error.message : 'Không tải được hàng chờ kiểm.'}</Text> : null}
+      <RetainedListTabs value={view} onChange={(next) => { setView(next); setPage(1); }} />
       <View style={[styles.filterRow, compact && styles.filterRowCompact]}>
         <View style={styles.filterItem}>
           <SelectField
@@ -138,18 +165,18 @@ export default function WebInspectionQueueScreen() {
         </View>
       </View>
       <Text style={styles.caption}>
-        Số liệu lúc {formatQueueDateTime(new Date(queueQuery.dataUpdatedAt || Date.now()).toISOString())} · mốc trước thi công xếp trước, Tạm rời xếp cuối · mọi QC của dự án thấy cùng hàng chờ
+        Số liệu lúc {formatQueueDateTime(new Date(queueQuery.dataUpdatedAt || Date.now()).toISOString())} · {view === 'PROCESSED' ? 'Đã kiểm, Đã rút xếp mới nhất trước' : 'mốc trước thi công xếp trước, Tạm rời xếp cuối'} · mọi QC của dự án thấy cùng hàng chờ
       </Text>
       {queueQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
       <DataTable
         columns={columns}
         rows={rows}
         pagination={{ page: safePage, pageSize: PAGE_SIZE, onSort: () => setPage(1) }}
-        tableWidth={1152}
+        tableWidth={columns.reduce((total, column) => total + (column.width ?? 0), 0)}
         getRowKey={(row) => row.requestId}
         getRowOpacity={(row) => row.status === INSPECTION_QUEUE_STATUS.ON_HOLD ? 0.55 : 1}
-        onRowPress={(row) => openTask(row.taskId)}
-        emptyLabel="Không có yêu cầu kiểm đang chờ."
+        onRowPress={openRow}
+        emptyLabel={view === 'PROCESSED' ? 'Chưa có yêu cầu kiểm đã xử lý.' : view === 'ALL' ? 'Chưa có yêu cầu kiểm.' : 'Không có yêu cầu kiểm đang chờ.'}
       />
       <View style={styles.pagination}>
         <Text style={styles.paginationText}>{firstRow}–{lastRow} trên {rows.length}</Text>

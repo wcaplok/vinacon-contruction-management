@@ -116,7 +116,7 @@ Trong bản trước thay đổi, 25 bảng hỗ trợ tăng và giảm. Cả 25
 | Tài khoản, Tổ, Dự án, Loại công việc, danh sách Công việc trong truy vết báo cáo | 5 | Thời điểm tạo giảm dần. Cùng thời điểm thì ID lớn hơn trước. |
 | Theo dõi Công việc | 1 | Lần nhấn thứ ba xóa lựa chọn sắp xếp đã lưu trong trình duyệt. Thẻ đang xử lý ưu tiên hạn hiệu lực, thẻ đã xử lý ưu tiên thời điểm xử lý gần nhất. Thẻ tất cả đưa Công việc đang xử lý lên trước. |
 | Lịch sử thay đổi, danh sách vướng mắc dự án, yêu cầu xem xét, danh sách lần Không đạt | 4 | Mới nhất theo thời điểm sự kiện, ghi vướng mắc, gửi yêu cầu hoặc ghi kết quả kiểm. Bốn bảng này đã có thứ tự thời gian đó trước khi bổ sung lần nhấn thứ ba. |
-| Hàng chờ kiểm | 1 | Yêu cầu tạm dừng ở cuối. Trong mỗi nhóm ưu tiên mốc trước thi công, rồi đến thời điểm vào hàng từ cũ đến mới. |
+| Hàng chờ kiểm | 1 | Cần xử lý: mốc trước thi công, thời điểm vào hàng từ cũ đến mới, Tạm rời cuối và hiển thị mờ. Đã xử lý: Đã kiểm, Đã rút theo thời điểm mới nhất; lần kiểm mở đúng kết quả, tiêu chí, ảnh và phiếu PDF. |
 | Tổng quan dự án gồm trạng thái Công việc, cấp vướng mắc và mức hoàn tất theo khu vực | 3 | Thứ tự trạng thái, cấp hoặc khu vực. |
 | Báo cáo tiến độ gồm hoạt động trong ngày, trạng thái cuối kỳ, PPC từng tuần và Công việc có hạn trong kỳ | 4 | Theo mã Công việc, danh mục trạng thái, tuần theo thời gian và hạn hiệu lực tương ứng. |
 | Báo cáo chất lượng gồm tỷ lệ Đạt lần đầu theo nhóm và số liệu theo tuần | 2 | Theo mã Tổ hoặc Loại công việc, hoặc theo tuần. |

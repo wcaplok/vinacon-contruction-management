@@ -40,7 +40,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | FR-34 | `REVIEW_REQUEST_DECIDE`, `TASK_CHANGE_PLAN` | — | MH-W16 | TC-34 (`apps/api/src/test/tc-34.test.ts`) |
 | FR-35 | `TASK_SUSPEND`, `TASK_RESUME` | — | MH-W16, MH-M02 | TC-35 (`apps/api/src/test/tc-35.test.ts`) |
 | FR-36 | `TASK_CANCEL` | `TASK_DEPENDENTS` | MH-W16 | TC-36 (`apps/api/src/test/tc-36.test.ts`) |
-| FR-37 | — | `INSPECTION_QUEUE` | MH-W20, MH-M13 | TC-37 (`apps/api/src/test/tc-37.test.ts`) |
+| FR-37 | — | `INSPECTION_QUEUE` | MH-W20, MH-M07, MH-M13 | TC-37 (`apps/api/src/test/tc-37.test.ts`) |
 | FR-38 | `PHOTO_UPLOAD`, `INSPECTION_RECORD` | `INSPECTION_REQUEST`, `INSPECTION`, `PHOTO` | MH-M14, MH-M15 | TC-38 (`apps/api/src/test/tc-38.test.ts`) |
 | FR-39 | `TASK_REPORT_FIXED`, `INSPECTION_RECORD` | `INSPECTION_REQUEST`, `INSPECTION` | MH-M07, MH-M14 | TC-39 (`apps/api/src/test/tc-39.test.ts`) |
 | FR-40 | `INSPECTION_RECORD` | — | MH-C03 | TC-40 (`apps/api/src/test/tc-40.test.ts`) |
@@ -138,7 +138,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | MH-M04 | Xin ngoại lệ điều kiện bắt đầu | M | TT, ĐPV | `/m/tasks/[taskId]/exception` | TASK, TASK_START_BLOCKERS | EXCEPTION_REQUEST |
 | MH-M05 | Cập nhật tiến độ | M | TT | `/m/tasks/[taskId]/progress` | TASK | PROGRESS_UPDATE |
 | MH-M06 | Ghi nhật ký | M | TT, ĐPV | `/m/tasks/[taskId]/log` | TASK | DAILY_LOG_CREATE |
-| MH-M07 | Xem lỗi của lần kiểm Không đạt | M | TT | `/m/inspections/[inspectionId]` | INSPECTION, PHOTO | TASK_REPORT_FIXED, INSPECTION_REQUEST_BEFORE |
+| MH-M07 | Chi tiết lần kiểm | M | TT, QC | `/m/inspections/[inspectionId]` | INSPECTION, PHOTO | TASK_REPORT_FIXED, INSPECTION_REQUEST_BEFORE |
 | MH-M08 | Gửi báo cáo cấp tổ | M | TT, ĐPV | `/m/tasks/[taskId]/crew-report` | CREW_REPORT_PREFILL | CREW_REPORT_SUBMIT |
 | MH-M09 | Yêu cầu xem xét | M | TT | `/m/tasks/[taskId]/review-request` | TASK | REVIEW_REQUEST_CREATE, REVIEW_REQUEST_WITHDRAW |
 | MH-M10 | Vướng mắc | M | TT, QC, ĐPV, QLDA | `/m/p/[projectId]/issues` | ISSUES, ISSUE | ISSUE_ACCEPT, ISSUE_ESCALATE, ISSUE_RESOLVE, ISSUE_CONFIRM_CLOSE, ISSUE_REJECT_RESOLUTION, ISSUE_MARK_EXTERNAL |

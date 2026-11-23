@@ -7,6 +7,7 @@ import { z } from 'zod';
 import {
   CHANNELS,
   CREW_STATUSES,
+  EXCEPTION_STATUSES,
   INSPECTION_REQUEST_TYPES,
   ISSUE_CATEGORIES,
   ISSUE_LEVELS,
@@ -172,7 +173,7 @@ export const QUERIES = {
 
   // ---------------------------------------------------------------- QT07, QT08
   REVIEW_REQUESTS: def({ title: 'Yêu cầu xem xét', fr: ['FR-21'], path: '/projects/:projectId/review-requests', actors: [CO], params: z.object({ projectId: id, status: z.enum(['PENDING', 'DECIDED', 'WITHDRAWN']).default('PENDING') }), returns: 'reviewRequestRowSchema[]' }),
-  EXCEPTIONS: def({ title: 'Ngoại lệ chờ duyệt', fr: ['FR-24'], path: '/projects/:projectId/exceptions', actors: [PM], params: z.object({ projectId: id, status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'EXPIRED']).default('PENDING') }), returns: '{ id, taskId, taskCode, taskName, crewName, requestedByName, reason, risk, mitigation, items[{ kind, description }], stillBlocking[] }[]' }),
+  EXCEPTIONS: def({ title: 'Danh sách ngoại lệ', fr: ['FR-24'], path: '/projects/:projectId/exceptions', actors: [PM, CO, { role: 'CREW_LEADER', channels: M, scope: 'PROJECT' }], params: z.object({ projectId: id, view: z.enum(LIST_VIEWS).default('OPEN'), status: z.enum(EXCEPTION_STATUSES).optional() }), returns: '{ id, taskId, taskCode, taskName, areaCode, areaName, crewName, requestedByName, requestedAt, status, reason, risk, mitigation, decidedByName, decidedAt, decisionNote, closedAt, closeReason, items[{ kind, description }], stillBlocking[] }[] – mặc định Cần xử lý (cũ nhất trước); Đã xử lý (mới xét nhất trước); Tất cả' }),
 
   // ---------------------------------------------------------------- QT12, QT13
     INSPECTION_QUEUE: def({ title: 'Hàng chờ kiểm', fr: ['FR-37', 'FR-44'], path: '/projects/:projectId/inspection-queue', actors: [QC, { ...CO, channels: W }], params: z.object({ projectId: id, areaId: z.coerce.number().int().optional(), requestIds: z.string().optional(), timing: z.enum(POINT_TIMINGS).optional(), type: z.enum(INSPECTION_REQUEST_TYPES).optional() }), returns: 'inspectionQueueRowSchema[] (mã, tên Khu vực và Tổ; thời gian chờ giảm dần; requestIds dùng cho drill-down FR-44)', source: 'v_inspection_queue' }),

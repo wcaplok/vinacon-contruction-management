@@ -1,7 +1,7 @@
-// MH-M19 Duyệt ngoại lệ
+// MH-M19 Danh sách ngoại lệ
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { EXCEPTION_STATUSES, EXCEPTION_STATUS_LABEL, SCREENS, TASK_ACTION_RULES } from '@vinacon/shared';
+import { EXCEPTION_STATUSES, EXCEPTION_STATUS_LABEL, LIST_VIEWS, SCREENS, TASK_ACTION_RULES, type ListView } from '@vinacon/shared';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
@@ -12,6 +12,7 @@ import { color, font } from '../../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M19')!;
 const decisionLabels = TASK_ACTION_RULES.find((action) => action.action === 'EXCEPTION_DECIDE')?.label.split(', ') ?? [];
+const viewLabels: Record<ListView, string> = { OPEN: 'Cần xử lý', PROCESSED: 'Đã xử lý', ALL: 'Tất cả' };
 
 export default function MobileExceptionsScreen() {
   const { projectId: rawProjectId } = useLocalSearchParams<{ projectId: string }>();
@@ -19,11 +20,13 @@ export default function MobileExceptionsScreen() {
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
+  const canView = Boolean(project?.roles.some((role) => ['PROJECT_MANAGER', 'COORDINATOR', 'CREW_LEADER'].includes(role))) && me?.channel === 'MOBILE';
   const canDecide = Boolean(project?.roles.includes('PROJECT_MANAGER')) && me?.channel === 'MOBILE';
+  const [view, setView] = useState<ListView>(LIST_VIEWS[0]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  const exceptionsQuery = useQ('EXCEPTIONS', { projectId, status: EXCEPTION_STATUSES[0] }, { enabled: validProjectId && canDecide });
+  const exceptionsQuery = useQ('EXCEPTIONS', { projectId, view }, { enabled: validProjectId && canView });
   const parsedRows = exceptionRowsSchema.safeParse(exceptionsQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
   const selected = rows.find((row) => row.id === selectedId) ?? null;
@@ -50,7 +53,7 @@ export default function MobileExceptionsScreen() {
   }
 
   if (!validProjectId) return <Text style={styles.state}>Không tìm thấy dự án.</Text>;
-  if (!canDecide) return <Text style={styles.state}>Màn hình này dành cho Quản lý dự án trên Mobile.</Text>;
+  if (!canView) return <Text style={styles.state}>Bạn không có quyền xem danh sách ngoại lệ của dự án này.</Text>;
 
   return (
     <View style={styles.page}>
@@ -59,7 +62,7 @@ export default function MobileExceptionsScreen() {
           <Text style={styles.backText}>‹</Text>
         </Pressable>
         <View style={styles.headerCopy}>
-            <Text style={styles.title}>Ngoại lệ chờ duyệt</Text>
+            <Text style={styles.title}>{SCREEN.name}</Text>
           <Text numberOfLines={1} style={styles.subtitle}>{project?.name ?? 'Dự án'}</Text>
         </View>
       </View>
@@ -68,12 +71,21 @@ export default function MobileExceptionsScreen() {
         {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
         {exceptionsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{exceptionsQuery.error instanceof Error ? exceptionsQuery.error.message : 'Không tải được danh sách ngoại lệ.'}</Text> : null}
         {exceptionsQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
+        <View style={styles.statusTabs} accessibilityRole="tablist">
+          {LIST_VIEWS.map((option) => <Pressable
+            key={option}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: view === option }}
+            onPress={() => { setView(option); setSelectedId(null); setDecisionNote(''); }}
+            style={[styles.statusTab, view === option && styles.statusTabSelected]}
+          ><Text style={[styles.statusTabText, view === option && styles.statusTabTextSelected]}>{viewLabels[option]}</Text></Pressable>)}
+        </View>
         {!exceptionsQuery.isLoading && !exceptionsQuery.error && rows.length === 0 ? <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>Không có yêu cầu ngoại lệ chờ duyệt</Text>
-            <Text style={styles.muted}>Yêu cầu mới gửi của Tổ sẽ hiển thị tại đây.</Text>
+            <Text style={styles.emptyTitle}>{view === 'OPEN' ? 'Không có ngoại lệ cần xử lý' : view === 'PROCESSED' ? 'Chưa có ngoại lệ đã xử lý' : 'Chưa có ngoại lệ'}</Text>
+            <Text style={styles.muted}>{view === 'OPEN' ? 'Yêu cầu mới gửi của Tổ sẽ hiển thị tại đây.' : 'Các ngoại lệ trong dự án sẽ hiển thị tại đây.'}</Text>
         </View> : null}
 
-          {rows.length > 1 ? <View style={styles.requestList}>
+          {rows.length > 0 ? <View style={styles.requestList}>
             {rows.map((row) => <ExceptionCard key={row.id} row={row} selected={row.id === selectedId} onPress={() => { setSelectedId(row.id); setDecisionNote(''); }} />)}
           </View> : null}
           {selected ? <View style={styles.detailCard}>
@@ -83,10 +95,16 @@ export default function MobileExceptionsScreen() {
             </View>
             <Text style={styles.taskName}>{selected.taskName}</Text>
             <Text style={styles.muted}>{selected.areaCode} · {selected.areaName} · {selected.crewName}</Text>
-            <Text style={styles.muted}>Người gửi: {selected.requestedByName} · {fmtDateTime(selected.requestedAt)}</Text>
+            <Text style={styles.muted}>Người xin: {selected.requestedByName} · {fmtDateTime(selected.requestedAt)}</Text>
             <Info label="Lý do" value={selected.reason} />
             <Info label="Rủi ro" value={selected.risk} />
             <Info label="Biện pháp giảm thiểu" value={selected.mitigation} />
+            {selected.status !== EXCEPTION_STATUSES[0] ? <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Thông tin xử lý</Text>
+              <Info label="Người duyệt" value={selected.decidedByName ?? '—'} />
+              <Info label="Thời điểm" value={selected.decidedAt || selected.closedAt ? fmtDateTime(selected.decidedAt ?? selected.closedAt!) : '—'} />
+              <Info label="Ý kiến" value={selected.decisionNote || selected.closeReason || 'Không có ý kiến'} />
+            </View> : null}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Điều kiện xin ngoại lệ</Text>
               {selected.items.length === 0 ? <Text style={styles.muted}>Không có điều kiện được ghi nhận.</Text> : selected.items.map((item, index) => <Text key={`${item.kind}-${item.refId}-${index}`} style={styles.body}>• {item.description}</Text>)}
@@ -95,14 +113,16 @@ export default function MobileExceptionsScreen() {
               <Text style={styles.sectionTitle}>Vẫn chặn, không miễn được</Text>
               {selected.stillBlocking.length === 0 ? <Text style={styles.muted}>Không còn điều kiện chặn nào khác.</Text> : selected.stillBlocking.map((blocker, index) => <Text key={`${blocker.kind}-${blocker.refId}-${index}`} style={styles.blockerText}>• {blocker.description}</Text>)}
             </View>
-            <View style={styles.field}>
+            {selected.status === EXCEPTION_STATUSES[0] && canDecide ? <View style={styles.field}>
               <Text style={styles.label}>Ý kiến quyết định</Text>
               <TextInput value={decisionNote} onChangeText={setDecisionNote} placeholder="Nhập ý kiến nếu cần" multiline maxLength={4000} style={styles.textArea} />
-            </View>
+            </View> : null}
+            {selected.status === EXCEPTION_STATUSES[0] && !canDecide ? <Text style={styles.muted}>Đang chờ Quản lý dự án xem xét.</Text> : null}
+            <Button kind="secondary" label="Mở Công việc" onPress={() => router.push(`/m/tasks/${selected.taskId}` as never)} />
           </View> : null}
       </ScrollView>
 
-      {selected?.status === EXCEPTION_STATUSES[0] ? <View style={styles.bottomBar}>
+      {canDecide && selected?.status === EXCEPTION_STATUSES[0] ? <View style={styles.bottomBar}>
           <Button kind="secondary" label={decisionLabels[1] ?? 'Không duyệt'} disabled={!decisionNote.trim() || decide.isPending} onPress={() => void confirmDecision(false)} />
           <Button label={decisionLabels[0] ?? 'Duyệt'} disabled={decide.isPending} onPress={() => void confirmDecision(true)} />
       </View> : null}
@@ -115,6 +135,9 @@ function ExceptionCard({ row, selected, onPress }: { row: ExceptionRow; selected
       <Text style={styles.code}>{row.taskCode}</Text>
     <Text style={styles.taskName}>{row.taskName}</Text>
       <Text style={styles.muted}>{row.areaCode} · {row.areaName}</Text>
+      <Text style={styles.muted}>Tổ: {row.crewName} · {EXCEPTION_STATUS_LABEL[row.status]}</Text>
+      <Text style={styles.muted}>Điều kiện: {row.items.map((item) => item.description).join(' · ') || '—'}</Text>
+      <Text style={styles.muted}>Người xin: {row.requestedByName} · {fmtDateTime(row.requestedAt)}</Text>
   </Pressable>;
 }
 
@@ -132,6 +155,11 @@ const styles = StyleSheet.create({
   subtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   scroll: { flex: 1 },
   content: { gap: 12, padding: 12, paddingBottom: 20 },
+  statusTabs: { flexDirection: 'row', gap: 6, borderBottomWidth: 1, borderColor: color.border },
+  statusTab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderBottomWidth: 2, borderColor: 'transparent' },
+  statusTabSelected: { borderColor: color.primary },
+  statusTabText: { color: color.textMuted, fontFamily: font.family, fontSize: 15, lineHeight: 22 },
+  statusTabTextSelected: { color: color.primary, fontWeight: '700' },
     requestList: { gap: 8 },
   card: { gap: 10, padding: 14, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
   cardSelected: { borderWidth: 2, borderColor: color.primary },

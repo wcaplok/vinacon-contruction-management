@@ -1,7 +1,7 @@
-// MH-W18 Ngoại lệ chờ duyệt
+// MH-W18 Danh sách ngoại lệ
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { EXCEPTION_STATUSES, EXCEPTION_STATUS_LABEL, SCREENS, TASK_ACTION_RULES } from '@vinacon/shared';
+import { EXCEPTION_STATUSES, EXCEPTION_STATUS_LABEL, LIST_VIEWS, SCREENS, TASK_ACTION_RULES, type ListView } from '@vinacon/shared';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
@@ -13,6 +13,7 @@ import { color, font } from '../../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W18')!;
 const decisionLabels = TASK_ACTION_RULES.find((action) => action.action === 'EXCEPTION_DECIDE')?.label.split(', ') ?? [];
+const viewLabels: Record<ListView, string> = { OPEN: 'Cần xử lý', PROCESSED: 'Đã xử lý', ALL: 'Tất cả' };
 
 export default function WebExceptionsScreen() {
   const { projectId: rawProjectId } = useLocalSearchParams<{ projectId: string }>();
@@ -22,12 +23,14 @@ export default function WebExceptionsScreen() {
   const narrow = width < 1200;
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
+  const canView = Boolean(project?.roles.some((role) => ['PROJECT_MANAGER', 'COORDINATOR'].includes(role))) && me?.channel === 'WEB';
   const canDecide = Boolean(project?.roles.includes('PROJECT_MANAGER')) && me?.channel === 'WEB';
+  const [view, setView] = useState<ListView>(LIST_VIEWS[0]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [dialogMode, setDialogMode] = useState<boolean | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  const exceptionsQuery = useQ('EXCEPTIONS', { projectId, status: EXCEPTION_STATUSES[0] }, { enabled: validProjectId && canDecide });
+  const exceptionsQuery = useQ('EXCEPTIONS', { projectId, view }, { enabled: validProjectId && canView });
   const parsedRows = exceptionRowsSchema.safeParse(exceptionsQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
   const selected = rows.find((row) => row.id === selectedId) ?? null;
@@ -62,12 +65,14 @@ export default function WebExceptionsScreen() {
   const columns: DataColumn<ExceptionRow>[] = [
     { key: 'task', label: 'Công việc', width: 190, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.taskCode} · {row.taskName}</Text> },
     { key: 'crew', label: 'Tổ', width: 110, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.crewName}</Text> },
-    { key: 'requester', label: 'Người gửi', width: 120, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.requestedByName}</Text> },
+    { key: 'conditions', label: 'Điều kiện xin miễn', width: 220, render: (row) => <Text numberOfLines={3} style={styles.cell}>{row.items.map((item) => item.description).join(' · ') || '—'}</Text> },
+    { key: 'requester', label: 'Người xin', width: 120, render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.requestedByName}</Text> },
+    { key: 'requestedAt', label: 'Thời điểm xin', width: 145, render: (row) => <Text style={styles.cell}>{fmtDateTime(row.requestedAt)}</Text> },
     { key: 'status', label: 'Trạng thái', width: 100, render: (row) => <Text style={styles.status}>{EXCEPTION_STATUS_LABEL[row.status]}</Text> },
   ];
 
   if (!validProjectId) return <Text style={styles.state}>Không tìm thấy dự án.</Text>;
-  if (!canDecide) return <Text style={styles.state}>Màn hình này dành cho Quản lý dự án trên Web.</Text>;
+  if (!canView) return <Text style={styles.state}>Bạn không có quyền xem danh sách ngoại lệ của dự án này.</Text>;
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
@@ -78,14 +83,23 @@ export default function WebExceptionsScreen() {
 
       <View style={[styles.layout, narrow && styles.layoutNarrow]}>
         <View style={[styles.listPanel, narrow && styles.panelNarrow]}>
+          <View style={styles.statusTabs} accessibilityRole="tablist">
+            {LIST_VIEWS.map((option) => <Pressable
+              key={option}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: view === option }}
+              onPress={() => { setView(option); setSelectedId(null); setMessage(null); }}
+              style={[styles.statusTab, view === option && styles.statusTabSelected]}
+            ><Text style={[styles.statusTabText, view === option && styles.statusTabTextSelected]}>{viewLabels[option]}</Text></Pressable>)}
+          </View>
           <DataTable
             columns={columns}
             rows={rows}
-            tableWidth={520}
+            tableWidth={885}
             getRowKey={(row) => row.id}
             getRowBackgroundColor={(row) => row.id === selectedId ? '#EFF6FF' : undefined}
             onRowPress={(row) => { setSelectedId(row.id); setMessage(null); }}
-            emptyLabel="Không có yêu cầu ngoại lệ ở trạng thái này."
+            emptyLabel={view === 'OPEN' ? 'Không có ngoại lệ cần xử lý.' : view === 'PROCESSED' ? 'Chưa có ngoại lệ đã xử lý.' : 'Chưa có ngoại lệ.'}
           />
         </View>
 
@@ -115,14 +129,14 @@ export default function WebExceptionsScreen() {
               {selected.stillBlocking.length === 0 ? <Text style={styles.muted}>Không còn điều kiện chặn nào khác.</Text> : selected.stillBlocking.map((blocker, index) => <Text key={`${blocker.kind}-${blocker.refId}-${index}`} style={styles.blockerText}>• {blocker.description}</Text>)}
             </View>
 
-            {selected.status === EXCEPTION_STATUSES[0] ? <View style={styles.actions}>
+            {selected.status === EXCEPTION_STATUSES[0] && canDecide ? <View style={styles.actions}>
               <Button kind="secondary" label={decisionLabels[1] ?? 'Không duyệt'} onPress={() => openDecision(false)} />
               <Button label={decisionLabels[0] ?? 'Duyệt'} onPress={() => openDecision(true)} />
-            </View> : <View style={styles.summaryCard}>
+            </View> : selected.status !== EXCEPTION_STATUSES[0] ? <View style={styles.summaryCard}>
               <Info label="Người quyết định" value={selected.decidedByName ?? '—'} />
-              <Info label="Thời điểm" value={selected.decidedAt ? fmtDateTime(selected.decidedAt) : '—'} />
-              <Info label="Ý kiến" value={selected.decisionNote || 'Không có ý kiến'} />
-            </View>}
+              <Info label="Thời điểm" value={selected.decidedAt || selected.closedAt ? fmtDateTime(selected.decidedAt ?? selected.closedAt!) : '—'} />
+              <Info label="Ý kiến" value={selected.decisionNote || selected.closeReason || 'Không có ý kiến'} />
+            </View> : <Text style={styles.muted}>Đang chờ Quản lý dự án xem xét.</Text>}
             <Button kind="secondary" size="compact" label="Mở Công việc" onPress={() => router.push(`/web/p/${projectId}/tasks/${selected.taskId}` as never)} />
           </> : <View style={styles.emptyDetail}>
             <Text style={styles.panelTitle}>Chọn một yêu cầu</Text>

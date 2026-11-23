@@ -18,6 +18,8 @@ export const exceptionRowSchema = z.object({
   decidedByName: z.string().nullable(),
   decidedAt: z.string().nullable(),
   decisionNote: z.string().nullable(),
+  closedAt: z.string().nullable(),
+  closeReason: z.string().nullable(),
   items: z.array(z.object({
     kind: z.enum(['CHECKLIST', 'PREDECESSOR']),
     refId: z.number(),

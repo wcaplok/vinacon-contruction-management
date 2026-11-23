@@ -70,7 +70,7 @@ export const SCREENS = [
     ],
   }),
   s({ code: 'MH-W17', name: 'Yêu cầu xem xét', channels: ['WEB'], roles: ['COORDINATOR'], fr: ['FR-21'], route: '/web/p/[projectId]/review-requests', queries: ['REVIEW_REQUESTS', 'CREW_LOAD'], commands: ['REVIEW_REQUEST_DECIDE'] }),
-  s({ code: 'MH-W18', name: 'Ngoại lệ chờ duyệt', channels: ['WEB'], roles: ['PROJECT_MANAGER'], fr: ['FR-24'], route: '/web/p/[projectId]/exceptions', queries: ['EXCEPTIONS'], commands: ['EXCEPTION_DECIDE'] }),
+  s({ code: 'MH-W18', name: 'Danh sách ngoại lệ', channels: ['WEB'], roles: ['PROJECT_MANAGER', 'COORDINATOR'], fr: ['FR-24'], route: '/web/p/[projectId]/exceptions', queries: ['EXCEPTIONS'], commands: ['EXCEPTION_DECIDE'] }),
   s({ code: 'MH-W19', name: 'Vướng mắc', channels: ['WEB'], roles: ['COORDINATOR', 'PROJECT_MANAGER'], fr: ['FR-29', 'FR-30', 'FR-31'], route: '/web/p/[projectId]/issues', queries: ['ISSUES', 'ISSUE'], commands: ['ISSUE_CREATE', 'ISSUE_ACCEPT', 'ISSUE_ESCALATE', 'ISSUE_RESOLVE', 'ISSUE_CONFIRM_CLOSE', 'ISSUE_REJECT_RESOLUTION', 'ISSUE_MARK_EXTERNAL'] }),
   s({ code: 'MH-W20', name: 'Hàng chờ kiểm', channels: ['WEB'], roles: ['QC'], fr: ['FR-37'], route: '/web/p/[projectId]/inspection-queue', queries: ['INSPECTION_QUEUE'], commands: [] }),
   s({ code: 'MH-W21', name: 'Bảng tổng quan dự án', channels: ['WEB'], roles: STAFF, fr: ['FR-44', 'FR-50'], route: '/web/p/[projectId]/overview', queries: ['PROJECT', 'OVERVIEW', 'PROJECT_STRUCTURE', 'EXPORT_EXCEL'], commands: [] }),
@@ -107,7 +107,7 @@ export const SCREENS = [
   s({ code: 'MH-M16', name: 'Tổng quan (Mobile)', channels: ['MOBILE'], roles: STAFF, fr: ['FR-44'], route: '/m/p/[projectId]/overview', queries: ['OVERVIEW', 'PROJECT_STRUCTURE'], commands: [] }),
   s({ code: 'MH-M17', name: 'Theo dõi Công việc (Mobile)', channels: ['MOBILE'], roles: ['COORDINATOR', 'PROJECT_MANAGER'], fr: ['FR-33'], route: '/m/p/[projectId]/tasks', queries: ['TASK_TRACKING', 'PROJECT_STRUCTURE'], commands: [] }),
   s({ code: 'MH-M18', name: 'Xét yêu cầu xem xét', channels: ['MOBILE'], roles: ['COORDINATOR'], fr: ['FR-21'], route: '/m/p/[projectId]/review-requests', queries: ['REVIEW_REQUESTS'], commands: ['REVIEW_REQUEST_DECIDE'] }),
-  s({ code: 'MH-M19', name: 'Duyệt ngoại lệ', channels: ['MOBILE'], roles: ['PROJECT_MANAGER'], fr: ['FR-24'], route: '/m/p/[projectId]/exceptions', queries: ['EXCEPTIONS'], commands: ['EXCEPTION_DECIDE'] }),
+  s({ code: 'MH-M19', name: 'Danh sách ngoại lệ', channels: ['MOBILE'], roles: ['PROJECT_MANAGER', 'COORDINATOR', 'CREW_LEADER'], fr: ['FR-24'], route: '/m/p/[projectId]/exceptions', queries: ['EXCEPTIONS'], commands: ['EXCEPTION_DECIDE'] }),
   s({ code: 'MH-M20', name: 'Mục chờ gửi', channels: ['MOBILE'], roles: ['CREW_LEADER', 'QC'], fr: ['FR-53'], route: '/m/outbox', queries: [], commands: [] }),
 ] as const satisfies readonly ScreenDef[];
 
@@ -136,6 +136,7 @@ export const WEB_MENU: Record<Exclude<Role, 'CREW_LEADER'>, { label: string; scr
     { label: 'Tổng quan', screen: 'MH-W21' },
     { label: 'Theo dõi', screen: 'MH-W13' },
     { label: 'Yêu cầu xem xét', screen: 'MH-W17' },
+    { label: 'Ngoại lệ', screen: 'MH-W18' },
     { label: 'Vướng mắc', screen: 'MH-W19' },
     { label: 'Báo cáo', screen: 'MH-W22' },
     { label: 'Tổ', screen: 'MH-W02' },
@@ -153,6 +154,7 @@ export const WEB_MENU: Record<Exclude<Role, 'CREW_LEADER'>, { label: string; scr
 export const MOBILE_TABS: Record<Exclude<Role, 'ADMIN'>, { label: string; screen: ScreenCode }[]> = {
   CREW_LEADER: [
     { label: 'Công việc', screen: 'MH-M01' },
+    { label: 'Ngoại lệ', screen: 'MH-M19' },
     { label: 'Vướng mắc', screen: 'MH-M10' },
     { label: 'Tổ của tôi', screen: 'MH-M12' },
   ],
@@ -163,6 +165,7 @@ export const MOBILE_TABS: Record<Exclude<Role, 'ADMIN'>, { label: string; screen
   ],
   COORDINATOR: [
     { label: 'Theo dõi', screen: 'MH-M17' },
+    { label: 'Ngoại lệ', screen: 'MH-M19' },
     { label: 'Yêu cầu xem xét', screen: 'MH-M18' },
     { label: 'Vướng mắc', screen: 'MH-M10' },
     { label: 'Tổng quan', screen: 'MH-M16' },
@@ -170,7 +173,7 @@ export const MOBILE_TABS: Record<Exclude<Role, 'ADMIN'>, { label: string; screen
   PROJECT_MANAGER: [
     { label: 'Tổng quan', screen: 'MH-M16' },
     { label: 'Theo dõi', screen: 'MH-M17' },
-    { label: 'Duyệt ngoại lệ', screen: 'MH-M19' },
+    { label: 'Ngoại lệ', screen: 'MH-M19' },
     { label: 'Vướng mắc', screen: 'MH-M10' },
   ],
 };

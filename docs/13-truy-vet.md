@@ -124,7 +124,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | MH-W15 | Giao Công việc cho Tổ | W | ĐPV | `/web/p/[projectId]/assign` | TASK_TRACKING, TASK, CREW_LOAD | TASK_ASSIGN |
 | MH-W16 | Chi tiết Công việc | W | ĐPV, QLDA, QC | `/web/p/[projectId]/tasks/[taskId]` | TASK, TASK_TRACKING, TASK_TIMELINE, TASK_COMPLETE_BLOCKERS, TASK_DEPENDENTS, ISSUES, INSPECTION, CREW_REPORT_PREFILL, EXPORT_INSPECTION_PDF, EXPORT_TASK_FORM_PDF | TASK_REVOKE, TASK_CHANGE_PLAN, TASK_SUSPEND, TASK_RESUME, TASK_CANCEL, TASK_REOPEN, TASK_CONFIRM_COMPLETE, TASK_REQUEST_REVISION, INSPECTION_REQUEST_SUPPLEMENTARY, CREW_REPORT_SUBMIT, EXCEPTION_DECIDE, DAILY_LOG_CREATE, ISSUE_CREATE |
 | MH-W17 | Yêu cầu xem xét | W | ĐPV | `/web/p/[projectId]/review-requests` | REVIEW_REQUESTS, CREW_LOAD | REVIEW_REQUEST_DECIDE |
-| MH-W18 | Ngoại lệ chờ duyệt | W | QLDA | `/web/p/[projectId]/exceptions` | EXCEPTIONS | EXCEPTION_DECIDE |
+| MH-W18 | Danh sách ngoại lệ | W | QLDA, ĐPV | `/web/p/[projectId]/exceptions` | EXCEPTIONS | EXCEPTION_DECIDE |
 | MH-W19 | Vướng mắc | W | ĐPV, QLDA | `/web/p/[projectId]/issues` | ISSUES, ISSUE | ISSUE_CREATE, ISSUE_ACCEPT, ISSUE_ESCALATE, ISSUE_RESOLVE, ISSUE_CONFIRM_CLOSE, ISSUE_REJECT_RESOLUTION, ISSUE_MARK_EXTERNAL |
 | MH-W20 | Hàng chờ kiểm | W | QC | `/web/p/[projectId]/inspection-queue` | INSPECTION_QUEUE |  |
 | MH-W21 | Bảng tổng quan dự án | W | QLDA, ĐPV, QC | `/web/p/[projectId]/overview` | PROJECT, OVERVIEW, PROJECT_STRUCTURE, EXPORT_EXCEL |  |
@@ -150,5 +150,5 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | MH-M16 | Tổng quan (Mobile) | M | QLDA, ĐPV, QC | `/m/p/[projectId]/overview` | OVERVIEW, PROJECT_STRUCTURE |  |
 | MH-M17 | Theo dõi Công việc (Mobile) | M | ĐPV, QLDA | `/m/p/[projectId]/tasks` | TASK_TRACKING, PROJECT_STRUCTURE |  |
 | MH-M18 | Xét yêu cầu xem xét | M | ĐPV | `/m/p/[projectId]/review-requests` | REVIEW_REQUESTS | REVIEW_REQUEST_DECIDE |
-| MH-M19 | Duyệt ngoại lệ | M | QLDA | `/m/p/[projectId]/exceptions` | EXCEPTIONS | EXCEPTION_DECIDE |
+| MH-M19 | Danh sách ngoại lệ | M | QLDA, ĐPV, TT | `/m/p/[projectId]/exceptions` | EXCEPTIONS | EXCEPTION_DECIDE |
 | MH-M20 | Mục chờ gửi | M | TT, QC | `/m/outbox` |  |  |

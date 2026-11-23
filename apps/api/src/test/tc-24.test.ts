@@ -47,7 +47,9 @@ interface ExceptionRow {
 interface Setup {
   projectId: number;
   areaId: number;
+  otherAreaId: number;
   crewId: number;
+  coordinatorMemberId: number;
   manager: Session;
   managerMobile: Session;
   coordinatorWeb: Session;
@@ -147,8 +149,11 @@ describe('TC-24: Xin và duyệt ngoại lệ điều kiện bắt đầu (FR-24
     });
     expect(request.response.status).toBe(200);
 
-    const [pending, taskAfterRequest, crewTasks, notifications] = await Promise.all([
+    const [pending, allExceptions, coordinatorExceptions, leaderExceptions, taskAfterRequest, crewTasks, notifications] = await Promise.all([
       q<ExceptionRow[]>(setup.manager, 'EXCEPTIONS', { projectId: setup.projectId }),
+      q<ExceptionRow[]>(setup.manager, 'EXCEPTIONS', { projectId: setup.projectId, view: 'ALL' }),
+      q<ExceptionRow[]>(setup.coordinator, 'EXCEPTIONS', { projectId: setup.projectId }),
+      q<ExceptionRow[]>(setup.leader, 'EXCEPTIONS', { projectId: setup.projectId }),
       q<TaskDetailDto>(setup.manager, 'TASK', { taskId }),
       q<TaskCardDto[]>(setup.leader, 'MY_CREW_TASKS', { projectId: setup.projectId }),
       db.selectFrom('notification')
@@ -159,6 +164,11 @@ describe('TC-24: Xin và duyệt ngoại lệ điều kiện bắt đầu (FR-24
     ]);
     expect(pending.response.status).toBe(200);
     expect(pending.body).toHaveLength(1);
+    expect(allExceptions.body.map((row) => row.id)).toContain(request.body.id);
+    expect(coordinatorExceptions.response.status).toBe(200);
+    expect(coordinatorExceptions.body.map((row) => row.id)).toContain(request.body.id);
+    expect(leaderExceptions.response.status).toBe(200);
+    expect(leaderExceptions.body.map((row) => row.id)).toContain(request.body.id);
     expect(pending.body[0]).toMatchObject({
       id: request.body.id,
       taskId,
@@ -196,6 +206,11 @@ describe('TC-24: Xin và duyệt ngoại lệ điều kiện bắt đầu (FR-24
       mitigation: 'Kiểm tra bản giấy trước khi dùng',
     });
     expect(coordinatorRequest.response.status).toBe(200);
+
+    expect((await cmd(setup.manager, 'MEMBER_SET_AREAS', { memberId: setup.coordinatorMemberId, areaIds: [setup.otherAreaId] })).response.status).toBe(200);
+    const otherAreaExceptions = await q<ExceptionRow[]>(setup.coordinator, 'EXCEPTIONS', { projectId: setup.projectId, view: 'ALL' });
+    expect(otherAreaExceptions.body.some((row) => row.id === request.body.id || row.id === coordinatorRequest.body.id)).toBe(false);
+    expect((await cmd(setup.manager, 'MEMBER_SET_AREAS', { memberId: setup.coordinatorMemberId, areaIds: [setup.areaId] })).response.status).toBe(200);
   });
 
   it('chỉ Quản lý dự án quyết định; Duyệt ghi dấu miễn và Không duyệt giữ điều kiện chặn', async () => {
@@ -276,6 +291,25 @@ describe('TC-24: Xin và duyệt ngoại lệ điều kiện bắt đầu (FR-24
     expect(rejectedRow.decidedAt).not.toBeNull();
     expect(rejectedBlockers.body.some((blocker) => blocker.kind === 'CHECKLIST')).toBe(true);
     expect(rejectedNotice).toMatchObject({ recipientId: String(setup.coordinator.accountId), needsPush: true });
+
+    const [processed, all, coordinatorProcessed, leaderProcessed, openAfterDecisions] = await Promise.all([
+      q<ExceptionRow[]>(setup.manager, 'EXCEPTIONS', { projectId: setup.projectId, view: 'PROCESSED' }),
+      q<ExceptionRow[]>(setup.manager, 'EXCEPTIONS', { projectId: setup.projectId, view: 'ALL' }),
+      q<ExceptionRow[]>(setup.coordinator, 'EXCEPTIONS', { projectId: setup.projectId, view: 'PROCESSED' }),
+      q<ExceptionRow[]>(setup.leader, 'EXCEPTIONS', { projectId: setup.projectId, view: 'PROCESSED' }),
+      q<ExceptionRow[]>(setup.manager, 'EXCEPTIONS', { projectId: setup.projectId, view: 'OPEN' }),
+    ]);
+    const processedIds = [approvedRequest.id, coordinatorRequest.id];
+    expect(processed.body.filter((row) => processedIds.includes(row.id)).map((row) => row.id)).toEqual([coordinatorRequest.id, approvedRequest.id]);
+    expect(all.body.map((row) => row.id)).toEqual(expect.arrayContaining(processedIds));
+    expect(coordinatorProcessed.body.map((row) => row.id)).toEqual(expect.arrayContaining(processedIds));
+    expect(leaderProcessed.body.map((row) => row.id)).toEqual(expect.arrayContaining(processedIds));
+    expect(openAfterDecisions.body.some((row) => processedIds.includes(row.id))).toBe(false);
+    expect(processed.body.find((row) => row.id === approvedRequest.id)).toMatchObject({
+      decidedByName: expect.any(String),
+      decidedAt: expect.any(String),
+      decisionNote: 'Đồng ý làm gối đầu, QC đối chiếu hồ sơ tại công trường',
+    });
   });
 
   it('Tổ trưởng rút yêu cầu đang chờ có lý do, được xin lại và có dòng thời gian', async () => {
@@ -387,6 +421,11 @@ async function prepare(suffix: string): Promise<Setup> {
     .where('project_id', '=', String(projectId))
     .where('code', '=', 'K1')
     .executeTakeFirstOrThrow();
+  const otherArea = await db.selectFrom('area')
+    .select('id')
+    .where('project_id', '=', String(projectId))
+    .where('code', '=', 'T1')
+    .executeTakeFirstOrThrow();
   const members = await q<ProjectMember[]>(manager, 'PROJECT_MEMBERS', { projectId });
   const coordinatorMember = members.body.find((member) => member.accountId === coordinatorWeb.accountId && member.role === 'COORDINATOR');
   expect(coordinatorMember).toBeDefined();
@@ -410,7 +449,9 @@ async function prepare(suffix: string): Promise<Setup> {
   return {
     projectId,
     areaId: Number(area.id),
+    otherAreaId: Number(otherArea.id),
     crewId: Number(crew.id),
+    coordinatorMemberId: Number(coordinatorMember!.memberId),
     manager,
     managerMobile,
     coordinatorWeb,

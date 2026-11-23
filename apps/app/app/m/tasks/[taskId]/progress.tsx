@@ -11,6 +11,12 @@ import { readOutbox, enqueueOutboxItem, subscribeOutbox } from '../../../../src/
 import { flushOutbox } from '../../../../src/offline/sync';
 import { fmtDate, fmtNumber, fmtQty } from '../../../../src/format';
 import { Button } from '../../../../src/ui/Button';
+import {
+  calculateProgressQuantityPreview,
+  parseProgressQuantityInput,
+  sumPendingProgressQuantity,
+  type ProgressQuantityPreview,
+} from '../../../../src/ui/progress-quantity-preview';
 import { color, font } from '../../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M05');
@@ -44,7 +50,23 @@ export default function ProgressUpdateScreen() {
   const [logContent, setLogContent] = useState('');
   const [workerCount, setWorkerCount] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
+  const [pendingProgressQuantity, setPendingProgressQuantity] = useState(0);
   const [saving, setSaving] = useState(false);
+  const parsedQuantity = useMemo(() => parseProgressQuantityInput(quantity), [quantity]);
+  const displayedCumulative = useMemo(() => {
+    if (!task || task.plannedQuantity === null) return null;
+    return calculateProgressQuantityPreview(task.cumulativeQuantity, pendingProgressQuantity, 0, task.plannedQuantity).cumulativeAfter;
+  }, [pendingProgressQuantity, task]);
+  const livePreview = useMemo(() => {
+    if (!task || task.plannedQuantity === null || !parsedQuantity.validFormat
+      || parsedQuantity.quantityToday === undefined || parsedQuantity.quantityToday <= 0) return null;
+    return calculateProgressQuantityPreview(
+      task.cumulativeQuantity,
+      pendingProgressQuantity,
+      parsedQuantity.quantityToday,
+      task.plannedQuantity,
+    );
+  }, [parsedQuantity, pendingProgressQuantity, task]);
 
   useEffect(() => {
     setStep(task?.progressStep ?? 'P25');
@@ -55,7 +77,10 @@ export default function ProgressUpdateScreen() {
     let active = true;
     const refresh = async () => {
       const queue = await readOutbox(me.accountId);
-      if (active) setPendingCount(queue.filter((item) => item.status === 'PENDING' || item.status === 'SENDING').length);
+      if (active) {
+        setPendingCount(queue.filter((item) => item.status === 'PENDING' || item.status === 'SENDING').length);
+        setPendingProgressQuantity(sumPendingProgressQuantity(queue, taskId));
+      }
     };
     void refresh();
     const unsubscribe = subscribeOutbox((accountId) => { if (accountId === me.accountId) void refresh(); });
@@ -63,7 +88,7 @@ export default function ProgressUpdateScreen() {
       if (state.isConnected !== false && state.isInternetReachable !== false) void refresh();
     });
     return () => { active = false; unsubscribe(); network(); };
-  }, [me]);
+  }, [me, taskId]);
 
   async function persistProgress(quantityToday: number | undefined, workers: number | undefined, projectedCumulative: number | null) {
     if (!task || !me || saving) return;
@@ -121,11 +146,11 @@ export default function ProgressUpdateScreen() {
   async function saveProgress() {
     if (!task || !me || saving) return;
     const quantityText = quantity.trim();
-    const validQuantityText = /^\d+(?:,\d{1,2})?$/.test(quantityText);
-    const quantityToday = quantityText && validQuantityText ? Number(quantityText.replace(',', '.')) : undefined;
+    const parsed = parseProgressQuantityInput(quantityText);
+    const quantityToday = parsed.validFormat ? parsed.quantityToday : undefined;
     const normalizedWorkers = workerCount.trim();
     const workers = normalizedWorkers ? Number(normalizedWorkers) : undefined;
-    if (quantityText && !validQuantityText) {
+    if (!parsed.validFormat) {
       Alert.alert('Khối lượng chưa hợp lệ', 'Dùng dấu phẩy cho phần thập phân, tối đa hai chữ số.');
       return;
     }
@@ -143,16 +168,16 @@ export default function ProgressUpdateScreen() {
     }
 
     const queued = await readOutbox(me.accountId);
-    const pendingQuantity = queued
-      .filter((item) => item.command === 'PROGRESS_UPDATE'
-        && item.input.taskId === taskId
-        && (item.status === 'PENDING' || item.status === 'SENDING'))
-      .reduce((total, item) => total + (typeof item.input.quantityToday === 'number' ? item.input.quantityToday : 0), 0);
-    const projectedCumulative = task.plannedQuantity !== null && quantityToday !== undefined
-      ? task.cumulativeQuantity + pendingQuantity + quantityToday
+    const pendingQuantity = sumPendingProgressQuantity(queued, taskId);
+    const projectedPreview = task.plannedQuantity !== null && quantityToday !== undefined
+      ? calculateProgressQuantityPreview(task.cumulativeQuantity, pendingQuantity, quantityToday, task.plannedQuantity)
       : null;
+    const projectedCumulative = projectedPreview?.cumulativeAfter ?? null;
     const quantityExceedsPlan = task.plannedQuantity !== null && quantityToday !== undefined && quantityToday > task.plannedQuantity;
-    const totalExceedsPlan = task.plannedQuantity !== null && projectedCumulative !== null && projectedCumulative > task.plannedQuantity;
+    const totalExceedsPlan = projectedPreview !== null && projectedPreview.excess > 0;
+    const previewMessage = projectedPreview && task.plannedQuantity !== null && task.unit
+      ? describeQuantityPreview(projectedPreview, task.plannedQuantity, task.unit)
+      : '';
 
     const saveAfterConfirmations = () => {
       if (!quantityExceedsPlan) {
@@ -161,7 +186,7 @@ export default function ProgressUpdateScreen() {
       }
       Alert.alert(
         'Khối lượng hôm nay vượt dự kiến',
-        `Khối lượng của một lần nhập (${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(quantityToday ?? 0)} ${task.unit}) lớn hơn toàn bộ khối lượng dự kiến. Xác nhận lần hai để lưu.`,
+        `${previewMessage}\nKhối lượng của một lần nhập (${fmtNumber(quantityToday ?? 0)} ${task.unit}) lớn hơn toàn bộ khối lượng dự kiến. Xác nhận lần hai để lưu.`,
         [
           { text: 'Quay lại', style: 'cancel' },
           { text: 'Xác nhận lần hai', onPress: () => void persistProgress(quantityToday, workers, projectedCumulative) },
@@ -170,11 +195,9 @@ export default function ProgressUpdateScreen() {
     };
 
     if (totalExceedsPlan && task.plannedQuantity !== null && task.unit && projectedCumulative !== null) {
-      const percentage = ((projectedCumulative - task.plannedQuantity) / task.plannedQuantity) * 100;
-      const percentageText = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(percentage);
       Alert.alert(
         'Khối lượng cộng dồn vượt dự kiến',
-        `Cộng dồn sẽ là ${fmtNumber(projectedCumulative)} / ${fmtNumber(task.plannedQuantity)} ${task.unit}, vượt ${percentageText}%. Vẫn lưu?`,
+        `${previewMessage}\nVẫn lưu?`,
         [
           { text: 'Quay lại', style: 'cancel' },
           { text: 'Tiếp tục', onPress: saveAfterConfirmations },
@@ -217,7 +240,7 @@ export default function ProgressUpdateScreen() {
           <Text style={styles.taskName}>{task.name}</Text>
           <Text style={styles.meta}>{task.areaCode} · {task.areaName}</Text>
           {task.plannedQuantity !== null && task.unit
-            ? <Text style={styles.quantity}>{fmtQty(task.cumulativeQuantity, task.plannedQuantity, task.unit)}</Text>
+            ? <Text style={styles.quantity}>{fmtQty(displayedCumulative ?? task.cumulativeQuantity, task.plannedQuantity, task.unit)}</Text>
             : null}
           {'effectiveDueDate' in task ? <Text style={styles.meta}>Hạn {fmtDate(task.effectiveDueDate)}</Text> : null}
         </View>
@@ -244,7 +267,7 @@ export default function ProgressUpdateScreen() {
           </View>
           {task.plannedQuantity !== null && task.unit ? <>
             <Text style={styles.label}>Khối lượng hôm nay</Text>
-            <Text style={styles.help}>Đã thực hiện cộng dồn {fmtQty(task.cumulativeQuantity, task.plannedQuantity, task.unit)}.</Text>
+            <Text style={styles.help}>Đã thực hiện cộng dồn {fmtQty(displayedCumulative ?? task.cumulativeQuantity, task.plannedQuantity, task.unit)}.</Text>
             <View style={styles.quantityInputRow}>
               <TextInput
                 accessibilityLabel={`Khối lượng hôm nay, ${task.unit}`}
@@ -257,9 +280,11 @@ export default function ProgressUpdateScreen() {
               />
               <Text style={styles.unit}>{task.unit}</Text>
             </View>
-            {task.plannedQuantity !== null && quantity.trim() && Number.isFinite(Number(quantity.trim().replace(',', '.')))
-              && Number(quantity.trim().replace(',', '.')) > task.plannedQuantity
-              ? <Text accessibilityRole="alert" style={styles.quantityWarning}>Khối lượng hôm nay lớn hơn khối lượng dự kiến.</Text>
+            <Text style={styles.help}>Chỉ nhập phần làm thêm lần này.</Text>
+            {livePreview
+              ? <Text accessibilityRole={livePreview.excess > 0 ? 'alert' : undefined} style={livePreview.excess > 0 ? styles.quantityWarning : styles.help}>
+                {describeQuantityPreview(livePreview, task.plannedQuantity, task.unit)}
+              </Text>
               : null}
           </> : null}
             <Text style={styles.label}>Hôm nay làm gì</Text>
@@ -290,6 +315,14 @@ export default function ProgressUpdateScreen() {
       </View>
     </KeyboardAvoidingView>
   );
+}
+
+function describeQuantityPreview(preview: ProgressQuantityPreview, plannedQuantity: number, unit: string): string {
+  const total = fmtQty(preview.cumulativeAfter, plannedQuantity, unit);
+  if (preview.excess > 0) {
+    return `Cộng dồn sau khi lưu: ${total}, vượt ${fmtNumber(preview.excess)} ${unit} (${fmtNumber(preview.excessPercent)}%).`;
+  }
+  return `Cộng dồn sau khi lưu: ${total}, còn ${fmtNumber(preview.remaining)} ${unit}.`;
 }
 
 const styles = StyleSheet.create({

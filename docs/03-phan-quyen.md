@@ -54,7 +54,7 @@ Mỗi phạm vi nhận `(ctx, role, input)`, tự tìm dự án, khu vực, Tổ
 | `OWN_CREW` | `role = 'CREW_LEADER'` và Tổ của đối tượng là Tổ mình đang làm Tổ trưởng (Tổ `ACTIVE`) |
 | `ISSUE_HANDLER` | `issue.handler_id = ctx.accountId` và `role` đúng với cấp: `CREW` → `CREW_LEADER`, hoặc `COORDINATOR`, `PROJECT_MANAGER` khi đứng thay Tổ trưởng; `COORDINATION` → `COORDINATOR`, hoặc `PROJECT_MANAGER` khi đứng thay; `PROJECT` → `PROJECT_MANAGER` |
 | `ISSUE_REPORTER` | `ctx.accountId ∈ reporterRightsHolders(issue)` (docs/02 mục 5.6) và `role` là vai trò khiến người đó có quyền |
-| `REQUESTER` | Yêu cầu xem xét của Công việc mà người xem hiện là Tổ trưởng của Tổ đã gửi (`review_request.assignment_id` = phân công hiệu lực, Tổ ∈ `crewIds`) |
+| `REQUESTER` | Yêu cầu xem xét gắn với phân công ban đầu (`review_request.assignment_id`); người xem hiện là Tổ trưởng của Tổ đã gửi và Tổ vẫn thuộc dự án (`Tổ ∈ crewIds`), kể cả khi phân công đã bị thu hồi |
 
 Khóa → đối tượng (dùng chung cho mọi phạm vi):
 

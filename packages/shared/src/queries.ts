@@ -13,6 +13,7 @@ import {
   ISSUE_LEVELS,
   ISSUE_STATUSES,
   POINT_TIMINGS,
+  REVIEW_STATUSES,
   TASK_STATUSES,
   LIST_VIEWS,
   TASK_TRACKING_SORT_FIELDS,
@@ -172,7 +173,7 @@ export const QUERIES = {
   CREW_MEMBERS: def({ title: 'Thành viên Tổ của tôi', fr: ['FR-06'], path: '/crews/:crewId/members', actors: [TT_CREW, ADMIN], params: z.object({ crewId: id, atDate: isoDate.optional() }), returns: '{ id, fullName, role, note, validFrom, validTo }[]' }),
 
   // ---------------------------------------------------------------- QT07, QT08
-  REVIEW_REQUESTS: def({ title: 'Yêu cầu xem xét', fr: ['FR-21'], path: '/projects/:projectId/review-requests', actors: [CO], params: z.object({ projectId: id, status: z.enum(['PENDING', 'DECIDED', 'WITHDRAWN']).default('PENDING') }), returns: 'reviewRequestRowSchema[]' }),
+  REVIEW_REQUESTS: def({ title: 'Yêu cầu xem xét', fr: ['FR-20', 'FR-21'], path: '/projects/:projectId/review-requests', actors: [CO, { role: 'CREW_LEADER', channels: M, scope: 'PROJECT' }], params: z.object({ projectId: id, view: z.enum(LIST_VIEWS).default(LIST_VIEWS[0]), status: z.enum(REVIEW_STATUSES).optional() }), returns: 'reviewRequestRowSchema[] – Cần xử lý: Chờ xét cũ nhất trước; Đã xử lý: Đã xét, Đã rút mới nhất trước; Điều phối viên theo khu vực phụ trách, Tổ trưởng chỉ thấy yêu cầu của Tổ mình trên Mobile' }),
   EXCEPTIONS: def({ title: 'Danh sách ngoại lệ', fr: ['FR-24'], path: '/projects/:projectId/exceptions', actors: [PM, CO, { role: 'CREW_LEADER', channels: M, scope: 'PROJECT' }], params: z.object({ projectId: id, view: z.enum(LIST_VIEWS).default('OPEN'), status: z.enum(EXCEPTION_STATUSES).optional() }), returns: '{ id, taskId, taskCode, taskName, areaCode, areaName, crewName, requestedByName, requestedAt, status, reason, risk, mitigation, decidedByName, decidedAt, decisionNote, closedAt, closeReason, items[{ kind, description }], stillBlocking[] }[] – mặc định Cần xử lý (cũ nhất trước); Đã xử lý (mới xét nhất trước); Tất cả' }),
 
   // ---------------------------------------------------------------- QT12, QT13

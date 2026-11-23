@@ -297,8 +297,7 @@ async function hasRequesterScope(ctx: RequestCtx, role: Role, data: Record<strin
     .innerJoin('task as task', 'task.id', 'request.task_id')
     .innerJoin('crew_assignment as assignment', (join) => join
       .onRef('assignment.id', '=', 'request.assignment_id')
-      .onRef('assignment.task_id', '=', 'task.id')
-      .on('assignment.revoked_at', 'is', null))
+      .onRef('assignment.task_id', '=', 'task.id'))
     .innerJoin('project_crew as projectCrew', (join) => join
       .onRef('projectCrew.crew_id', '=', 'assignment.crew_id')
       .onRef('projectCrew.project_id', '=', 'task.project_id')

@@ -106,7 +106,7 @@ export const SCREENS = [
   s({ code: 'MH-M15', name: 'Chụp ảnh kiểm', channels: ['MOBILE'], roles: ['QC'], fr: ['FR-38'], route: '/m/inspection-requests/[requestId]/camera', queries: [], commands: ['PHOTO_UPLOAD'] }),
   s({ code: 'MH-M16', name: 'Tổng quan (Mobile)', channels: ['MOBILE'], roles: STAFF, fr: ['FR-44'], route: '/m/p/[projectId]/overview', queries: ['OVERVIEW', 'PROJECT_STRUCTURE'], commands: [] }),
   s({ code: 'MH-M17', name: 'Theo dõi Công việc (Mobile)', channels: ['MOBILE'], roles: ['COORDINATOR', 'PROJECT_MANAGER'], fr: ['FR-33'], route: '/m/p/[projectId]/tasks', queries: ['TASK_TRACKING', 'PROJECT_STRUCTURE'], commands: [] }),
-  s({ code: 'MH-M18', name: 'Xét yêu cầu xem xét', channels: ['MOBILE'], roles: ['COORDINATOR'], fr: ['FR-21'], route: '/m/p/[projectId]/review-requests', queries: ['REVIEW_REQUESTS'], commands: ['REVIEW_REQUEST_DECIDE'] }),
+  s({ code: 'MH-M18', name: 'Yêu cầu xem xét', channels: ['MOBILE'], roles: ['COORDINATOR', 'CREW_LEADER'], fr: ['FR-20', 'FR-21'], route: '/m/p/[projectId]/review-requests', queries: ['REVIEW_REQUESTS'], commands: ['REVIEW_REQUEST_DECIDE'] }),
   s({ code: 'MH-M19', name: 'Danh sách ngoại lệ', channels: ['MOBILE'], roles: ['PROJECT_MANAGER', 'COORDINATOR', 'CREW_LEADER'], fr: ['FR-24'], route: '/m/p/[projectId]/exceptions', queries: ['EXCEPTIONS'], commands: ['EXCEPTION_DECIDE'] }),
   s({ code: 'MH-M20', name: 'Mục chờ gửi', channels: ['MOBILE'], roles: ['CREW_LEADER', 'QC'], fr: ['FR-53'], route: '/m/outbox', queries: [], commands: [] }),
 ] as const satisfies readonly ScreenDef[];
@@ -154,6 +154,7 @@ export const WEB_MENU: Record<Exclude<Role, 'CREW_LEADER'>, { label: string; scr
 export const MOBILE_TABS: Record<Exclude<Role, 'ADMIN'>, { label: string; screen: ScreenCode }[]> = {
   CREW_LEADER: [
     { label: 'Công việc', screen: 'MH-M01' },
+    { label: 'Yêu cầu xem xét', screen: 'MH-M18' },
     { label: 'Ngoại lệ', screen: 'MH-M19' },
     { label: 'Vướng mắc', screen: 'MH-M10' },
     { label: 'Tổ của tôi', screen: 'MH-M12' },

@@ -23,7 +23,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | FR-17 | `TASK_CREATE`, `TASK_SET_PREDECESSORS` | `TASK`, `TASK_PREDECESSOR_OPTIONS` | MH-W13, MH-W14 | TC-17 (`apps/api/src/test/tc-17.test.ts`) |
 | FR-18 | `TASK_ASSIGN`, `REVIEW_REQUEST_DECIDE`, `TASK_REVOKE` | `CREW_LOAD` | MH-W15 | TC-18 (`apps/api/src/test/tc-18.test.ts`) |
 | FR-19 | `TASK_ACCEPT` | `CATALOG_VERSION`, `MY_CREW_TASKS`, `TASK` | MH-M01, MH-M02 | TC-19 (`apps/api/src/test/tc-19.test.ts`) |
-| FR-20 | `REVIEW_REQUEST_CREATE`, `REVIEW_REQUEST_WITHDRAW` | — | MH-M01, MH-M02, MH-M09 | TC-20 (`apps/api/src/test/tc-20.test.ts`) |
+| FR-20 | `REVIEW_REQUEST_CREATE`, `REVIEW_REQUEST_WITHDRAW` | `REVIEW_REQUESTS` | MH-M01, MH-M02, MH-M09, MH-M18 | TC-20 (`apps/api/src/test/tc-20.test.ts`) |
 | FR-21 | `REVIEW_REQUEST_DECIDE`, `TASK_REVOKE` | `REVIEW_REQUESTS` | MH-W16, MH-W17, MH-M18 | TC-21 (`apps/api/src/test/tc-21.test.ts`) |
 | FR-22 | `CHECKLIST_SAVE` | `TASK_START_BLOCKERS` | MH-M03 | TC-22 (`apps/api/src/test/tc-22.test.ts`) |
 | FR-23 | `INSPECTION_REQUEST_BEFORE`, `INSPECTION_REQUEST_WITHDRAW` | — | MH-M03, MH-M07 | TC-23 (`apps/api/src/test/tc-23.test.ts`) |
@@ -149,6 +149,6 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | MH-M15 | Chụp ảnh kiểm | M | QC | `/m/inspection-requests/[requestId]/camera` |  | PHOTO_UPLOAD |
 | MH-M16 | Tổng quan (Mobile) | M | QLDA, ĐPV, QC | `/m/p/[projectId]/overview` | OVERVIEW, PROJECT_STRUCTURE |  |
 | MH-M17 | Theo dõi Công việc (Mobile) | M | ĐPV, QLDA | `/m/p/[projectId]/tasks` | TASK_TRACKING, PROJECT_STRUCTURE |  |
-| MH-M18 | Xét yêu cầu xem xét | M | ĐPV | `/m/p/[projectId]/review-requests` | REVIEW_REQUESTS | REVIEW_REQUEST_DECIDE |
+| MH-M18 | Yêu cầu xem xét | M | ĐPV, TT | `/m/p/[projectId]/review-requests` | REVIEW_REQUESTS | REVIEW_REQUEST_DECIDE |
 | MH-M19 | Danh sách ngoại lệ | M | QLDA, ĐPV, TT | `/m/p/[projectId]/exceptions` | EXCEPTIONS | EXCEPTION_DECIDE |
 | MH-M20 | Mục chờ gửi | M | TT, QC | `/m/outbox` |  |  |

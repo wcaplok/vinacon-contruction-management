@@ -5,21 +5,24 @@ import {
   REVIEW_DECISION_LABEL,
   REVIEW_DECISIONS,
   REVIEW_PROPOSAL_LABEL,
-    REVIEW_REASON_LABEL,
-    REVIEW_STATUSES,
+  REVIEW_REASON_LABEL,
+  REVIEW_STATUSES,
   REVIEW_STATUS_LABEL,
+  LIST_VIEWS,
+  LIST_VIEW_LABEL,
   SCREENS,
   TASK_STATUS_LABEL,
   WARNING_LABEL,
   reviewRequestRowSchema,
   taskDetailSchema,
   type ReviewDecision,
+  type ListView,
 } from '@vinacon/shared';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
-import { fmtDate } from '../../../../src/format';
+import { fmtDate, fmtDateTime } from '../../../../src/format';
 import { Button } from '../../../../src/ui/Button';
 import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
 import { DateField } from '../../../../src/ui/DateField';
@@ -31,9 +34,9 @@ export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W17')!;
 const rowsSchema = z.array(reviewRequestRowSchema);
 const crewOptionsSchema = z.array(z.object({ crewId: z.number(), code: z.string(), name: z.string() }));
 type ReviewRow = z.infer<typeof reviewRequestRowSchema>;
-type ReviewStatus = ReviewRow['status'];
+type ReviewView = Exclude<ListView, typeof LIST_VIEWS[2]>;
 
-const statuses: ReviewStatus[] = [...REVIEW_STATUSES];
+const views: ReviewView[] = [LIST_VIEWS[0], LIST_VIEWS[1]];
 const keepDecision = REVIEW_DECISIONS[0];
 const rescheduleDecision = REVIEW_DECISIONS[1];
 const revokeDecision = REVIEW_DECISIONS[2];
@@ -48,7 +51,7 @@ export default function ReviewRequestsScreen() {
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const canCoordinate = Boolean(project?.roles.includes('COORDINATOR')) && me?.channel === 'WEB';
-  const [status, setStatus] = useState<ReviewStatus>(REVIEW_STATUSES[0]);
+  const [view, setView] = useState<ReviewView>(LIST_VIEWS[0]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [decision, setDecision] = useState<ReviewDecision>(keepDecision);
   const [response, setResponse] = useState('');
@@ -58,7 +61,7 @@ export default function ReviewRequestsScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  const requestsQuery = useQ('REVIEW_REQUESTS', { projectId, status }, { enabled: projectId > 0 && canCoordinate });
+  const requestsQuery = useQ('REVIEW_REQUESTS', { projectId, view }, { enabled: projectId > 0 && canCoordinate });
   const parsedRows = rowsSchema.safeParse(requestsQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
   const selected = rows.find((row) => row.id === selectedId) ?? null;
@@ -97,8 +100,8 @@ export default function ReviewRequestsScreen() {
     setDueDate(task.dueDate);
   }, [task?.id, task?.plannedStartDate, task?.dueDate]);
 
-  function changeStatus(value: string) {
-    setStatus(value as ReviewStatus);
+  function changeView(value: ReviewView) {
+    setView(value);
     setSelectedId(null);
     setMessage(null);
   }
@@ -132,13 +135,19 @@ export default function ReviewRequestsScreen() {
   }
 
   const columns: DataColumn<ReviewRow>[] = [
-    { key: 'task', label: 'Công việc', width: 174, sortValue: (row) => row.taskCode,
+    { key: 'task', label: 'Công việc', width: 190, sortValue: (row) => row.taskCode,
       render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.taskCode} {row.taskName}</Text> },
-    { key: 'crew', label: 'Tổ', width: 104, sortValue: (row) => row.crewName,
+    { key: 'crew', label: 'Tổ', width: 110, sortValue: (row) => row.crewName,
       render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.crewName}</Text> },
-    { key: 'reason', label: 'Lý do', width: 104, sortValue: (row) => REVIEW_REASON_LABEL[row.reasonCode],
+    { key: 'reason', label: 'Lý do', width: 110, sortValue: (row) => REVIEW_REASON_LABEL[row.reasonCode],
       render: (row) => <Text numberOfLines={2} style={styles.cell}>{REVIEW_REASON_LABEL[row.reasonCode]}</Text> },
-    { key: 'status', label: 'Trạng thái', width: 92, sortValue: (row) => row.overdue ? WARNING_LABEL.OVERDUE : REVIEW_STATUS_LABEL[row.status],
+    { key: 'proposal', label: 'Đề xuất', width: 120, sortValue: (row) => row.proposal ? REVIEW_PROPOSAL_LABEL[row.proposal] : '',
+      render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.proposal ? REVIEW_PROPOSAL_LABEL[row.proposal] : '—'}</Text> },
+    { key: 'requester', label: 'Người gửi', width: 130, sortValue: (row) => row.requestedByName,
+      render: (row) => <Text numberOfLines={2} style={styles.cell}>{row.requestedByName}</Text> },
+    { key: 'requestedAt', label: 'Thời điểm gửi', width: 145, sortValue: (row) => row.requestedAt,
+      render: (row) => <Text style={styles.cell}>{fmtDateTime(row.requestedAt)}</Text> },
+    { key: 'status', label: 'Trạng thái', width: 100, sortValue: (row) => row.overdue ? WARNING_LABEL.OVERDUE : REVIEW_STATUS_LABEL[row.status],
       render: (row) => <Text style={[styles.status, row.overdue && styles.overdue]}>{row.overdue ? WARNING_LABEL.OVERDUE : REVIEW_STATUS_LABEL[row.status]}</Text> },
   ];
 
@@ -155,20 +164,20 @@ export default function ReviewRequestsScreen() {
         <View style={[styles.layout, narrow && styles.layoutNarrow]}>
           <View style={[styles.listPanel, narrow && styles.panelNarrow]}>
             <View style={styles.statusTabs} accessibilityRole="tablist">
-              {statuses.map((item) => (
-                <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: status === item }} onPress={() => changeStatus(item)} style={[styles.statusTab, status === item && styles.statusTabSelected]}>
-                  <Text style={[styles.statusTabText, status === item && styles.statusTabTextSelected]}>{REVIEW_STATUS_LABEL[item]}</Text>
+              {views.map((item) => (
+                <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: view === item }} onPress={() => changeView(item)} style={[styles.statusTab, view === item && styles.statusTabSelected]}>
+                  <Text style={[styles.statusTabText, view === item && styles.statusTabTextSelected]}>{LIST_VIEW_LABEL[item]}</Text>
                 </Pressable>
               ))}
             </View>
           <DataTable
             columns={columns}
             rows={rows}
-              tableWidth={474}
+              tableWidth={895}
             getRowKey={(row) => row.id}
             getRowBackgroundColor={(row) => row.id === selectedId ? '#EFF6FF' : undefined}
             onRowPress={(row) => { setSelectedId(row.id); setMessage(null); }}
-            emptyLabel="Không có yêu cầu ở trạng thái này."
+            emptyLabel={view === LIST_VIEWS[0] ? 'Không có yêu cầu cần xử lý.' : 'Chưa có yêu cầu đã xử lý.'}
           />
         </View>
 
@@ -180,13 +189,28 @@ export default function ReviewRequestsScreen() {
               </View>
               <Text style={styles.taskName}>{selected.taskCode} {selected.taskName}</Text>
               <View style={styles.summaryCard}>
-                  <Info label="Người gửi" value={task?.assignment?.leaderName ? `${task.assignment.leaderName} · Tổ trưởng` : `Tổ trưởng · ${selected.crewName}`} />
+                <Info label="Tổ gửi" value={selected.crewName} />
+                <Info label="Người gửi" value={selected.requestedByName} />
+                <Info label="Thời điểm gửi" value={fmtDateTime(selected.requestedAt)} />
                 <Info label="Lý do" value={REVIEW_REASON_LABEL[selected.reasonCode]} />
                 <Info label="Đề xuất" value={selected.proposal ? REVIEW_PROPOSAL_LABEL[selected.proposal] : '—'} />
                 <Info label="Ghi chú" value={selected.note || '—'} />
                 <Info label="Lịch hiện tại" value={task ? `${fmtDate(task.plannedStartDate)} – ${fmtDate(task.effectiveDueDate)}${task.plannedQuantity !== null && task.unit ? ` · ${task.plannedQuantity.toLocaleString('vi-VN')} ${task.unit}` : ''}` : taskQuery.isLoading ? 'Đang tải…' : '—'} />
                 <Info label="Trạng thái Công việc" value={task ? TASK_STATUS_LABEL[task.status] : '—'} />
               </View>
+
+              {selected.status === REVIEW_STATUSES[1] ? <View style={styles.summaryCard}>
+                <Text style={styles.sectionTitle}>Kết quả xem xét</Text>
+                <Info label="Quyết định" value={selected.decision ? REVIEW_DECISION_LABEL[selected.decision] : '—'} />
+                <Info label="Phản hồi" value={selected.response || '—'} />
+                <Info label="Người quyết định" value={selected.decidedByName || '—'} />
+                <Info label="Thời điểm xét" value={selected.decidedAt ? fmtDateTime(selected.decidedAt) : '—'} />
+              </View> : null}
+              {selected.status === REVIEW_STATUSES[2] ? <View style={styles.summaryCard}>
+                <Text style={styles.sectionTitle}>Thông tin rút yêu cầu</Text>
+                <Info label="Lý do rút" value={selected.withdrawReason || '—'} />
+                <Info label="Thời điểm rút" value={selected.withdrawnAt ? fmtDateTime(selected.withdrawnAt) : '—'} />
+              </View> : null}
 
               {selected.status === REVIEW_STATUSES[0] ? <>
                 <Text style={styles.sectionTitle}>Quyết định</Text>

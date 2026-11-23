@@ -294,8 +294,8 @@ async function prepare(suffix: string) {
 
   const workTypeRes = await cmd<{ ok: true; id: number }>(qc, 'WORK_TYPE_CREATE', {
     projectId,
-    code: `TC22-${suffix}`,
-    name: 'Loại công việc kiểm chứng rà điều kiện FR-22',
+    code: `BT-NEN-${suffix}`,
+    name: 'Đổ bê tông nền',
   });
   expect(workTypeRes.response.status).toBe(200);
   const draftRes = await cmd<{ ok: true; id: number }>(qc, 'CATALOG_DRAFT_CREATE', { workTypeId: workTypeRes.body.id });
@@ -304,7 +304,7 @@ async function prepare(suffix: string) {
     (
       await cmd(qc, 'CATALOG_DRAFT_SAVE', {
         versionId: draftRes.body.id,
-        changeNote: 'Đủ 6 nhóm checklist và mốc BEFORE phục vụ TC-22',
+        changeNote: 'Bổ sung checklist và mốc kiểm trước thi công.',
         checklistItems: [
           { group: 'SITE', content: 'Mặt bằng đã bàn giao sạch', isMandatory: true },
           { group: 'MATERIAL', content: 'Vật tư tập kết đúng chủng loại', isMandatory: true },

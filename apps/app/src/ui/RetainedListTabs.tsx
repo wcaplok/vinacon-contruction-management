@@ -7,11 +7,13 @@ export function RetainedListTabs({
   counts,
   onChange,
   taskLabels = false,
+  variant = 'scroll',
 }: {
   value: ListView;
   counts?: ListViewCounts;
   onChange(view: ListView): void;
   taskLabels?: boolean;
+  variant?: 'scroll' | 'wrap';
 }) {
   const labels = taskLabels ? TASK_LIST_VIEW_LABEL : LIST_VIEW_LABEL;
   const items: Array<{ view: ListView; count: number | undefined }> = [
@@ -19,6 +21,22 @@ export function RetainedListTabs({
     { view: 'PROCESSED', count: counts?.processed },
     { view: 'ALL', count: counts?.total },
   ];
+
+  const tabs = items.map(({ view, count }) => (
+    <Pressable
+      key={view}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: value === view }}
+      onPress={() => onChange(view)}
+      style={[styles.tab, variant === 'wrap' && styles.wrappedTab, value === view && styles.selected]}
+    >
+      <Text style={[styles.label, variant === 'wrap' && styles.wrappedLabel, value === view && styles.selectedLabel]}>{labels[view]}{count === undefined ? '' : ` (${count})`}</Text>
+    </Pressable>
+  ));
+
+  if (variant === 'wrap') {
+    return <View style={styles.wrappedRow} accessibilityRole="tablist">{tabs}</View>;
+  }
 
   return (
     <ScrollView
@@ -28,17 +46,7 @@ export function RetainedListTabs({
       contentContainerStyle={styles.row}
       accessibilityRole="tablist"
     >
-      {items.map(({ view, count }) => (
-        <Pressable
-          key={view}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: value === view }}
-          onPress={() => onChange(view)}
-          style={[styles.tab, value === view && styles.selected]}
-        >
-          <Text style={[styles.label, value === view && styles.selectedLabel]}>{labels[view]}{count === undefined ? '' : ` (${count})`}</Text>
-        </Pressable>
-      ))}
+      {tabs}
     </ScrollView>
   );
 }
@@ -70,6 +78,9 @@ const styles = StyleSheet.create({
   selected: { borderColor: color.primary, backgroundColor: color.primaryLight },
   label: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '500' },
   selectedLabel: { color: color.primary, fontWeight: '700' },
+  wrappedRow: { width: '100%', minWidth: 0, flexDirection: 'row', alignItems: 'stretch', gap: 4, padding: 4, borderRadius: 8, backgroundColor: '#F3F4F6' },
+  wrappedTab: { flex: 1, minWidth: 0, minHeight: 40, alignItems: 'center', paddingHorizontal: 4, paddingVertical: 4, borderColor: 'transparent', borderRadius: 6, backgroundColor: 'transparent' },
+  wrappedLabel: { flexShrink: 1, textAlign: 'center', fontSize: 12, lineHeight: 16 },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 12, borderRadius: 8, backgroundColor: color.primaryLight },
   hintText: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   hintLink: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '700' },

@@ -909,7 +909,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 
 function completeBlockerMessage(blockers: readonly Blocker[], fallback: string): string {
   if (blockers.some((blocker) => blocker.kind === 'SELF_CONFIRM')) {
-    return 'Bạn đang là Tổ trưởng của Tổ thực hiện; Điều phối viên khác cần xác nhận Hoàn tất (RL-05).';
+    return 'Bạn là Tổ trưởng của Tổ thực hiện; Điều phối viên khác cần xác nhận Hoàn tất.';
   }
   const issueCount = blockers.filter((blocker) => blocker.kind === 'OPEN_ISSUE').length;
   const supplementaryCount = blockers.filter((blocker) => blocker.kind === 'SUPPLEMENTARY_REQUEST').length;

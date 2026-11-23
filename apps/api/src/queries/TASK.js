@@ -457,7 +457,7 @@ export const TASK = async (ctx, params) => {
                 : !projectActive
                     ? 'Chỉ thao tác khi dự án Đang thực hiện.'
                     : !areaHasCoordinator
-                        ? 'Khu vực không còn Điều phối viên phụ trách; phân người trước (FR-43 (4))'
+                        ? 'Khu vực không còn Điều phối viên phụ trách; hãy phân người phụ trách trước.'
                         : null;
             const ready = (rule.action !== 'START' && rule.action !== 'CONFIRM_COMPLETE') || blockers.length === 0;
             const selfConfirm = rule.action === 'CONFIRM_COMPLETE'
@@ -477,7 +477,7 @@ export const TASK = async (ctx, params) => {
                         ? 'Chỉ thao tác khi dự án Đang thực hiện.'
                         : !ready && rule.action === 'CONFIRM_COMPLETE'
                             ? selfConfirm
-                                ? 'Bạn đang là Tổ trưởng của Tổ thực hiện; không tự xác nhận Hoàn tất (RL-05).'
+                                ? 'Bạn đang là Tổ trưởng của Tổ thực hiện; không tự xác nhận Hoàn tất.'
                                 : `Còn ${blockers.length} mục phải xử lý trước`
                             : !ready ? `Còn ${blockers.length} điều kiện chưa đủ` : null,
                 blockers,

@@ -6,6 +6,14 @@ export interface CatalogVersionSummary {
   status: CatalogStatus;
 }
 
+const internalReferencePattern = /\b(?:TC|FR|RL|NFR|GD|TP|PH|MH|QT|DM|DP)\s*[-–]?\s*\d+\b/i;
+
+export function catalogNoteForDisplay(note: string | null): string | null {
+  const trimmed = note?.trim();
+  if (!trimmed || internalReferencePattern.test(trimmed)) return null;
+  return trimmed;
+}
+
 export function catalogVersionCounts(versions: readonly CatalogVersionSummary[]): ListViewCounts {
   const processed = versions.filter((version) => version.status === 'SUPERSEDED').length;
   return { open: versions.length - processed, processed, total: versions.length };

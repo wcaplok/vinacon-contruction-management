@@ -33,6 +33,33 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
+      - name: Dọn tài nguyên runner không dùng cho APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Dung lượng trước khi dọn:"
+          df -h "$GITHUB_WORKSPACE" /tmp
+
+          sudo rm -rf \
+            /usr/local/lib/android/sdk/system-images \
+            /usr/local/lib/android/sdk/emulator \
+            /usr/share/dotnet \
+            /usr/share/swift \
+            /opt/ghc \
+            /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL
+
+          if [[ -n "${ANDROID_HOME:-}" && -n "${ANDROID_NDK_HOME:-}" ]]; then
+            for ndk_path in "$ANDROID_HOME"/ndk/*; do
+              [[ -d "$ndk_path" ]] || continue
+              [[ "$ndk_path" == "$ANDROID_NDK_HOME" ]] || sudo rm -rf "$ndk_path"
+            done
+          fi
+
+          sudo apt-get clean
+          echo "Dung lượng sau khi dọn:"
+          df -h "$GITHUB_WORKSPACE" /tmp
+
       - name: Kiểm tra nhánh và phiên bản phát hành
         id: release
         env:
@@ -62,6 +89,17 @@ jobs:
 
       - name: Cài dependency của app
         run: pnpm install --frozen-lockfile --filter @vinacon/app... --child-concurrency=1 --network-concurrency=1
+
+      - name: Kiểm tra dung lượng trước khi biên dịch
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$GITHUB_WORKSPACE" /tmp
+          available_kb="$(df --output=avail "$GITHUB_WORKSPACE" | tail -n 1 | tr -d '[:space:]')"
+          if (( available_kb < 8 * 1024 * 1024 )); then
+            echo "::error::Runner còn dưới 8 GB dung lượng trống sau khi cài dependency; dừng trước khi bắt đầu build tốn thời gian."
+            exit 1
+          fi
 
       - name: Dựng APK bằng EAS local trên GitHub runner
         working-directory: apps/app

@@ -31,6 +31,12 @@ const issueDetailSchema = issueSchema.extend({
   })),
 });
 type IssueHistory = z.infer<typeof issueDetailSchema>['history'];
+
+function issueTotal(data: unknown): number | undefined {
+  const parsed = issuePageSchema.safeParse(data);
+  return parsed.success ? parsed.data.total : undefined;
+}
+
 export default function MobileIssuesScreen() {
   const { projectId: rawProjectId, issueId: rawIssueId, ids: rawIds, level: rawLevel, taskId: rawTaskId } = useLocalSearchParams<{ projectId: string; issueId?: string | string[]; ids?: string | string[]; level?: string | string[]; taskId?: string | string[] }>();
   const projectId = Number(rawProjectId);
@@ -71,11 +77,11 @@ export default function MobileIssuesScreen() {
     ...(hasIssueIds ? { ids: linkedIds } : {}),
     ...(linkedTaskId !== null ? { taskId: linkedTaskId } : {}),
   }, { enabled: validProjectId && allowedRole && me?.channel === 'MOBILE' });
+  // Số lượng theo trạng thái là tổng độc lập với bộ lọc người liên quan bên dưới.
   const issueCountBase = {
     projectId,
     page: 1,
     pageSize: 1,
-    ...(tab === 'ALL' || hasIssueIds || linkedLevel ? {} : { mine: tab }),
     ...(linkedLevel ? { level: linkedLevel } : {}),
     ...(hasIssueIds ? { ids: linkedIds } : {}),
     ...(linkedTaskId !== null ? { taskId: linkedTaskId } : {}),
@@ -83,13 +89,21 @@ export default function MobileIssuesScreen() {
   const openIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'OPEN' }, { enabled: validProjectId && allowedRole && me?.channel === 'MOBILE' });
   const processedIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'PROCESSED' }, { enabled: validProjectId && allowedRole && me?.channel === 'MOBILE' });
   const allIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'ALL' }, { enabled: validProjectId && allowedRole && me?.channel === 'MOBILE' });
+  const handlingIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view, mine: 'HANDLING' }, { enabled: validProjectId && allowedRole && me?.channel === 'MOBILE' });
+  const reportedIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view, mine: 'REPORTED' }, { enabled: validProjectId && allowedRole && me?.channel === 'MOBILE' });
   const parsed = issuePageSchema.safeParse(query.data);
   const issues = parsed.success ? parsed.data.items : [];
   const total = parsed.success ? parsed.data.total : 0;
   const issueViewCounts = {
-    open: issuePageSchema.safeParse(openIssueCountQuery.data).success ? issuePageSchema.parse(openIssueCountQuery.data).total : 0,
-    processed: issuePageSchema.safeParse(processedIssueCountQuery.data).success ? issuePageSchema.parse(processedIssueCountQuery.data).total : 0,
-    total: issuePageSchema.safeParse(allIssueCountQuery.data).success ? issuePageSchema.parse(allIssueCountQuery.data).total : 0,
+    open: issueTotal(openIssueCountQuery.data),
+    processed: issueTotal(processedIssueCountQuery.data),
+    total: issueTotal(allIssueCountQuery.data),
+  };
+  const selectedViewTotal = view === 'OPEN' ? issueViewCounts.open : view === 'PROCESSED' ? issueViewCounts.processed : issueViewCounts.total;
+  const issueMineCounts = {
+    HANDLING: issueTotal(handlingIssueCountQuery.data),
+    REPORTED: issueTotal(reportedIssueCountQuery.data),
+    ALL: selectedViewTotal,
   };
   const detailQuery = useQ('ISSUE', { issueId: selectedId ?? 0 }, { enabled: selectedId !== null });
   const parsedDetail = issueDetailSchema.safeParse(detailQuery.data);
@@ -229,7 +243,7 @@ export default function MobileIssuesScreen() {
             <Text numberOfLines={1} style={styles.subtitle}>{project?.name ?? 'Dự án'}</Text>
           </View>
         </View>
-        <IssueListFilters view={view} counts={issueViewCounts} mine={tab} onViewChange={setView} onMineChange={setTab} />
+        <IssueListFilters view={view} counts={issueViewCounts} mineCounts={issueMineCounts} mine={tab} onViewChange={setView} onMineChange={setTab} />
         <ScrollView style={styles.scroll} contentContainerStyle={styles.listContent}>
           {query.error ? <Text accessibilityRole="alert" style={styles.error}>{query.error instanceof Error ? query.error.message : 'Không tải được danh sách vướng mắc.'}</Text> : null}
           {query.isLoading ? <ActivityIndicator color={color.primary} /> : null}

@@ -36,6 +36,11 @@ const issueDetailSchema = issueSchema.extend({
 const taskPageSchema = z.object({ items: z.array(taskCardSchema), total: z.number() });
 type IssueHistory = z.infer<typeof issueDetailSchema>['history'];
 
+function issueTotal(data: unknown): number | undefined {
+  const parsed = issuePageSchema.safeParse(data);
+  return parsed.success ? parsed.data.total : undefined;
+}
+
 export default function WebIssuesScreen() {
   const { projectId: rawProjectId, taskId: rawTaskId, create: rawCreate, issueId: rawIssueId, ids: rawIds, level: rawLevel } = useLocalSearchParams<{ projectId: string; taskId?: string | string[]; create?: string | string[]; issueId?: string | string[]; ids?: string | string[]; level?: string | string[] }>();
   const projectId = Number(rawProjectId);
@@ -93,11 +98,11 @@ export default function WebIssuesScreen() {
       ...(hasIssueIds ? { ids: linkedIds } : {}),
       }), [projectId, page, view, mine, linkedTaskId, linkedLevel, hasIssueIds, linkedIds]);
   const issuesQuery = useQ('ISSUES', issueParams, { allPages: sort !== null, enabled: validProjectId && canManage });
+  // Số lượng theo trạng thái là tổng độc lập với bộ lọc người liên quan bên dưới.
   const issueCountBase = {
     projectId,
     page: 1,
     pageSize: 1,
-    ...(mine !== 'ALL' ? { mine } : {}),
     ...(linkedTaskId && Number.isSafeInteger(linkedTaskId) && linkedTaskId > 0 ? { taskId: linkedTaskId } : {}),
     ...(linkedLevel ? { level: linkedLevel } : {}),
     ...(hasIssueIds ? { ids: linkedIds } : {}),
@@ -105,13 +110,21 @@ export default function WebIssuesScreen() {
   const openIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'OPEN' }, { enabled: validProjectId && canManage });
   const processedIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'PROCESSED' }, { enabled: validProjectId && canManage });
   const allIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'ALL' }, { enabled: validProjectId && canManage });
+  const handlingIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view, mine: 'HANDLING' }, { enabled: validProjectId && canManage });
+  const reportedIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view, mine: 'REPORTED' }, { enabled: validProjectId && canManage });
   const parsedIssues = issuePageSchema.safeParse(issuesQuery.data);
   const issues = parsedIssues.success ? parsedIssues.data.items : [];
   const total = parsedIssues.success ? parsedIssues.data.total : 0;
   const issueViewCounts = {
-    open: issuePageSchema.safeParse(openIssueCountQuery.data).success ? issuePageSchema.parse(openIssueCountQuery.data).total : 0,
-    processed: issuePageSchema.safeParse(processedIssueCountQuery.data).success ? issuePageSchema.parse(processedIssueCountQuery.data).total : 0,
-    total: issuePageSchema.safeParse(allIssueCountQuery.data).success ? issuePageSchema.parse(allIssueCountQuery.data).total : 0,
+    open: issueTotal(openIssueCountQuery.data),
+    processed: issueTotal(processedIssueCountQuery.data),
+    total: issueTotal(allIssueCountQuery.data),
+  };
+  const selectedViewTotal = view === 'OPEN' ? issueViewCounts.open : view === 'PROCESSED' ? issueViewCounts.processed : issueViewCounts.total;
+  const issueMineCounts = {
+    HANDLING: issueTotal(handlingIssueCountQuery.data),
+    REPORTED: issueTotal(reportedIssueCountQuery.data),
+    ALL: selectedViewTotal,
   };
   const selectedIssueQuery = useQ('ISSUE', { issueId: selectedId ?? 0 }, { enabled: selectedId !== null });
   const parsedSelectedIssue = issueDetailSchema.safeParse(selectedIssueQuery.data);
@@ -317,7 +330,7 @@ export default function WebIssuesScreen() {
           showsVerticalScrollIndicator={narrow}
         >
         <View style={[styles.listPanel, narrow && styles.listPanelNarrow]}>
-          <IssueListFilters view={view} counts={issueViewCounts} mine={mine} onViewChange={changeView} onMineChange={changeFilter} />
+          <IssueListFilters view={view} counts={issueViewCounts} mineCounts={issueMineCounts} mine={mine} onViewChange={changeView} onMineChange={changeFilter} />
           {issuesQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
           <ScrollView style={styles.tableScroll}>
             <DataTable

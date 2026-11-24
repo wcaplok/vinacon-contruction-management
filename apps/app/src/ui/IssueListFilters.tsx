@@ -13,12 +13,14 @@ const mineFilters: Array<{ value: IssueMineFilter; label: string }> = [
 export function IssueListFilters({
   view,
   counts,
+  mineCounts,
   mine,
   onViewChange,
   onMineChange,
 }: {
   view: ListView;
-  counts?: ListViewCounts;
+  counts?: Partial<ListViewCounts>;
+  mineCounts?: Partial<Record<IssueMineFilter, number>>;
   mine: IssueMineFilter;
   onViewChange(view: ListView): void;
   onMineChange(mine: IssueMineFilter): void;
@@ -32,31 +34,38 @@ export function IssueListFilters({
       accessibilityLabel="Bộ lọc vướng mắc"
     >
       <View style={styles.group} accessibilityRole="tablist" accessibilityLabel="Trạng thái">
-        {LIST_VIEWS.map((value) => (
-          <Pressable
-            key={value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: view === value }}
-            onPress={() => onViewChange(value)}
-            style={[styles.tab, view === value && styles.selected]}
-          >
-            <Text style={[styles.label, view === value && styles.selectedLabel]}>{LIST_VIEW_LABEL[value]}{counts ? ` (${counts[value === 'OPEN' ? 'open' : value === 'PROCESSED' ? 'processed' : 'total']})` : ''}</Text>
-          </Pressable>
-        ))}
+        {LIST_VIEWS.map((value) => {
+          const countKey = value === 'OPEN' ? 'open' : value === 'PROCESSED' ? 'processed' : 'total';
+          const count = counts?.[countKey];
+          return (
+            <Pressable
+              key={value}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: view === value }}
+              onPress={() => onViewChange(value)}
+              style={[styles.tab, view === value && styles.selected]}
+            >
+              <Text style={[styles.label, view === value && styles.selectedLabel]}>{LIST_VIEW_LABEL[value]}{count === undefined ? '' : ` (${count})`}</Text>
+            </Pressable>
+          );
+        })}
       </View>
       <View style={styles.divider} accessible={false} />
       <View style={styles.group} accessibilityRole="tablist" accessibilityLabel="Người liên quan">
-        {mineFilters.map(({ value, label }) => (
-          <Pressable
-            key={value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: mine === value }}
-            onPress={() => onMineChange(value)}
-            style={[styles.tab, mine === value && styles.selected]}
-          >
-            <Text style={[styles.label, mine === value && styles.selectedLabel]}>{label}</Text>
-          </Pressable>
-        ))}
+        {mineFilters.map(({ value, label }) => {
+          const count = mineCounts?.[value];
+          return (
+            <Pressable
+              key={value}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mine === value }}
+              onPress={() => onMineChange(value)}
+              style={[styles.tab, mine === value && styles.selected]}
+            >
+              <Text style={[styles.label, mine === value && styles.selectedLabel]}>{label}{count === undefined ? '' : ` (${count})`}</Text>
+            </Pressable>
+          );
+        })}
       </View>
     </ScrollView>
   );

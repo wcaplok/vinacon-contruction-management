@@ -354,40 +354,45 @@ export default function NotificationsScreen() {
                   {notificationGroups.map((group) => (
                     <View key={group.title}>
                       <Text style={styles.groupTitle}>{group.title}</Text>
-                      {group.items.map((item) => {
+                      {group.items.map((item, index) => {
                         const unread = item.readAt === null;
                         const itemDate = fmtRelativeTime(item.createdAt, now);
                         return (
-                          <NotificationFeedRow
-                            key={item.id}
-                            accessibilityLabel={`${item.projectName ?? 'Thông báo hệ thống'}, ${fmtNotificationDateTime(item.createdAt)}. ${item.content}${unread ? '. Chưa đọc' : ''}`}
-                            mobile={mobile}
-                            busy={openingId !== null || markingId !== null}
-                            opening={openingId === item.id}
-                            selected={unavailableId === item.id}
-                            unread={unread}
-                            tooltipText={fmtNotificationDateTime(item.createdAt)}
-                            rowStyle={[styles.row, mobile && styles.rowMobile, unread && (mobile ? styles.rowUnreadMobile : styles.rowUnread)]}
-                            openingStyle={styles.rowOpening}
-                            onOpen={() => void openNotification(item.id)}
-                            onMarkRead={() => markNotificationRead(item.id)}
-                          >
-                            <View style={[styles.rowContent, mobile && styles.rowContentMobile]}>
-                              {unread ? (
-                                <Text style={[styles.unreadLabel, mobile && styles.unreadLabelMobile]}>● Chưa đọc</Text>
-                              ) : null}
-                              <Text style={[styles.body, mobile && styles.bodyMobile, unread && styles.unreadText, mobile && unread && styles.unreadTextMobile]}>
-                                {item.content}
-                              </Text>
-                              <Text
-                                numberOfLines={mobile ? undefined : 1}
-                                style={[styles.projectName, mobile && styles.mobileFooter]}
-                              >
-                                {`${item.projectName ?? 'Thông báo hệ thống'} · ${itemDate}`}
-                              </Text>
-                            </View>
-                            {openingId === item.id ? <Text style={styles.opening}>…</Text> : null}
-                          </NotificationFeedRow>
+                          <View key={item.id} style={mobile && index < group.items.length - 1 ? styles.rowMobileSeparated : undefined}>
+                            <NotificationFeedRow
+                              accessibilityLabel={`${item.projectName ?? 'Thông báo hệ thống'}, ${fmtNotificationDateTime(item.createdAt)}. ${item.content}${unread ? '. Chưa đọc' : ''}`}
+                              mobile={mobile}
+                              busy={openingId !== null || markingId !== null}
+                              opening={openingId === item.id}
+                              selected={unavailableId === item.id}
+                              unread={unread}
+                              tooltipText={fmtNotificationDateTime(item.createdAt)}
+                              rowStyle={[
+                                styles.row,
+                                mobile && styles.rowMobile,
+                                unread && (mobile ? styles.rowUnreadMobile : styles.rowUnread),
+                              ]}
+                              openingStyle={styles.rowOpening}
+                              onOpen={() => void openNotification(item.id)}
+                              onMarkRead={() => markNotificationRead(item.id)}
+                            >
+                              <View style={[styles.rowContent, mobile && styles.rowContentMobile]}>
+                                {unread ? (
+                                  <Text style={[styles.unreadLabel, mobile && styles.unreadLabelMobile]}>● Chưa đọc</Text>
+                                ) : null}
+                                <Text style={[styles.body, mobile && styles.bodyMobile, unread && styles.unreadText, mobile && unread && styles.unreadTextMobile]}>
+                                  {item.content}
+                                </Text>
+                                <Text
+                                  numberOfLines={mobile ? undefined : 1}
+                                  style={[styles.projectName, mobile && styles.mobileFooter]}
+                                >
+                                  {`${item.projectName ?? 'Thông báo hệ thống'} · ${itemDate}`}
+                                </Text>
+                              </View>
+                              {openingId === item.id ? <Text style={styles.opening}>…</Text> : null}
+                            </NotificationFeedRow>
+                          </View>
                         );
                       })}
                     </View>
@@ -543,7 +548,7 @@ const styles = StyleSheet.create({
     filtersRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: color.border, backgroundColor: color.bg },
     filtersRowMobile: { paddingHorizontal: 8 },
     filterTabs: { flexDirection: 'row', gap: 4, paddingHorizontal: 8 },
-    filterTabsMobile: { paddingHorizontal: 12 },
+    filterTabsMobile: { paddingHorizontal: 0 },
     filterTab: { minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderBottomWidth: 2, borderBottomColor: 'transparent' },
     filterTabSelected: { borderBottomColor: color.primary },
     filterTabText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
@@ -573,11 +578,12 @@ const styles = StyleSheet.create({
     backText: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '600' },
     listScroll: { flex: 1, minHeight: 0 },
     listContent: { gap: 0, padding: 0, paddingBottom: 0 },
-    listContentMobile: { gap: 12, padding: 16, paddingBottom: 20 },
+    listContentMobile: { gap: 12, paddingHorizontal: 8, paddingTop: 12, paddingBottom: 20, alignItems: 'stretch' },
     row: { flexDirection: 'column', alignItems: 'stretch', gap: 2, paddingHorizontal: 8, paddingVertical: 10, borderRadius: 6, backgroundColor: 'transparent' },
     rowUnread: { backgroundColor: color.primaryLight },
     rowUnreadMobile: { backgroundColor: color.bg },
     rowMobile: { minHeight: 0, gap: 4, padding: 16, borderRadius: 12, backgroundColor: color.bg },
+    rowMobileSeparated: { marginBottom: 12 },
   rowOpening: { opacity: 0.6 },
     rowContent: { flex: 1, minWidth: 0, gap: 2 },
     rowContentMobile: { gap: 4 },

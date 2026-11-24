@@ -171,7 +171,6 @@ export default function MobileInspectionQueueScreen() {
             {row.conclusion ? <Text style={styles.metadata}>Kết luận: {CONCLUSION_LABEL[row.conclusion]}</Text> : null}
             {row.withdrawReason ? <Text style={styles.metadata}>Lý do rút: {row.withdrawReason}</Text> : null}
           </Pressable>
-          {row.status === 'INSPECTED' ? <Button label="Mở lần kiểm" onPress={() => openRow(row)} style={styles.actionButton} /> : null}
           {row.status === 'WAITING' || row.status === 'ON_HOLD' ? <Button label="Thực hiện kiểm" onPress={() => openRow(row)} style={styles.actionButton} /> : null}
         </View>
       ))}

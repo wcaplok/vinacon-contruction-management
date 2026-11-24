@@ -231,10 +231,10 @@ export default function StartChecklistScreen() {
                     /> : null}
                     {!item.waived ? (
                       <View style={styles.resultChoices}>
-                        {CHECKLIST_RESULTS.map((result) => {
+                        {CHECKLIST_RESULTS.map((result, index) => {
                           const selected = entry.result === result;
                           return (
-                            <Pressable key={result} accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => updateEntry(item.itemId, { result })} style={[styles.resultChoice, selected && styles.resultChoiceSelected]}>
+                            <Pressable key={result} accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => updateEntry(item.itemId, { result })} style={[styles.resultChoice, index < CHECKLIST_RESULTS.length - 1 && styles.resultChoiceTrailingSpace, selected && styles.resultChoiceSelected]}>
                               <Text style={[styles.resultChoiceText, selected && styles.resultChoiceTextSelected]}>{CHECKLIST_RESULT_LABEL[result]}</Text>
                             </Pressable>
                           );
@@ -396,8 +396,9 @@ const styles = StyleSheet.create({
   item: { gap: 8 },
   itemText: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   required: { color: '#9A3412', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '500' },
-  resultChoices: { flexDirection: 'row', gap: 8 },
+  resultChoices: { flexDirection: 'row' },
   resultChoice: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
+  resultChoiceTrailingSpace: { marginRight: 12 },
   resultChoiceSelected: { borderWidth: 2, borderColor: color.primary, backgroundColor: color.primaryLight },
   resultChoiceText: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600', textAlign: 'center' },
   resultChoiceTextSelected: { color: color.primary },
@@ -412,7 +413,7 @@ const styles = StyleSheet.create({
   point: { gap: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: color.border },
   pending: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden', color: '#92400E', backgroundColor: '#FEF3C7', fontFamily: font.family, fontSize: 16, lineHeight: 24 },
     onHold: { color: color.textMuted, backgroundColor: '#E5E7EB' },
-  bottomBar: { paddingHorizontal: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: color.border, backgroundColor: color.bg },
+  bottomBar: { gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderColor: color.border, backgroundColor: color.bg },
   message: { color: '#166534', fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   error: { color: '#991B1B', fontFamily: font.family, fontSize: 16, lineHeight: 24 },
     dialogOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: 'rgba(0,0,0,0.45)' },

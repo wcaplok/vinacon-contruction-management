@@ -10,13 +10,13 @@ import {
   POINT_TIMINGS,
   SCREENS,
   catalogVersionSchema,
-  type ListView,
   type ChecklistGroup,
   type PointTiming,
 } from '@vinacon/shared';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../../src/api/hooks';
+import { useRetainedListView } from '../../../../../src/api/use-retained-list-view';
 import { useSession } from '../../../../../src/session';
 import { Button } from '../../../../../src/ui/Button';
 import { ConfirmDialog } from '../../../../../src/ui/ConfirmDialog';
@@ -98,7 +98,7 @@ export default function QualityCatalogScreen() {
   const isManager = Boolean(project?.roles.includes('PROJECT_MANAGER'));
   const canView = isQc || isManager;
   const [selectedVersionId, setSelectedVersionId] = useState('');
-  const [versionView, setVersionView] = useState<ListView>('OPEN');
+  const [versionView, setVersionView] = useRetainedListView(`vinacon:list-view:catalog-versions:${projectId}:${workTypeId}:${session.me?.accountId ?? 0}`);
   const [changeNote, setChangeNote] = useState('');
   const [checklistItems, setChecklistItems] = useState<ChecklistDraft[]>([]);
   const [inspectionPoints, setInspectionPoints] = useState<InspectionPointDraft[]>([]);

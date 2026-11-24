@@ -7,15 +7,17 @@ export function RetainedListTabs({
   counts,
   onChange,
   taskLabels = false,
+  labels: customLabels,
   variant = 'scroll',
 }: {
   value: ListView;
   counts?: ListViewCounts;
   onChange(view: ListView): void;
   taskLabels?: boolean;
+  labels?: Record<ListView, string>;
   variant?: 'scroll' | 'wrap';
 }) {
-  const labels = taskLabels ? TASK_LIST_VIEW_LABEL : LIST_VIEW_LABEL;
+  const labels = customLabels ?? (taskLabels ? TASK_LIST_VIEW_LABEL : LIST_VIEW_LABEL);
   const items: Array<{ view: ListView; count: number | undefined }> = [
     { view: 'OPEN', count: counts?.open },
     { view: 'PROCESSED', count: counts?.processed },
@@ -64,6 +66,18 @@ export function ProcessedTaskSearchHint({
   return (
     <View style={styles.hint}>
       <Text style={styles.hintText}>Có {counts.processed} Công việc đã xong khớp từ khóa</Text>
+      <Pressable accessibilityRole="button" onPress={onView}>
+        <Text style={styles.hintLink}>Xem</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+export function ProcessedListSearchHint({ query, counts, onView }: { query: string; counts: ListViewCounts; onView(): void }) {
+  if (!query.trim() || counts.open !== 0 || counts.processed === 0) return null;
+  return (
+    <View style={styles.hint}>
+      <Text style={styles.hintText}>Có {counts.processed} mục đã xử lý khớp từ khóa</Text>
       <Pressable accessibilityRole="button" onPress={onView}>
         <Text style={styles.hintLink}>Xem</Text>
       </Pressable>

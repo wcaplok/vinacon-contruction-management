@@ -4,18 +4,18 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
   CONCLUSION_LABEL,
-  LIST_VIEWS,
   INSPECTION_REQUEST_TYPE_LABEL,
   INSPECTION_REQUEST_STATUS_LABEL,
   INSPECTION_QUEUE_STATUS,
+  INSPECTION_QUEUE_PROCESSED_STATUSES,
   INSPECTION_REQUEST_TYPES,
   SCREENS,
   WARNING_LABEL,
   inspectionQueueRowSchema,
-  type ListView,
 } from '@vinacon/shared';
 import { z } from 'zod';
 import { useQ } from '../../../../src/api/hooks';
+import { useRetainedListView } from '../../../../src/api/use-retained-list-view';
 import { fmtDate, fmtNumber } from '../../../../src/format';
 import { useSession } from '../../../../src/session';
 import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
@@ -49,7 +49,7 @@ export default function WebInspectionQueueScreen() {
   const canView = Boolean(project?.roles.includes('QC')) && me?.channel === 'WEB';
   const [areaId, setAreaId] = useState('');
   const [requestType, setRequestType] = useState<RequestType | ''>('');
-  const [view, setView] = useState<ListView>(LIST_VIEWS[0]);
+  const [view, setView] = useRetainedListView(`vinacon:list-view:inspection-queue:${projectId}:${me?.accountId ?? 0}:${rawRequestIds ? 'linked' : 'list'}`);
   const [page, setPage] = useState(1);
   const requestIds = Array.isArray(rawRequestIds) ? rawRequestIds[0] : rawRequestIds;
 
@@ -60,11 +60,25 @@ export default function WebInspectionQueueScreen() {
     ...(areaId ? { areaId: Number(areaId) } : {}),
     ...(requestType ? { type: requestType } : {}),
   }, { enabled: validProjectId && canView });
+  const queueCountsQuery = useQ('INSPECTION_QUEUE', {
+    projectId,
+    view: 'ALL',
+    ...(requestIds ? { requestIds } : {}),
+    ...(areaId ? { areaId: Number(areaId) } : {}),
+    ...(requestType ? { type: requestType } : {}),
+  }, { enabled: validProjectId && canView });
   const structureQuery = useQ('PROJECT_STRUCTURE', { projectId }, { enabled: validProjectId && canView });
   const projectQuery = useQ('PROJECT', { projectId }, { enabled: validProjectId && canView });
 
   const parsedRows = queueSchema.safeParse(queueQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
+  const parsedCountRows = queueSchema.safeParse(queueCountsQuery.data);
+  const countRows = parsedCountRows.success ? parsedCountRows.data : [];
+  const counts = {
+    open: countRows.filter((row) => row.status === INSPECTION_QUEUE_STATUS.WAITING || row.status === INSPECTION_QUEUE_STATUS.ON_HOLD).length,
+    processed: countRows.filter((row) => row.status !== INSPECTION_QUEUE_STATUS.WAITING && row.status !== INSPECTION_QUEUE_STATUS.ON_HOLD).length,
+    total: countRows.length,
+  };
   const structure = structureSchema.safeParse(structureQuery.data);
   const areas = structure.success ? structure.data.sections.flatMap((section) => section.areas) : [];
   const projectInfo = projectSchema.safeParse(projectQuery.data);
@@ -139,7 +153,7 @@ export default function WebInspectionQueueScreen() {
         </View>
       </View>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error instanceof Error ? error.message : 'Không tải được hàng chờ kiểm.'}</Text> : null}
-      <RetainedListTabs value={view} onChange={(next) => { setView(next); setPage(1); }} />
+      <RetainedListTabs value={view} counts={counts} onChange={(next) => { setView(next); setPage(1); }} />
       <View style={[styles.filterRow, compact && styles.filterRowCompact]}>
         <View style={styles.filterItem}>
           <SelectField
@@ -174,7 +188,7 @@ export default function WebInspectionQueueScreen() {
         pagination={{ page: safePage, pageSize: PAGE_SIZE, onSort: () => setPage(1) }}
         tableWidth={columns.reduce((total, column) => total + (column.width ?? 0), 0)}
         getRowKey={(row) => row.requestId}
-        getRowOpacity={(row) => row.status === INSPECTION_QUEUE_STATUS.ON_HOLD ? 0.55 : 1}
+        getRowOpacity={(row) => row.status === INSPECTION_QUEUE_STATUS.ON_HOLD || INSPECTION_QUEUE_PROCESSED_STATUSES.some((status) => status === row.status) ? 0.55 : 1}
         onRowPress={openRow}
         emptyLabel={view === 'PROCESSED' ? 'Chưa có yêu cầu kiểm đã xử lý.' : view === 'ALL' ? 'Chưa có yêu cầu kiểm.' : 'Không có yêu cầu kiểm đang chờ.'}
       />

@@ -1,4 +1,4 @@
-import { LIST_VIEW_LABEL, LIST_VIEWS, type ListView } from '@vinacon/shared';
+import { LIST_VIEW_LABEL, LIST_VIEWS, type ListView, type ListViewCounts } from '@vinacon/shared';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { color, font } from './theme';
 
@@ -12,11 +12,13 @@ const mineFilters: Array<{ value: IssueMineFilter; label: string }> = [
 
 export function IssueListFilters({
   view,
+  counts,
   mine,
   onViewChange,
   onMineChange,
 }: {
   view: ListView;
+  counts?: ListViewCounts;
   mine: IssueMineFilter;
   onViewChange(view: ListView): void;
   onMineChange(mine: IssueMineFilter): void;
@@ -38,7 +40,7 @@ export function IssueListFilters({
             onPress={() => onViewChange(value)}
             style={[styles.tab, view === value && styles.selected]}
           >
-            <Text style={[styles.label, view === value && styles.selectedLabel]}>{LIST_VIEW_LABEL[value]}</Text>
+            <Text style={[styles.label, view === value && styles.selectedLabel]}>{LIST_VIEW_LABEL[value]}{counts ? ` (${counts[value === 'OPEN' ? 'open' : value === 'PROCESSED' ? 'processed' : 'total']})` : ''}</Text>
           </Pressable>
         ))}
       </View>

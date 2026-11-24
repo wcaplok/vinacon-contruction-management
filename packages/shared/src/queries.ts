@@ -13,6 +13,7 @@ import {
   ISSUE_LEVELS,
   ISSUE_STATUSES,
   POINT_TIMINGS,
+  PROJECT_STATUSES,
   REVIEW_STATUSES,
   TASK_STATUSES,
   LIST_VIEWS,
@@ -104,7 +105,7 @@ export const QUERIES = {
   }),
 
   // ---------------------------------------------------------------- QT01, QT02
-  ACCOUNTS: def({ title: 'Danh sách tài khoản', fr: ['FR-02'], path: '/accounts', actors: [ADMIN], params: pageParams.extend({ q: z.string().optional(), status: z.enum(['ACTIVE', 'LOCKED']).optional() }), returns: '{ id, fullName, phone, email, jobTitle, isAdmin, status, lockReason }[]' }),
+  ACCOUNTS: def({ title: 'Danh sách tài khoản', fr: ['FR-02'], path: '/accounts', actors: [ADMIN], params: pageParams.extend({ q: z.string().optional(), status: z.enum(['ACTIVE', 'LOCKED']).optional(), view: z.enum(LIST_VIEWS).optional(), isAdmin: z.union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')]).optional() }), returns: '{ items, total, viewCounts }; tìm kiếm và lọc trạng thái/quản trị viên trước phân trang; mã ID tăng dần, Tất cả xếp Hoạt động trước Đã khóa' }),
   ACCOUNT_OPTIONS: def({
     title: 'Chọn tài khoản Hoạt động (thêm thành viên dự án, chọn Tổ trưởng, chỉ định Quản lý dự án)',
     fr: ['FR-05', 'FR-07', 'FR-09', 'FR-11'],
@@ -119,8 +120,8 @@ export const QUERIES = {
     fr: ['FR-05', 'FR-08'],
     path: '/crews',
     actors: [ADMIN, { ...PM, channels: W }, CO_W],
-    params: pageParams.extend({ q: z.string().optional(), tradeId: z.coerce.number().int().optional(), status: z.enum(CREW_STATUSES).optional(), projectId: z.coerce.number().int().optional() }),
-    returns: '{ id, code, name, tradeName, status, leaderName, projectCodes[] }[]',
+    params: pageParams.extend({ q: z.string().optional(), tradeId: z.coerce.number().int().optional(), status: z.enum(CREW_STATUSES).optional(), view: z.enum(LIST_VIEWS).optional(), projectId: z.coerce.number().int().optional() }),
+    returns: '{ items, total, viewCounts }; lọc trước phân trang, mã Tổ tăng dần, Tất cả xếp Tổ đang hoạt động trước',
   }),
   CREW_PROFILE: def({
     title: 'Hồ sơ Tổ',
@@ -133,7 +134,7 @@ export const QUERIES = {
   }),
 
   // ---------------------------------------------------------------- QT03, QT04
-  PROJECTS: def({ title: 'Danh sách dự án', fr: ['FR-09'], path: '/projects', actors: 'ANY', params: z.object({ q: z.string().optional() }), returns: 'Quản trị viên: mọi dự án; người khác: dự án được phân công (TP-09)' }),
+  PROJECTS: def({ title: 'Danh sách dự án', fr: ['FR-09'], path: '/projects', actors: 'ANY', params: z.object({ q: z.string().optional(), view: z.enum(LIST_VIEWS).optional(), page: z.coerce.number().int().positive().optional(), pageSize: z.coerce.number().int().min(1).max(200).optional() }), returns: 'Không phân trang: mảng dự án cho bộ chọn. Danh sách quản trị: { items, total, viewCounts }; lọc và phân trang tại máy chủ, mã dự án tăng dần, Tất cả xếp dự án còn hoạt động trước dự án đã dừng/kết thúc' }),
   PROJECT: def({ title: 'Thông tin dự án', fr: ['FR-09', 'FR-15'], path: '/projects/:projectId', actors: [ADMIN, PM, CO, QC, { role: 'CREW_LEADER', channels: M, scope: 'PROJECT' }], params: z.object({ projectId: id }), returns: '{ project, thresholds, allowedProjectActions[] }' }),
   PROJECT_STRUCTURE: def({ title: 'Hạng mục, khu vực', fr: ['FR-10'], path: '/projects/:projectId/structure', actors: STAFF, params: z.object({ projectId: id }), returns: 'sections[{ id, code, name, isActive, canDelete, areas[{ id, code, name, locationDesc, isActive, canDelete, coordinatorNames[] }] }]' }),
   PROJECT_MEMBERS: def({ title: 'Thành viên dự án', fr: ['FR-11'], path: '/projects/:projectId/members', actors: [ADMIN, PM_W], params: z.object({ projectId: id, includeEnded: z.coerce.boolean().default(false) }), returns: '{ memberId, accountId, fullName, phone, role, areaIds[], validFrom, validTo }[]' }),

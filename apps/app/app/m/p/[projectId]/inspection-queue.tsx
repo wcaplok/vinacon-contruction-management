@@ -4,7 +4,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   CONCLUSION_LABEL,
-  LIST_VIEWS,
   INSPECTION_REQUEST_TYPE_LABEL,
   INSPECTION_REQUEST_TYPES,
   INSPECTION_REQUEST_STATUS_LABEL,
@@ -12,10 +11,10 @@ import {
   SCREENS,
   WARNING_LABEL,
   inspectionQueueRowSchema,
-  type ListView,
 } from '@vinacon/shared';
 import { z } from 'zod';
 import { useQ } from '../../../../src/api/hooks';
+import { useRetainedListView } from '../../../../src/api/use-retained-list-view';
 import { fmtDate, fmtNumber } from '../../../../src/format';
 import { useSession } from '../../../../src/session';
 import { Button } from '../../../../src/ui/Button';
@@ -46,7 +45,7 @@ export default function MobileInspectionQueueScreen() {
   const canView = Boolean(project?.roles.includes('QC')) && me?.channel === 'MOBILE';
   const [areaId, setAreaId] = useState('');
   const [requestType, setRequestType] = useState<RequestType | ''>('');
-  const [view, setView] = useState<ListView>(LIST_VIEWS[0]);
+  const [view, setView] = useRetainedListView(`vinacon:list-view:inspection-queue:${projectId}:${me?.accountId ?? 0}:${rawRequestIds ? 'linked' : 'list'}`);
   const requestIds = Array.isArray(rawRequestIds) ? rawRequestIds[0] : rawRequestIds;
 
   const queueQuery = useQ('INSPECTION_QUEUE', {
@@ -56,11 +55,25 @@ export default function MobileInspectionQueueScreen() {
     ...(areaId ? { areaId: Number(areaId) } : {}),
     ...(requestType ? { type: requestType } : {}),
   }, { enabled: validProjectId && canView });
+  const queueCountsQuery = useQ('INSPECTION_QUEUE', {
+    projectId,
+    view: 'ALL',
+    ...(requestIds ? { requestIds } : {}),
+    ...(areaId ? { areaId: Number(areaId) } : {}),
+    ...(requestType ? { type: requestType } : {}),
+  }, { enabled: validProjectId && canView });
   const structureQuery = useQ('PROJECT_STRUCTURE', { projectId }, { enabled: validProjectId && canView });
   const projectQuery = useQ('PROJECT', { projectId }, { enabled: validProjectId && canView });
 
   const parsedRows = queueSchema.safeParse(queueQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
+  const parsedCountRows = queueSchema.safeParse(queueCountsQuery.data);
+  const countRows = parsedCountRows.success ? parsedCountRows.data : [];
+  const counts = {
+    open: countRows.filter((row) => row.status === INSPECTION_QUEUE_STATUS.WAITING || row.status === INSPECTION_QUEUE_STATUS.ON_HOLD).length,
+    processed: countRows.filter((row) => row.status !== INSPECTION_QUEUE_STATUS.WAITING && row.status !== INSPECTION_QUEUE_STATUS.ON_HOLD).length,
+    total: countRows.length,
+  };
   const structure = structureSchema.safeParse(structureQuery.data);
   const areas = structure.success ? structure.data.sections.flatMap((section) => section.areas) : [];
   const projectInfo = projectSchema.safeParse(projectQuery.data);
@@ -97,7 +110,7 @@ export default function MobileInspectionQueueScreen() {
     <ScrollView contentContainerStyle={styles.page}>
       <Text style={styles.title}>{SCREEN.name}</Text>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error instanceof Error ? error.message : 'Không tải được hàng chờ kiểm.'}</Text> : null}
-      <RetainedListTabs value={view} onChange={setView} />
+      <RetainedListTabs value={view} counts={counts} onChange={setView} />
       {showFilters ? (
         <View style={styles.filterRow}>
           <View style={styles.filterItem}>
@@ -132,7 +145,7 @@ export default function MobileInspectionQueueScreen() {
         </View>
       ) : null}
       {rows.map((row, index) => (
-        <View key={`${row.requestId}:${row.status}:${row.inspectionId ?? 'open'}:${index}`} style={[styles.card, row.status === INSPECTION_QUEUE_STATUS.ON_HOLD && styles.onHoldCard]}>
+        <View key={`${row.requestId}:${row.status}:${row.inspectionId ?? 'open'}:${index}`} style={[styles.card, (row.status === INSPECTION_QUEUE_STATUS.ON_HOLD || row.status === INSPECTION_QUEUE_STATUS.INSPECTED || row.status === INSPECTION_QUEUE_STATUS.WITHDRAWN) && styles.onHoldCard]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={row.status === 'INSPECTED' ? `Mở lần kiểm ${row.taskCode} ${row.taskName}` : `Mở yêu cầu kiểm ${row.taskCode} ${row.taskName}`}

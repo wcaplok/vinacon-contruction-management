@@ -11,6 +11,7 @@ import { Button } from '../../../../src/ui/Button';
 import { SelectField } from '../../../../src/ui/SelectField';
 import { StatusChip } from '../../../../src/ui/StatusChip';
 import { IssueListFilters, type IssueMineFilter } from '../../../../src/ui/IssueListFilters';
+import { useRetainedListView } from '../../../../src/api/use-retained-list-view';
 import { color, font } from '../../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M10')!;
@@ -49,7 +50,8 @@ export default function MobileIssuesScreen() {
   const project = me?.projects.find((item) => item.id === projectId);
   const allowedRole = project?.roles.some((role) => ['CREW_LEADER', 'QC', 'COORDINATOR', 'PROJECT_MANAGER'].includes(role)) ?? false;
   const [tab, setTab] = useState<IssueMineFilter>(hasLinkedContext ? 'ALL' : 'HANDLING');
-  const [view, setView] = useState<ListView>(hasLinkedContext ? 'ALL' : 'OPEN');
+  const linkedViewKey = linkedIssueId ?? linkedIds ?? linkedTaskId ?? linkedLevel ?? 'list';
+  const [view, setView] = useRetainedListView(`vinacon:list-view:issues:${projectId}:${me?.accountId ?? 0}:${linkedViewKey}`, hasLinkedContext ? 'ALL' : 'OPEN');
   const [selectedId, setSelectedId] = useState<number | null>(linkedIssueId);
   const [escalationOpen, setEscalationOpen] = useState(false);
   const [resolutionOpen, setResolutionOpen] = useState(false);
@@ -69,9 +71,26 @@ export default function MobileIssuesScreen() {
     ...(hasIssueIds ? { ids: linkedIds } : {}),
     ...(linkedTaskId !== null ? { taskId: linkedTaskId } : {}),
   }, { enabled: validProjectId && allowedRole && me?.channel === 'MOBILE' });
+  const issueCountBase = {
+    projectId,
+    page: 1,
+    pageSize: 1,
+    ...(tab === 'ALL' || hasIssueIds || linkedLevel ? {} : { mine: tab }),
+    ...(linkedLevel ? { level: linkedLevel } : {}),
+    ...(hasIssueIds ? { ids: linkedIds } : {}),
+    ...(linkedTaskId !== null ? { taskId: linkedTaskId } : {}),
+  };
+  const openIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'OPEN' }, { enabled: validProjectId && allowedRole && me?.channel === 'MOBILE' });
+  const processedIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'PROCESSED' }, { enabled: validProjectId && allowedRole && me?.channel === 'MOBILE' });
+  const allIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'ALL' }, { enabled: validProjectId && allowedRole && me?.channel === 'MOBILE' });
   const parsed = issuePageSchema.safeParse(query.data);
   const issues = parsed.success ? parsed.data.items : [];
   const total = parsed.success ? parsed.data.total : 0;
+  const issueViewCounts = {
+    open: issuePageSchema.safeParse(openIssueCountQuery.data).success ? issuePageSchema.parse(openIssueCountQuery.data).total : 0,
+    processed: issuePageSchema.safeParse(processedIssueCountQuery.data).success ? issuePageSchema.parse(processedIssueCountQuery.data).total : 0,
+    total: issuePageSchema.safeParse(allIssueCountQuery.data).success ? issuePageSchema.parse(allIssueCountQuery.data).total : 0,
+  };
   const detailQuery = useQ('ISSUE', { issueId: selectedId ?? 0 }, { enabled: selectedId !== null });
   const parsedDetail = issueDetailSchema.safeParse(detailQuery.data);
   const detail = parsedDetail.success ? parsedDetail.data : null;
@@ -210,7 +229,7 @@ export default function MobileIssuesScreen() {
             <Text numberOfLines={1} style={styles.subtitle}>{project?.name ?? 'Dự án'}</Text>
           </View>
         </View>
-        <IssueListFilters view={view} mine={tab} onViewChange={setView} onMineChange={setTab} />
+        <IssueListFilters view={view} counts={issueViewCounts} mine={tab} onViewChange={setView} onMineChange={setTab} />
         <ScrollView style={styles.scroll} contentContainerStyle={styles.listContent}>
           {query.error ? <Text accessibilityRole="alert" style={styles.error}>{query.error instanceof Error ? query.error.message : 'Không tải được danh sách vướng mắc.'}</Text> : null}
           {query.isLoading ? <ActivityIndicator color={color.primary} /> : null}
@@ -364,7 +383,7 @@ export default function MobileIssuesScreen() {
 }
 
 function IssueCard({ issue, onPress, onOpenTask }: { issue: IssueDto; onPress(): void; onOpenTask(): void }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={styles.card}>
+  return <Pressable accessibilityRole="button" onPress={onPress} style={[styles.card, issue.status === ISSUE_STATUSES.at(-1) && styles.processedRow]}>
     <View style={styles.rowBetween}>
       <Text style={styles.code}>{issue.taskCode}</Text>
       <Text style={styles.status}>{ISSUE_STATUS_LABEL[issue.status]}</Text>
@@ -459,6 +478,7 @@ const styles = StyleSheet.create({
   detailContent: { gap: 12, padding: 16, paddingBottom: 24 },
     linkedIssueState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 24, backgroundColor: color.bg },
   card: { gap: 8, padding: 14, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
+  processedRow: { opacity: 0.55 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   code: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
   status: { color: '#1E40AF', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },

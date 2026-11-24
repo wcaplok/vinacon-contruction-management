@@ -3,11 +3,12 @@ import { useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CREW_STATUS_LABEL, COMMANDS, SCREENS, type Blocker } from '@vinacon/shared';
+import { CREW_STATUSES, CREW_STATUS_LABEL, COMMANDS, SCREENS, type Blocker, type ListView } from '@vinacon/shared';
 import { z } from 'zod';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { ApiClientError } from '../../../src/api/client';
 import { useCmd, useQ } from '../../../src/api/hooks';
+import { useRetainedListView } from '../../../src/api/use-retained-list-view';
 import { useSession } from '../../../src/session';
 import { ConfirmDialog } from '../../../src/ui/ConfirmDialog';
 import { DataTable, type DataColumn } from '../../../src/ui/DataTable';
@@ -16,6 +17,7 @@ import { Field } from '../../../src/ui/Field';
 import { RefusalDialog } from '../../../src/ui/RefusalDialog';
 import { SelectField } from '../../../src/ui/SelectField';
 import { StatusChip } from '../../../src/ui/StatusChip';
+import { ProcessedListSearchHint, RetainedListTabs } from '../../../src/ui/RetainedListTabs';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W02');
 const crewActionLabel = {
@@ -48,6 +50,7 @@ const crewListSchema = z.object({
     projectCodes: z.array(z.string()),
   })),
   total: z.number(),
+  viewCounts: z.object({ open: z.number(), processed: z.number(), total: z.number() }),
 });
 const tradesSchema = z.array(z.object({ id: z.number(), name: z.string() }));
 const projectsSchema = z.array(z.object({ id: z.number(), code: z.string(), name: z.string() }));
@@ -55,6 +58,7 @@ const accountOptionsSchema = z.array(z.object({ id: z.number(), fullName: z.stri
 type CrewRow = z.infer<typeof crewListSchema>['items'][number];
 type CreateValues = z.input<typeof crewCreateFormSchema>;
 type UpdateValues = z.input<typeof crewUpdateSchema>;
+const crewViewLabels: Record<ListView, string> = { OPEN: CREW_STATUS_LABEL.ACTIVE, PROCESSED: CREW_STATUS_LABEL.INACTIVE, ALL: 'Tất cả' };
 
 export default function CrewsScreen() {
   const { width } = useWindowDimensions();
@@ -63,7 +67,7 @@ export default function CrewsScreen() {
   const [search, setSearch] = useState('');
   const [tradeFilter, setTradeFilter] = useState('ALL');
   const [projectFilter, setProjectFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [view, setView] = useRetainedListView(`vinacon:list-view:crews:${me?.accountId ?? 0}`);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<TableSort | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -98,13 +102,13 @@ export default function CrewsScreen() {
     q: search.trim() || undefined,
     tradeId: tradeFilter === 'ALL' ? undefined : Number(tradeFilter),
     projectId: projectFilter === 'ALL' ? undefined : Number(projectFilter),
-    status: statusFilter === 'ALL' ? undefined : statusFilter as 'ACTIVE' | 'INACTIVE',
-  }), [page, projectFilter, search, statusFilter, tradeFilter]);
+    view,
+  }), [page, projectFilter, search, tradeFilter, view]);
   const crewsQuery = useQ('CREWS', crewParams, { allPages: sort !== null });
   const tradesQuery = useQ('TRADES', {});
   const projectsQuery = useQ('PROJECTS', {});
   const accountOptionsQuery = useQ('ACCOUNT_OPTIONS', {}, { enabled: isAdmin && showCreate });
-  const crews = crewsQuery.data ? crewListSchema.parse(crewsQuery.data) : { items: [], total: 0 };
+  const crews = crewsQuery.data ? crewListSchema.parse(crewsQuery.data) : { items: [], total: 0, viewCounts: { open: 0, processed: 0, total: 0 } };
   const trades = tradesQuery.data ? tradesSchema.parse(tradesQuery.data) : [];
   const projects = projectsQuery.data ? projectsSchema.parse(projectsQuery.data) : [];
   const accountOptions = accountOptionsQuery.data ? accountOptionsSchema.parse(accountOptionsQuery.data) : [];
@@ -326,20 +330,19 @@ export default function CrewsScreen() {
       sortValue: (row) => CREW_STATUS_LABEL[row.status],
       render: (crew) => <StatusChip
         label={CREW_STATUS_LABEL[crew.status]}
-        colorName={crew.status === 'ACTIVE' ? 'green' : 'gray'}
-        style={{ backgroundColor: crew.status === 'ACTIVE' ? '#DCFCE7' : '#E5E7EB' }}
-        textStyle={{ color: crew.status === 'ACTIVE' ? '#166534' : '#8A8A8A' }}
+        colorName={crew.status === CREW_STATUSES[0] ? 'green' : 'gray'}
+        style={{ backgroundColor: crew.status === CREW_STATUSES[0] ? '#DCFCE7' : '#E5E7EB' }}
+        textStyle={{ color: crew.status === CREW_STATUSES[0] ? '#166534' : '#8A8A8A' }}
       />,
     },
     {
       key: 'actions', label: 'Thao tác', width: scaleColumnWidth(230),
       render: (crew) => <View style={styles.actionsCell}>
         <Pressable accessibilityRole="link" onPress={() => router.push(`/web/crews/${crew.id}` as never)}><Text style={styles.rowAction}>Xem hồ sơ</Text></Pressable>
-        {isAdmin && crew.status === 'ACTIVE' ? <>
+        {isAdmin && crew.status === CREW_STATUSES[0] ? <>
           <Pressable accessibilityRole="button" onPress={() => startEdit(crew)}><Text style={styles.rowAction}>{crewActionLabel.update}</Text></Pressable>
           <Pressable accessibilityRole="button" onPress={() => openStatusConfirmation(crew, 'deactivate')}><Text style={styles.rowAction}>{crewActionLabel.deactivate}</Text></Pressable>
         </> : null}
-        {isAdmin && crew.status === 'INACTIVE' ? <Pressable accessibilityRole="button" onPress={() => openStatusConfirmation(crew, 'reactivate')}><Text style={styles.rowAction}>{crewActionLabel.reactivate}</Text></Pressable> : null}
       </View>,
     },
   ];
@@ -361,13 +364,6 @@ export default function CrewsScreen() {
           <View style={[styles.filterGroup, isPhone && styles.filterGroupFull]}>
             <SelectField label="Dự án" value={projectFilter} options={projectFilterOptions} allOptionValue="ALL" onChange={(value) => { setProjectFilter(value); setPage(1); }} />
           </View>
-        <View style={[styles.filterGroup, isPhone && styles.filterGroupFull]}>
-          <SelectField label="Trạng thái" value={statusFilter} allOptionValue="ALL" options={[
-            { value: 'ALL', label: 'Tất cả' },
-            { value: 'ACTIVE', label: CREW_STATUS_LABEL.ACTIVE },
-            { value: 'INACTIVE', label: CREW_STATUS_LABEL.INACTIVE },
-          ]} onChange={(value) => { setStatusFilter(value); setPage(1); }} />
-        </View>
         <View style={[styles.filterGroup, styles.searchGroup, isPhone && styles.filterGroupFull]}>
           <Text style={styles.filterLabel}>Tìm</Text>
           <TextInput
@@ -382,6 +378,9 @@ export default function CrewsScreen() {
         </View>
       </View>
 
+      <RetainedListTabs value={view} counts={crews.viewCounts} labels={crewViewLabels} onChange={(next) => { setView(next); setPage(1); }} />
+      {view === 'OPEN' ? <ProcessedListSearchHint query={search} counts={crews.viewCounts} onView={() => { setView('PROCESSED'); setPage(1); }} /> : null}
+
       {crewsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{crewsQuery.error instanceof Error ? crewsQuery.error.message : 'Không tải được danh sách Tổ.'}</Text> : null}
       {tradesQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{tradesQuery.error instanceof Error ? tradesQuery.error.message : 'Không tải được danh sách nghề.'}</Text> : null}
         {projectsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{projectsQuery.error instanceof Error ? projectsQuery.error.message : 'Không tải được danh sách Dự án.'}</Text> : null}
@@ -395,6 +394,7 @@ export default function CrewsScreen() {
           pagination={sort ? { page, pageSize: crewParams.pageSize } : undefined}
           tableWidth={tableWidth}
           getRowKey={(crew) => crew.id}
+          getRowOpacity={(crew) => crew.status === CREW_STATUSES[1] ? 0.55 : 1}
           emptyLabel={crewsQuery.isLoading ? 'Đang tải danh sách Tổ…' : 'Không có Tổ phù hợp.'}
         />
       </View>

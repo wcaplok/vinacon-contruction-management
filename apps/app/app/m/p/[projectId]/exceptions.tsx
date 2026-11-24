@@ -1,13 +1,15 @@
 // MH-M19 Danh sách ngoại lệ
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { EXCEPTION_STATUSES, EXCEPTION_STATUS_LABEL, LIST_VIEWS, SCREENS, TASK_ACTION_RULES, type ListView } from '@vinacon/shared';
+import { EXCEPTION_STATUSES, EXCEPTION_STATUS_LABEL, SCREENS, TASK_ACTION_RULES, type ListView } from '@vinacon/shared';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
 import { fmtDateTime } from '../../../../src/format';
 import { exceptionRowsSchema, type ExceptionRow } from '../../../../src/exception-dto';
+import { useRetainedListView } from '../../../../src/api/use-retained-list-view';
 import { Button } from '../../../../src/ui/Button';
+import { RetainedListTabs } from '../../../../src/ui/RetainedListTabs';
 import { color, font } from '../../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M19')!;
@@ -22,13 +24,21 @@ export default function MobileExceptionsScreen() {
   const project = me?.projects.find((item) => item.id === projectId);
   const canView = Boolean(project?.roles.some((role) => ['PROJECT_MANAGER', 'COORDINATOR', 'CREW_LEADER'].includes(role))) && me?.channel === 'MOBILE';
   const canDecide = Boolean(project?.roles.includes('PROJECT_MANAGER')) && me?.channel === 'MOBILE';
-  const [view, setView] = useState<ListView>(LIST_VIEWS[0]);
+  const [view, setView] = useRetainedListView(`vinacon:list-view:exceptions:${projectId}:${me?.accountId ?? 0}`);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const exceptionsQuery = useQ('EXCEPTIONS', { projectId, view }, { enabled: validProjectId && canView });
+  const exceptionCountsQuery = useQ('EXCEPTIONS', { projectId, view: 'ALL' }, { enabled: validProjectId && canView });
   const parsedRows = exceptionRowsSchema.safeParse(exceptionsQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
+  const parsedCountRows = exceptionRowsSchema.safeParse(exceptionCountsQuery.data);
+  const countRows = parsedCountRows.success ? parsedCountRows.data : [];
+  const counts = {
+    open: countRows.filter((row) => row.status === EXCEPTION_STATUSES[0]).length,
+    processed: countRows.filter((row) => row.status !== EXCEPTION_STATUSES[0]).length,
+    total: countRows.length,
+  };
   const selected = rows.find((row) => row.id === selectedId) ?? null;
   const decide = useCmd('EXCEPTION_DECIDE', { invalidate: ['EXCEPTIONS', 'TASK', 'TASK_START_BLOCKERS', 'MY_CREW_TASKS'] });
 
@@ -71,15 +81,7 @@ export default function MobileExceptionsScreen() {
         {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
         {exceptionsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{exceptionsQuery.error instanceof Error ? exceptionsQuery.error.message : 'Không tải được danh sách ngoại lệ.'}</Text> : null}
         {exceptionsQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
-        <View style={styles.statusTabs} accessibilityRole="tablist">
-          {LIST_VIEWS.map((option) => <Pressable
-            key={option}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: view === option }}
-            onPress={() => { setView(option); setSelectedId(null); setDecisionNote(''); }}
-            style={[styles.statusTab, view === option && styles.statusTabSelected]}
-          ><Text style={[styles.statusTabText, view === option && styles.statusTabTextSelected]}>{viewLabels[option]}</Text></Pressable>)}
-        </View>
+        <RetainedListTabs value={view} counts={counts} labels={viewLabels} onChange={(next) => { setView(next); setSelectedId(null); setDecisionNote(''); }} />
         {!exceptionsQuery.isLoading && !exceptionsQuery.error && rows.length === 0 ? <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>{view === 'OPEN' ? 'Không có ngoại lệ cần xử lý' : view === 'PROCESSED' ? 'Chưa có ngoại lệ đã xử lý' : 'Chưa có ngoại lệ'}</Text>
             <Text style={styles.muted}>{view === 'OPEN' ? 'Yêu cầu mới gửi của Tổ sẽ hiển thị tại đây.' : 'Các ngoại lệ trong dự án sẽ hiển thị tại đây.'}</Text>
@@ -131,7 +133,7 @@ export default function MobileExceptionsScreen() {
 }
 
 function ExceptionCard({ row, selected, onPress }: { row: ExceptionRow; selected: boolean; onPress(): void }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={[styles.card, selected && styles.cardSelected]}>
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={[styles.card, selected && styles.cardSelected, row.status !== EXCEPTION_STATUSES[0] && styles.processedRow]}>
       <Text style={styles.code}>{row.taskCode}</Text>
     <Text style={styles.taskName}>{row.taskName}</Text>
       <Text style={styles.muted}>{row.areaCode} · {row.areaName}</Text>
@@ -155,13 +157,9 @@ const styles = StyleSheet.create({
   subtitle: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   scroll: { flex: 1 },
   content: { gap: 12, padding: 12, paddingBottom: 20 },
-  statusTabs: { flexDirection: 'row', gap: 6, borderBottomWidth: 1, borderColor: color.border },
-  statusTab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderBottomWidth: 2, borderColor: 'transparent' },
-  statusTabSelected: { borderColor: color.primary },
-  statusTabText: { color: color.textMuted, fontFamily: font.family, fontSize: font.mobile.small, lineHeight: 22 },
-  statusTabTextSelected: { color: color.primary, fontWeight: '700' },
     requestList: { gap: 8 },
   card: { gap: 10, padding: 14, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
+  processedRow: { opacity: 0.55 },
   cardSelected: { borderWidth: 2, borderColor: color.primary },
     detailCard: { gap: 12, padding: 14, borderRadius: 12, backgroundColor: color.bg },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },

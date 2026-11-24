@@ -4,13 +4,16 @@ import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
-import { ACCOUNT_STATUS_LABEL, COMMANDS, ROLE_LABEL, SCREENS } from '@vinacon/shared';
+import { ACCOUNT_STATUSES, ACCOUNT_STATUS_LABEL, COMMANDS, ROLE_LABEL, SCREENS, type ListView } from '@vinacon/shared';
 import { ApiClientError } from '../../src/api/client';
 import { useCmd, useQ } from '../../src/api/hooks';
+import { useRetainedListView } from '../../src/api/use-retained-list-view';
+import { useSession } from '../../src/session';
 import { ConfirmDialog } from '../../src/ui/ConfirmDialog';
 import { DataTable, type DataColumn } from '../../src/ui/DataTable';
 import { Field } from '../../src/ui/Field';
 import { StatusChip } from '../../src/ui/StatusChip';
+import { ProcessedListSearchHint, RetainedListTabs } from '../../src/ui/RetainedListTabs';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W01');
 const accountCreateSchema = COMMANDS.ACCOUNT_CREATE.input;
@@ -28,6 +31,7 @@ const accountListSchema = z.object({
     lockReason: z.string().nullable(),
   })),
   total: z.number(),
+  viewCounts: z.object({ open: z.number(), processed: z.number(), total: z.number() }),
 });
 const holdingsSchema = z.object({
   leaderOf: z.array(z.object({ crewId: z.number(), code: z.string(), name: z.string() })),
@@ -35,6 +39,7 @@ const holdingsSchema = z.object({
   openIssues: z.array(z.object({ projectId: z.number(), projectCode: z.string(), projectName: z.string(), count: z.number() })),
 });
 const passwordResultSchema = z.object({ data: z.object({ tempPassword: z.string() }) });
+const accountViewLabels: Record<ListView, string> = { OPEN: ACCOUNT_STATUS_LABEL.ACTIVE, PROCESSED: ACCOUNT_STATUS_LABEL.LOCKED, ALL: 'Tất cả' };
 type AccountRow = z.infer<typeof accountListSchema>['items'][number];
 type TemporaryAccount = { fullName: string; phone: string; password: string; heading: string };
 type AccountFilterOption = { value: string; label: string };
@@ -110,9 +115,10 @@ export default function AccountsScreen() {
   const tableWidth = Math.max(1140, width - 288);
   const tableContentWidth = tableWidth - 2;
   const scaleColumnWidth = (baseWidth: number) => baseWidth * (tableContentWidth / 1140);
+  const { me } = useSession();
   const [search, setSearch] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [view, setView] = useRetainedListView(`vinacon:list-view:accounts:${me?.accountId ?? 0}`);
   const [adminFilter, setAdminFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AccountRow | null>(null);
@@ -128,26 +134,27 @@ export default function AccountsScreen() {
     defaultValues: { fullName: '', phone: '', email: '', jobTitle: '', isAdmin: false },
   });
 
-  const accountsQuery = useQ('ACCOUNTS', { page: 1, pageSize: 200 }, { allPages: true });
-  const accounts = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase('vi-VN');
-    const items = accountsQuery.data ? accountListSchema.parse(accountsQuery.data).items : [];
-    return items
-      .filter((account) => statusFilter === 'ALL' || account.status === statusFilter)
-      .filter((account) => adminFilter === 'ALL' || account.isAdmin === (adminFilter === 'ADMIN'))
-      .filter((account) => !query || account.fullName.toLocaleLowerCase('vi-VN').includes(query) || account.phone.includes(query));
-  }, [accountsQuery.data, adminFilter, search, statusFilter]);
+  const accountsQuery = useQ('ACCOUNTS', {
+    page,
+    pageSize: 8,
+    q: search.trim() || undefined,
+    isAdmin: adminFilter === 'ALL' ? undefined : adminFilter === 'ADMIN',
+    view,
+  });
+  const parsedAccounts = useMemo(() => accountListSchema.safeParse(accountsQuery.data), [accountsQuery.data]);
+  const accountPage = parsedAccounts.success ? parsedAccounts.data : { items: [], total: 0, viewCounts: { open: 0, processed: 0, total: 0 } };
+  const accounts = accountPage.items;
+  const accountViewCounts = accountPage.viewCounts;
   const pageSize = 8;
-  const pageCount = Math.max(1, Math.ceil(accounts.length / pageSize));
-  const visibleAccounts = accounts.slice((page - 1) * pageSize, page * pageSize);
-  const firstAccount = accounts.length ? (page - 1) * pageSize + 1 : 0;
-  const lastAccount = Math.min(page * pageSize, accounts.length);
+  const pageCount = Math.max(1, Math.ceil(accountPage.total / pageSize));
+  const visibleAccounts = accounts;
+  const firstAccount = accountPage.total ? (page - 1) * pageSize + 1 : 0;
+  const lastAccount = Math.min(page * pageSize, accountPage.total);
   const holdingsQuery = useQ('ACCOUNT_HOLDINGS', { accountId: selected?.id ?? 1 }, { enabled: showLock && Boolean(selected) });
   const holdings = holdingsQuery.data ? holdingsSchema.parse(holdingsQuery.data) : null;
   const createAccount = useCmd('ACCOUNT_CREATE', { invalidate: ['ACCOUNTS'] });
   const updateAccount = useCmd('ACCOUNT_UPDATE', { invalidate: ['ACCOUNTS'] });
   const lockAccount = useCmd('ACCOUNT_LOCK', { invalidate: ['ACCOUNTS', 'ACCOUNT_HOLDINGS'] });
-  const unlockAccount = useCmd('ACCOUNT_UNLOCK', { invalidate: ['ACCOUNTS'] });
   const resetPassword = useCmd('ACCOUNT_RESET_PASSWORD', { invalidate: ['ACCOUNTS'] });
 
   function editAccount(account: AccountRow) {
@@ -210,15 +217,6 @@ export default function AccountsScreen() {
     }
   }
 
-  async function unlock(account: AccountRow) {
-    try {
-      await unlockAccount.mutateAsync({ accountId: account.id });
-      setMessage('Đã mở khóa tài khoản.');
-    } catch (error) {
-      setMessage(error instanceof ApiClientError ? error.message : 'Không thể mở khóa tài khoản.');
-    }
-  }
-
   async function resetAccountPassword(account: AccountRow) {
     try {
       const result = passwordResultSchema.parse(await resetPassword.mutateAsync({ accountId: account.id }));
@@ -264,20 +262,18 @@ export default function AccountsScreen() {
       sortValue: (account) => ACCOUNT_STATUS_LABEL[account.status],
       render: (account) => <StatusChip
         label={ACCOUNT_STATUS_LABEL[account.status]}
-        colorName={account.status === 'ACTIVE' ? 'green' : 'gray'}
-        style={{ backgroundColor: account.status === 'ACTIVE' ? '#DCFCE7' : '#E5E7EB' }}
-        textStyle={{ color: account.status === 'ACTIVE' ? '#166534' : '#8A8A8A' }}
+        colorName={account.status === ACCOUNT_STATUSES[0] ? 'green' : 'gray'}
+        style={{ backgroundColor: account.status === ACCOUNT_STATUSES[0] ? '#DCFCE7' : '#E5E7EB' }}
+        textStyle={{ color: account.status === ACCOUNT_STATUSES[0] ? '#166534' : '#8A8A8A' }}
       />,
     },
     {
       key: 'actions', label: 'Thao tác', width: scaleColumnWidth(260),
-      render: (account) => <View style={styles.actionsCell}>
+      render: (account) => account.status === ACCOUNT_STATUSES[0] ? <View style={styles.actionsCell}>
         <Pressable accessibilityRole="button" onPress={() => editAccount(account)}><Text style={styles.rowAction}>Sửa</Text></Pressable>
-        {account.status === 'ACTIVE'
-          ? <Pressable accessibilityRole="button" onPress={() => requestLock(account)}><Text style={styles.rowAction}>Khóa</Text></Pressable>
-          : <Pressable accessibilityRole="button" onPress={() => void unlock(account)}><Text style={styles.rowAction}>Mở khóa</Text></Pressable>}
+        <Pressable accessibilityRole="button" onPress={() => requestLock(account)}><Text style={styles.rowAction}>Khóa</Text></Pressable>
         <Pressable accessibilityRole="button" disabled={resetPassword.isPending} onPress={() => void resetAccountPassword(account)}><Text style={styles.rowAction}>Đặt lại mật khẩu</Text></Pressable>
-      </View>,
+      </View> : null,
     },
   ];
 
@@ -291,17 +287,6 @@ export default function AccountsScreen() {
       </View>
 
       <View style={styles.filters}>
-        <AccountFilter
-          fullWidth={isPhone}
-          label="Trạng thái"
-          value={statusFilter}
-          options={[
-            { value: 'ALL', label: 'Tất cả' },
-            { value: 'ACTIVE', label: ACCOUNT_STATUS_LABEL.ACTIVE },
-            { value: 'LOCKED', label: ACCOUNT_STATUS_LABEL.LOCKED },
-          ]}
-          onChange={(value) => { setStatusFilter(value); setPage(1); }}
-        />
         <AccountFilter
           fullWidth={isPhone}
           label="Quản trị viên"
@@ -327,13 +312,16 @@ export default function AccountsScreen() {
         </View>
       </View>
 
+      <RetainedListTabs value={view} counts={accountViewCounts} labels={accountViewLabels} onChange={(next) => { setView(next); setPage(1); }} />
+      {view === 'OPEN' ? <ProcessedListSearchHint query={search} counts={accountViewCounts} onView={() => { setView('PROCESSED'); setPage(1); }} /> : null}
+
       {accountsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{accountsQuery.error instanceof Error ? accountsQuery.error.message : 'Không tải được danh sách tài khoản.'}</Text> : null}
       {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
 
         {useAccountCards ? (
           <View style={styles.cardList}>
             {visibleAccounts.length ? visibleAccounts.map((account) => (
-              <View key={account.id} style={styles.accountCard}>
+              <View key={account.id} style={[styles.accountCard, account.status === ACCOUNT_STATUSES[1] && styles.processedRow]}>
                 <View style={styles.cardHead}>
                   <View style={styles.cardIdentity}>
                     <Text style={styles.cardName}>{account.fullName}</Text>
@@ -341,9 +329,9 @@ export default function AccountsScreen() {
                   </View>
                   <StatusChip
                     label={ACCOUNT_STATUS_LABEL[account.status]}
-                    colorName={account.status === 'ACTIVE' ? 'green' : 'gray'}
-                    style={{ backgroundColor: account.status === 'ACTIVE' ? '#DCFCE7' : '#E5E7EB' }}
-                    textStyle={{ color: account.status === 'ACTIVE' ? '#166534' : '#8A8A8A' }}
+                    colorName={account.status === ACCOUNT_STATUSES[0] ? 'green' : 'gray'}
+                    style={{ backgroundColor: account.status === ACCOUNT_STATUSES[0] ? '#DCFCE7' : '#E5E7EB' }}
+                    textStyle={{ color: account.status === ACCOUNT_STATUSES[0] ? '#166534' : '#8A8A8A' }}
                   />
                 </View>
                 <View style={styles.cardDetails}>
@@ -360,13 +348,11 @@ export default function AccountsScreen() {
                     <Text style={styles.cellText}>{account.isAdmin ? 'Có' : 'Không'}</Text>
                   </View>
                 </View>
-                <View style={[styles.actionsCell, styles.cardActions]}>
+                {account.status === ACCOUNT_STATUSES[0] ? <View style={[styles.actionsCell, styles.cardActions]}>
                   <Pressable accessibilityRole="button" onPress={() => editAccount(account)}><Text style={styles.rowAction}>Sửa</Text></Pressable>
-                  {account.status === 'ACTIVE'
-                    ? <Pressable accessibilityRole="button" onPress={() => requestLock(account)}><Text style={styles.rowAction}>Khóa</Text></Pressable>
-                    : <Pressable accessibilityRole="button" onPress={() => void unlock(account)}><Text style={styles.rowAction}>Mở khóa</Text></Pressable>}
+                  <Pressable accessibilityRole="button" onPress={() => requestLock(account)}><Text style={styles.rowAction}>Khóa</Text></Pressable>
                   <Pressable accessibilityRole="button" disabled={resetPassword.isPending} onPress={() => void resetAccountPassword(account)}><Text style={styles.rowAction}>Đặt lại mật khẩu</Text></Pressable>
-                </View>
+                </View> : null}
               </View>
             )) : (
               <View style={styles.cardEmpty}>
@@ -379,15 +365,15 @@ export default function AccountsScreen() {
               <DataTable
                 columns={columns}
                 rows={accounts}
-                pagination={{ page, pageSize, onSort: () => setPage(1) }}
                 tableWidth={tableContentWidth}
                 getRowKey={(account) => account.id}
+                getRowOpacity={(account) => account.status === ACCOUNT_STATUSES[1] ? 0.55 : 1}
                 emptyLabel={accountsQuery.isLoading ? 'Đang tải danh sách tài khoản…' : 'Không có tài khoản phù hợp.'}
               />
             </View>
         )}
         <View style={[styles.pagination, isPhone && styles.paginationPhone]}>
-          <Text style={styles.paginationText}>{firstAccount}–{lastAccount} trên {accounts.length}</Text>
+          <Text style={styles.paginationText}>{firstAccount}–{lastAccount} trên {accountPage.total}</Text>
           <Pressable accessibilityRole="button" disabled={page <= 1} onPress={() => setPage((current) => Math.max(1, current - 1))}>
             <Text style={[styles.paginationText, page <= 1 && styles.disabledText]}>‹ Trước</Text>
           </Pressable>
@@ -491,6 +477,7 @@ const styles = StyleSheet.create({
   actionsCell: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cardList: { width: '100%', gap: 12 },
   accountCard: { width: '100%', gap: 14, padding: 16, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 10, backgroundColor: '#FFFFFF' },
+  processedRow: { opacity: 0.55 },
   cardHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
   cardIdentity: { flex: 1, minWidth: 0, gap: 4 },
   cardName: { color: '#1A1A1A', fontFamily: 'Arial', fontSize: 16, lineHeight: 22, fontWeight: '600' },

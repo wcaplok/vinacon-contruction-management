@@ -13,6 +13,7 @@ import type { TableSort } from '../../../../src/ui/table-sort';
 import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
 import { StatusChip } from '../../../../src/ui/StatusChip';
 import { IssueListFilters, type IssueMineFilter } from '../../../../src/ui/IssueListFilters';
+import { useRetainedListView } from '../../../../src/api/use-retained-list-view';
 import { color, font } from '../../../../src/ui/theme';
 
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W19')!;
@@ -57,7 +58,8 @@ export default function WebIssuesScreen() {
   const canManage = Boolean(project?.roles.some((role) => role === 'COORDINATOR' || role === 'PROJECT_MANAGER')) && me?.channel === 'WEB';
   const canCreate = Boolean(project?.roles.includes('COORDINATOR')) && me?.channel === 'WEB';
   const [mine, setMine] = useState<IssueMineFilter>(hasLinkedContext ? 'ALL' : 'HANDLING');
-  const [view, setView] = useState<ListView>(hasLinkedContext ? 'ALL' : 'OPEN');
+  const linkedViewKey = linkedIssueId ?? linkedIds ?? linkedTaskId ?? linkedLevel ?? 'list';
+  const [view, setView] = useRetainedListView(`vinacon:list-view:issues:${projectId}:${me?.accountId ?? 0}:${linkedViewKey}`, hasLinkedContext ? 'ALL' : 'OPEN');
   const [selectedId, setSelectedId] = useState<number | null>(linkedIssueId);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<TableSort | null>(null);
@@ -91,9 +93,26 @@ export default function WebIssuesScreen() {
       ...(hasIssueIds ? { ids: linkedIds } : {}),
       }), [projectId, page, view, mine, linkedTaskId, linkedLevel, hasIssueIds, linkedIds]);
   const issuesQuery = useQ('ISSUES', issueParams, { allPages: sort !== null, enabled: validProjectId && canManage });
+  const issueCountBase = {
+    projectId,
+    page: 1,
+    pageSize: 1,
+    ...(mine !== 'ALL' ? { mine } : {}),
+    ...(linkedTaskId && Number.isSafeInteger(linkedTaskId) && linkedTaskId > 0 ? { taskId: linkedTaskId } : {}),
+    ...(linkedLevel ? { level: linkedLevel } : {}),
+    ...(hasIssueIds ? { ids: linkedIds } : {}),
+  };
+  const openIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'OPEN' }, { enabled: validProjectId && canManage });
+  const processedIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'PROCESSED' }, { enabled: validProjectId && canManage });
+  const allIssueCountQuery = useQ('ISSUES', { ...issueCountBase, view: 'ALL' }, { enabled: validProjectId && canManage });
   const parsedIssues = issuePageSchema.safeParse(issuesQuery.data);
   const issues = parsedIssues.success ? parsedIssues.data.items : [];
   const total = parsedIssues.success ? parsedIssues.data.total : 0;
+  const issueViewCounts = {
+    open: issuePageSchema.safeParse(openIssueCountQuery.data).success ? issuePageSchema.parse(openIssueCountQuery.data).total : 0,
+    processed: issuePageSchema.safeParse(processedIssueCountQuery.data).success ? issuePageSchema.parse(processedIssueCountQuery.data).total : 0,
+    total: issuePageSchema.safeParse(allIssueCountQuery.data).success ? issuePageSchema.parse(allIssueCountQuery.data).total : 0,
+  };
   const selectedIssueQuery = useQ('ISSUE', { issueId: selectedId ?? 0 }, { enabled: selectedId !== null });
   const parsedSelectedIssue = issueDetailSchema.safeParse(selectedIssueQuery.data);
   const selectedIssue = parsedSelectedIssue.success ? parsedSelectedIssue.data : null;
@@ -298,7 +317,7 @@ export default function WebIssuesScreen() {
           showsVerticalScrollIndicator={narrow}
         >
         <View style={[styles.listPanel, narrow && styles.listPanelNarrow]}>
-          <IssueListFilters view={view} mine={mine} onViewChange={changeView} onMineChange={changeFilter} />
+          <IssueListFilters view={view} counts={issueViewCounts} mine={mine} onViewChange={changeView} onMineChange={changeFilter} />
           {issuesQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
           <ScrollView style={styles.tableScroll}>
             <DataTable
@@ -309,6 +328,7 @@ export default function WebIssuesScreen() {
               tableWidth={826}
               getRowKey={(item) => item.id}
               getRowBackgroundColor={(item) => item.id === selectedId ? '#EFF6FF' : undefined}
+              getRowOpacity={(item) => item.status === ISSUE_STATUSES.at(-1) ? 0.55 : 1}
               onRowPress={(item) => setSelectedId(item.id)}
               emptyLabel={mine === 'HANDLING' ? 'Bạn chưa có vướng mắc đang xử lý.' : mine === 'REPORTED' ? 'Bạn chưa ghi vướng mắc nào.' : 'Chưa có vướng mắc.'}
             />

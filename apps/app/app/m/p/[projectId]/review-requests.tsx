@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import {
   LIST_VIEWS,
-  LIST_VIEW_LABEL,
   REVIEW_DECISION_LABEL,
   REVIEW_DECISIONS,
   REVIEW_REASON_LABEL,
@@ -14,11 +13,12 @@ import {
   SCREENS,
   reviewRequestRowSchema,
   taskDetailSchema,
-  type ListView,
 } from '@vinacon/shared';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../src/api/hooks';
+import { useRetainedListView } from '../../../../src/api/use-retained-list-view';
+import { RetainedListTabs } from '../../../../src/ui/RetainedListTabs';
 import { useSession } from '../../../../src/session';
 import { fmtDateTime } from '../../../../src/format';
 import { color, font } from '../../../../src/ui/theme';
@@ -27,9 +27,6 @@ export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M18')!;
 
 const rowsSchema = z.array(reviewRequestRowSchema);
 type ReviewRow = z.infer<typeof reviewRequestRowSchema>;
-type ReviewView = Exclude<ListView, typeof LIST_VIEWS[2]>;
-const views: ReviewView[] = [LIST_VIEWS[0], LIST_VIEWS[1]];
-
 export default function MobileReviewRequestsScreen() {
   const { projectId: rawProjectId } = useLocalSearchParams<{ projectId: string }>();
   const projectId = Number(rawProjectId);
@@ -38,11 +35,19 @@ export default function MobileReviewRequestsScreen() {
   const canCoordinate = Boolean(project?.roles.includes('COORDINATOR')) && me?.channel === 'MOBILE';
   const canViewAsCrewLeader = Boolean(project?.roles.includes('CREW_LEADER')) && me?.channel === 'MOBILE';
   const canView = canCoordinate || canViewAsCrewLeader;
-  const [view, setView] = useState<ReviewView>(LIST_VIEWS[0]);
+  const [view, setView] = useRetainedListView(`vinacon:list-view:review-requests:${projectId}:${me?.accountId ?? 0}`);
   const [message, setMessage] = useState<string | null>(null);
   const requestsQuery = useQ('REVIEW_REQUESTS', { projectId, view }, { enabled: projectId > 0 && canView });
+  const requestCountsQuery = useQ('REVIEW_REQUESTS', { projectId, view: 'ALL' }, { enabled: projectId > 0 && canView });
   const parsedRows = rowsSchema.safeParse(requestsQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
+  const parsedCountRows = rowsSchema.safeParse(requestCountsQuery.data);
+  const countRows = parsedCountRows.success ? parsedCountRows.data : [];
+  const viewCounts = {
+    open: countRows.filter((row) => row.status === REVIEW_STATUSES[0]).length,
+    processed: countRows.filter((row) => row.status !== REVIEW_STATUSES[0]).length,
+    total: countRows.length,
+  };
 
   if (!canView) return <Text style={styles.state}>Màn hình này dành cho Điều phối viên và Tổ trưởng trên Mobile.</Text>;
 
@@ -51,18 +56,10 @@ export default function MobileReviewRequestsScreen() {
       <Text style={styles.title}>{SCREEN.name}</Text>
       {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
       {requestsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{requestsQuery.error instanceof Error ? requestsQuery.error.message : 'Không tải được yêu cầu xem xét.'}</Text> : null}
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {views.map((item) => <Pressable
-          key={item}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: view === item }}
-          onPress={() => { setView(item); setMessage(null); }}
-          style={[styles.tab, view === item && styles.tabSelected]}
-        ><Text style={[styles.tabText, view === item && styles.tabTextSelected]}>{LIST_VIEW_LABEL[item]}</Text></Pressable>)}
-      </View>
+      <RetainedListTabs value={view} counts={viewCounts} onChange={(next) => { setView(next); setMessage(null); }} />
       {requestsQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
       {!requestsQuery.isLoading && rows.length === 0 ? (
-        <View style={styles.empty}><Text style={styles.emptyText}>{view === LIST_VIEWS[0] ? 'Không có yêu cầu cần xử lý.' : 'Chưa có yêu cầu đã xử lý.'}</Text></View>
+        <View style={styles.empty}><Text style={styles.emptyText}>{view === LIST_VIEWS[0] ? 'Không có yêu cầu cần xử lý.' : view === LIST_VIEWS[1] ? 'Chưa có yêu cầu đã xử lý.' : 'Chưa có yêu cầu xem xét.'}</Text></View>
       ) : null}
       {rows.map((row) => <ReviewRequestCard key={row.id} row={row} canDecide={canCoordinate} onDone={setMessage} />)}
     </ScrollView>
@@ -90,7 +87,7 @@ function ReviewRequestCard({ row, canDecide, onDone }: { row: ReviewRow; canDeci
   }
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, row.status === REVIEW_STATUSES[0] ? null : styles.processedRow]}>
       <Text style={styles.status}>{row.overdue ? WARNING_LABEL.OVERDUE : REVIEW_STATUS_LABEL[row.status]}</Text>
       <Text style={styles.taskName}>{row.taskCode} {row.taskName}</Text>
       <Info label="Tổ" value={row.crewName} />
@@ -143,6 +140,7 @@ const styles = StyleSheet.create({
   tabText: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   tabTextSelected: { color: color.primary, fontWeight: '700' },
   card: { gap: 12, padding: 16, borderRadius: 12, backgroundColor: color.bg },
+  processedRow: { opacity: 0.55 },
   status: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden', borderRadius: 12, color: '#1E40AF', backgroundColor: '#DBEAFE', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '500' },
   taskName: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   info: { gap: 2 },

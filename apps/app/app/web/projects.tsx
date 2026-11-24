@@ -2,16 +2,19 @@
 import { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { COMMANDS, MESSAGES, PROJECT_STATUS_LABEL, SCREENS } from '@vinacon/shared';
+import { COMMANDS, MESSAGES, PROJECT_STATUSES, PROJECT_STATUS_LABEL, SCREENS, type ListView } from '@vinacon/shared';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
 import { ApiClientError } from '../../src/api/client';
 import { useCmd, useQ } from '../../src/api/hooks';
+import { useRetainedListView } from '../../src/api/use-retained-list-view';
+import { useSession } from '../../src/session';
 import { Button } from '../../src/ui/Button';
 import { DataTable, type DataColumn } from '../../src/ui/DataTable';
 import { Field } from '../../src/ui/Field';
 import { SelectField } from '../../src/ui/SelectField';
 import { StatusChip } from '../../src/ui/StatusChip';
+import { RetainedListTabs } from '../../src/ui/RetainedListTabs';
 import { color, font } from '../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W04')!;
@@ -22,17 +25,23 @@ const projectListSchema = z.array(z.object({
   id: z.number(),
   code: z.string(),
   name: z.string(),
-  status: z.enum(['PREPARING', 'ACTIVE', 'SUSPENDED', 'CLOSED']),
+  status: z.enum(PROJECT_STATUSES),
   investor: z.string().nullable(),
   plannedStartDate: z.string().nullable(),
   plannedEndDate: z.string().nullable(),
   managerName: z.string().nullable(),
 }));
+const pagedProjectListSchema = z.object({
+  items: projectListSchema,
+  total: z.number(),
+  viewCounts: z.object({ open: z.number(), processed: z.number(), total: z.number() }),
+});
 const projectMembersSchema = z.array(z.object({ memberId: z.number(), accountId: z.number(), role: z.string(), fullName: z.string() }));
 type CreateValues = z.input<typeof projectCreateSchema>;
 type ProjectReplaceValues = z.input<typeof projectReplaceSchema>;
 type AccountOption = z.infer<typeof accountOptionsSchema>[number];
 type ProjectRow = z.infer<typeof projectListSchema>[number];
+const projectViewLabels: Record<ListView, string> = { OPEN: 'Đang chuẩn bị / thực hiện', PROCESSED: 'Tạm dừng / đã kết thúc', ALL: 'Tất cả' };
 
 export default function ProjectsScreen() {
   const { width } = useWindowDimensions();
@@ -41,14 +50,16 @@ export default function ProjectsScreen() {
   const tableWidth = Math.max(1150, width - 288);
   const tableContentWidth = tableWidth - 2;
   const scaleColumnWidth = (baseWidth: number) => baseWidth * (tableContentWidth / 1150);
+  const { me } = useSession();
   const [page, setPage] = useState(1);
+  const [view, setView] = useRetainedListView(`vinacon:list-view:projects:${me?.accountId ?? 0}`);
   const [showCreate, setShowCreate] = useState(false);
   const [replacingProject, setReplacingProject] = useState<ProjectRow | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [createCodeError, setCreateCodeError] = useState<string | undefined>();
   const [replaceError, setReplaceError] = useState<string | undefined>();
 
-  const projectsQuery = useQ('PROJECTS', {});
+  const projectsQuery = useQ('PROJECTS', { page, pageSize: 10, view });
   const accountOptionsQuery = useQ('ACCOUNT_OPTIONS', {});
   const projectMembersQuery = useQ('PROJECT_MEMBERS', { projectId: replacingProject?.id ?? 1 }, { enabled: Boolean(replacingProject) });
   const createProject = useCmd('PROJECT_CREATE', { invalidate: ['PROJECTS', 'ME'] });
@@ -62,8 +73,9 @@ export default function ProjectsScreen() {
     defaultValues: { projectId: 1, newManagerAccountId: 0 },
   });
 
-  const projectsResult = useMemo(() => projectListSchema.safeParse(projectsQuery.data), [projectsQuery.data]);
-  const projects = projectsResult.success ? projectsResult.data : [];
+  const projectsResult = useMemo(() => pagedProjectListSchema.safeParse(projectsQuery.data), [projectsQuery.data]);
+  const projectPage = projectsResult.success ? projectsResult.data : { items: [], total: 0, viewCounts: { open: 0, processed: 0, total: 0 } };
+  const projects = projectPage.items;
   const accountResult = useMemo(() => accountOptionsSchema.safeParse(accountOptionsQuery.data), [accountOptionsQuery.data]);
   const accounts = accountResult.success ? accountResult.data : [];
   const membersResult = useMemo(() => projectMembersSchema.safeParse(projectMembersQuery.data), [projectMembersQuery.data]);
@@ -75,10 +87,10 @@ export default function ProjectsScreen() {
       .map((account) => ({ value: String(account.id), label: accountOptionLabel(account) }));
 
   const pageSize = 10;
-  const pageCount = Math.max(1, Math.ceil(projects.length / pageSize));
-  const visibleProjects = projects.slice((page - 1) * pageSize, page * pageSize);
-  const firstProject = projects.length ? (page - 1) * pageSize + 1 : 0;
-  const lastProject = Math.min(page * pageSize, projects.length);
+  const pageCount = Math.max(1, Math.ceil(projectPage.total / pageSize));
+  const visibleProjects = projects;
+  const firstProject = projectPage.total ? (page - 1) * pageSize + 1 : 0;
+  const lastProject = Math.min(page * pageSize, projectPage.total);
 
   const columns: DataColumn<ProjectRow>[] = [
     { key: 'code', label: 'Mã', width: scaleColumnWidth(70), sortValue: (row) => row.code, render: (project) => <Text numberOfLines={1} style={styles.cellText}>{project.code}</Text> },
@@ -93,11 +105,11 @@ export default function ProjectsScreen() {
     },
     {
       key: 'actions', label: 'Thao tác', width: scaleColumnWidth(160),
-      render: (project) => project.status === 'CLOSED' ? null : (
+      render: (project) => project.status === PROJECT_STATUSES[0] || project.status === PROJECT_STATUSES[1] ? (
         <Pressable accessibilityRole="link" onPress={() => startReplace(project)}>
           <Text numberOfLines={1} style={styles.link}>{COMMANDS.PROJECT_REPLACE_MANAGER.title}</Text>
         </Pressable>
-      ),
+      ) : null,
     },
   ];
 
@@ -164,11 +176,12 @@ export default function ProjectsScreen() {
       </View>
       {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
       {projectsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{projectsQuery.error instanceof Error ? projectsQuery.error.message : 'Không tải được danh sách dự án.'}</Text> : null}
+      <RetainedListTabs value={view} counts={projectPage.viewCounts} labels={projectViewLabels} onChange={(next) => { setView(next); setPage(1); }} />
       {accountOptionsQuery.error && showCreate ? <Text accessibilityRole="alert" style={styles.error}>Không tải được danh sách tài khoản đang Hoạt động.</Text> : null}
         {useProjectCards ? (
           <View style={styles.cardList}>
             {visibleProjects.length ? visibleProjects.map((project) => (
-              <View key={project.id} style={styles.projectCard}>
+              <View key={project.id} style={[styles.projectCard, project.status !== PROJECT_STATUSES[0] && project.status !== PROJECT_STATUSES[1] && styles.processedRow]}>
                 <View style={styles.cardHead}>
                   <View style={styles.cardIdentity}>
                     <Text style={styles.cardCode}>Mã dự án: {project.code}</Text>
@@ -190,11 +203,11 @@ export default function ProjectsScreen() {
                     <Text style={styles.cellText}>{project.managerName ?? MESSAGES.EMPTY}</Text>
                   </View>
                 </View>
-                {project.status === 'CLOSED' ? null : (
+                {project.status === PROJECT_STATUSES[0] || project.status === PROJECT_STATUSES[1] ? (
                   <Pressable accessibilityRole="link" onPress={() => startReplace(project)} style={styles.cardAction}>
                     <Text style={styles.link}>{COMMANDS.PROJECT_REPLACE_MANAGER.title}</Text>
                   </Pressable>
-                )}
+                ) : null}
               </View>
             )) : (
               <View style={styles.cardEmpty}>
@@ -207,15 +220,15 @@ export default function ProjectsScreen() {
             <DataTable
               columns={columns}
               rows={projects}
-              pagination={{ page, pageSize, onSort: () => setPage(1) }}
               tableWidth={tableContentWidth}
               getRowKey={(project) => project.id}
+              getRowOpacity={(project) => project.status !== PROJECT_STATUSES[0] && project.status !== PROJECT_STATUSES[1] ? 0.55 : 1}
               emptyLabel={projectsQuery.isLoading ? 'Đang tải danh sách dự án…' : 'Không có dự án.'}
             />
           </View>
         )}
       <View style={[styles.pagination, isPhone && styles.paginationPhone]}>
-        <Text style={styles.paginationText}>{firstProject}–{lastProject} trên {projects.length}</Text>
+        <Text style={styles.paginationText}>{firstProject}–{lastProject} trên {projectPage.total}</Text>
         <Pressable accessibilityRole="button" disabled={page <= 1} onPress={() => setPage((value) => Math.max(1, value - 1))}>
           <Text style={[styles.paginationText, page <= 1 && styles.disabledText]}>‹ Trước</Text>
         </Pressable>
@@ -317,9 +330,9 @@ function fmtDate(value: string): string {
 }
 
 function statusColor(status: ProjectRow['status']): 'yellow' | 'blue' | 'orange' | 'gray' {
-  if (status === 'PREPARING') return 'yellow';
-  if (status === 'ACTIVE') return 'blue';
-  if (status === 'SUSPENDED') return 'orange';
+  if (status === PROJECT_STATUSES[0]) return 'yellow';
+  if (status === PROJECT_STATUSES[1]) return 'blue';
+  if (status === PROJECT_STATUSES[2]) return 'orange';
   return 'gray';
 }
 
@@ -331,6 +344,7 @@ const styles = StyleSheet.create({
     tableFrame: { width: '100%', borderWidth: 1, borderColor: color.border, borderRadius: 8, overflow: 'hidden', backgroundColor: color.bg },
     cardList: { width: '100%', gap: 12 },
     projectCard: { gap: 16, padding: 16, borderWidth: 1, borderColor: color.border, borderRadius: 8, backgroundColor: color.bg },
+    processedRow: { opacity: 0.55 },
     cardHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
     cardIdentity: { flex: 1, gap: 4 },
     cardCode: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18, fontWeight: '600' },

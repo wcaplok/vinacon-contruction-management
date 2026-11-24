@@ -1,5 +1,5 @@
 // MH-W09 Tổ tham gia dự án
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   MESSAGES,
@@ -23,6 +23,8 @@ import { Button } from '../../../../src/ui/Button';
 import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
 import { DateField } from '../../../../src/ui/DateField';
 import { Field } from '../../../../src/ui/Field';
+import { ConfirmDialog } from '../../../../src/ui/ConfirmDialog';
+import { filterProjectCrewCandidates, getEligibleProjectCrews } from '../../../../src/ui/project-crew-selection';
 import { ProjectSetupTabs } from '../../../../src/ui/ProjectSetupTabs';
 import { RefusalDialog } from '../../../../src/ui/RefusalDialog';
 import { SelectField } from '../../../../src/ui/SelectField';
@@ -54,6 +56,7 @@ const crewOptionSchema = z.object({
   id: z.number(),
   code: z.string(),
   name: z.string(),
+  tradeId: z.number(),
   tradeName: z.string(),
   status: z.string(),
   leaderName: z.string().nullable().optional(),
@@ -85,14 +88,18 @@ export default function ProjectCrewsScreen() {
   const canEdit = isManager && !isClosed;
 
   const [includeLeft, setIncludeLeft] = useState(false);
+  const addCrewInProgress = useRef(false);
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [confirmAddCrews, setConfirmAddCrews] = useState(false);
+  const [isAddingCrews, setIsAddingCrews] = useState(false);
   const [removingCrew, setRemovingCrew] = useState<ProjectCrewRow | null>(null);
   const [refusal, setRefusal] = useState<RefusalState | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   // Form states for Add Crew
-  const [selectedCrewId, setSelectedCrewId] = useState('');
-  const [joinedOn, setJoinedOn] = useState('');
+  const [selectedCrewIds, setSelectedCrewIds] = useState<number[]>([]);
+  const [crewSearch, setCrewSearch] = useState('');
+  const [selectedTradeId, setSelectedTradeId] = useState('');
   const [addError, setAddError] = useState<string | null>(null);
 
   // Form states for Remove Crew
@@ -109,7 +116,7 @@ export default function ProjectCrewsScreen() {
   const crewsQuery = useQ(
     'CREWS',
     { page: 1, pageSize: 200, status: 'ACTIVE' },
-    { enabled: Boolean(canEdit && showAddDialog) },
+    { enabled: Boolean(canEdit && showAddDialog), allPages: true },
   );
 
   const addCrewCmd = useCmd('PROJECT_CREW_ADD', {
@@ -137,19 +144,36 @@ export default function ProjectCrewsScreen() {
     [projectCrews],
   );
 
-  const crewSelectOptions = useMemo(
-    () =>
-      availableCrews.map((c) => ({
-        value: String(c.id),
-        label: `${c.code} – ${c.name} (${c.tradeName}${c.leaderName ? ` · TT: ${c.leaderName}` : ''})${activeInProjectCrewIds.has(c.id) ? ' (Đang tham gia)' : ''}`,
-      })),
+  const selectableCrews = useMemo(
+    () => getEligibleProjectCrews(availableCrews, activeInProjectCrewIds),
     [availableCrews, activeInProjectCrewIds],
   );
+  const tradeOptions = useMemo(
+    () => [
+      { value: '', label: 'Tất cả nghề' },
+      ...Array.from(new Map(selectableCrews.map((crew) => [crew.tradeId, crew.tradeName])).entries())
+        .sort((left, right) => left[1].localeCompare(right[1], 'vi'))
+        .map(([id, name]) => ({ value: String(id), label: name })),
+    ],
+    [selectableCrews],
+  );
+  const filteredCrews = useMemo(() => {
+    return filterProjectCrewCandidates(selectableCrews, crewSearch, selectedTradeId);
+  }, [crewSearch, selectableCrews, selectedTradeId]);
+
+  const addConfirmationMessage = `Thêm ${selectedCrewIds.length} Tổ vào dự án ${currentProject?.code ?? 'này'}? Ngày tham gia sẽ được ghi tự động theo ngày thêm.`;
+
+  function toggleCrewSelection(crewId: number) {
+    setSelectedCrewIds((current) => current.includes(crewId)
+      ? current.filter((id) => id !== crewId)
+      : [...current, crewId]);
+    setAddError(null);
+  }
 
   function openAddModal() {
-    const defaultAvailable = availableCrews.find((c) => !activeInProjectCrewIds.has(c.id));
-    setSelectedCrewId(defaultAvailable ? String(defaultAvailable.id) : availableCrews[0] ? String(availableCrews[0].id) : '');
-    setJoinedOn(new Date().toISOString().slice(0, 10));
+    setSelectedCrewIds([]);
+    setCrewSearch('');
+    setSelectedTradeId('');
     setAddError(null);
     setMessage(null);
     setShowAddDialog(true);
@@ -162,33 +186,54 @@ export default function ProjectCrewsScreen() {
     setRemoveError(null);
   }
 
-  async function handleAddCrew() {
-    if (!selectedCrewId) {
-      setAddError('Vui lòng chọn Tổ');
+  function requestAddCrews() {
+    if (selectedCrewIds.length === 0) {
+      setAddError('Vui lòng chọn ít nhất một Tổ');
       return;
     }
-    const crewIdNum = Number(selectedCrewId);
-    if (activeInProjectCrewIds.has(crewIdNum)) {
-      setAddError('Tổ đã ở trong dự án');
+    setAddError(null);
+    setConfirmAddCrews(true);
+  }
+
+  async function handleConfirmAddCrews() {
+    if (addCrewInProgress.current || selectedCrewIds.length === 0) return;
+
+    addCrewInProgress.current = true;
+    setConfirmAddCrews(false);
+    setIsAddingCrews(true);
+    setAddError(null);
+    const addedCrewIds: number[] = [];
+    const failedCrews: Array<{ id: number; code: string; message: string }> = [];
+
+    for (const crewId of selectedCrewIds) {
+      const crew = selectableCrews.find((candidate) => candidate.id === crewId);
+      if (!crew || activeInProjectCrewIds.has(crewId)) {
+        failedCrews.push({ id: crewId, code: crew?.code ?? String(crewId), message: 'Tổ không còn trong danh sách có thể thêm.' });
+        continue;
+      }
+
+      try {
+        await addCrewCmd.mutateAsync({ projectId, crewId });
+        addedCrewIds.push(crewId);
+      } catch (error) {
+        const errorMessage = error instanceof ApiClientError ? error.body.error.message : 'Lỗi máy chủ';
+        failedCrews.push({ id: crewId, code: crew.code, message: errorMessage });
+      }
+    }
+
+    addCrewInProgress.current = false;
+    setIsAddingCrews(false);
+    if (failedCrews.length > 0) {
+      setSelectedCrewIds(failedCrews.map((crew) => crew.id));
+      const addedMessage = addedCrewIds.length > 0 ? `Đã thêm ${addedCrewIds.length} Tổ. ` : '';
+      const failureMessage = failedCrews.map((crew) => `${crew.code}: ${crew.message}`).join(' ');
+      setAddError(`${addedMessage}Chưa thêm được ${failedCrews.length} Tổ. ${failureMessage}`);
+      setMessage(null);
       return;
     }
 
-    try {
-      setAddError(null);
-      await addCrewCmd.mutateAsync({
-        projectId,
-        crewId: crewIdNum,
-        joinedOn: joinedOn.trim() || undefined,
-      });
-      setShowAddDialog(false);
-      setMessage('Chọn Tổ vào dự án thành công');
-    } catch (error) {
-      if (error instanceof ApiClientError) {
-        setAddError(error.body.error.message);
-      } else {
-        setAddError('Lỗi máy chủ');
-      }
-    }
+    setShowAddDialog(false);
+    setMessage(`Đã thêm ${addedCrewIds.length} Tổ vào dự án`);
   }
 
   async function handleConfirmRemoveCrew() {
@@ -450,31 +495,67 @@ export default function ProjectCrewsScreen() {
                 </Text>
               ) : null}
 
-              <SelectField
-                label="Tổ thi công"
-                required
-                value={selectedCrewId}
-                options={crewSelectOptions}
-                onChange={setSelectedCrewId}
-                placeholder="Chọn Tổ"
+              <Field
+                label="Tìm Tổ"
+                value={crewSearch}
+                onChangeText={setCrewSearch}
+                placeholder="Tìm theo mã hoặc tên Tổ"
+                autoCapitalize="none"
               />
 
-              <DateField
-                label="Ngày vào dự án"
-                value={joinedOn}
-                onChangeText={setJoinedOn}
-                placeholder="Chọn ngày"
-                size="compact"
+              <SelectField
+                label="Lọc theo nghề"
+                value={selectedTradeId}
+                options={tradeOptions}
+                onChange={setSelectedTradeId}
+                searchable
+                placeholder="Chọn nghề"
               />
+
+              {crewsQuery.isLoading ? (
+                <Text style={styles.muted}>Đang tải danh sách Tổ Hoạt động…</Text>
+              ) : crewsQuery.isError ? (
+                <Text accessibilityRole="alert" style={styles.error}>Không tải được danh sách Tổ. Vui lòng thử lại.</Text>
+              ) : filteredCrews.length > 0 ? filteredCrews.map((crew) => {
+                const checked = selectedCrewIds.includes(crew.id);
+                return (
+                  <Pressable
+                    key={crew.id}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={`${crew.code} ${crew.name}, nghề ${crew.tradeName}${crew.leaderName ? `, Tổ trưởng ${crew.leaderName}` : ''}`}
+                    accessibilityState={{ checked }}
+                    onPress={() => toggleCrewSelection(crew.id)}
+                    style={[styles.crewChoiceRow, checked && styles.crewChoiceRowSelected]}
+                  >
+                    <View style={[styles.checkboxBox, checked && styles.checkboxBoxChecked]}>
+                      {checked ? <Text style={styles.checkboxCheckMark}>✓</Text> : null}
+                    </View>
+                    <View style={styles.crewChoiceDetails}>
+                      <Text style={styles.crewChoiceTitle}>{crew.code} · {crew.name}</Text>
+                      <Text style={styles.cellMuted}>Nghề: {crew.tradeName}</Text>
+                      <Text style={styles.cellMuted}>Tổ trưởng: {crew.leaderName ?? MESSAGES.EMPTY}</Text>
+                    </View>
+                  </Pressable>
+                );
+              }) : (
+                <Text style={styles.emptyText}>
+                  {selectableCrews.length === 0 ? 'Không còn Tổ Hoạt động nào có thể thêm vào dự án.' : 'Không có Tổ phù hợp với nội dung tìm kiếm và bộ lọc.'}
+                </Text>
+              )}
 
               <Text style={styles.dialogNote}>
-                Chỉ liệt kê các Tổ đang Hoạt động ở cấp công ty. Sau khi chọn, Tổ trưởng thấy dự án trên ứng dụng điện thoại và Điều phối viên giao được Công việc cho Tổ.
+                Chỉ liệt kê các Tổ đang Hoạt động chưa tham gia dự án này. Tổ có thể tham gia dự án khác. Ngày tham gia được ghi tự động khi thêm. Sau khi chọn, Tổ trưởng thấy dự án trên ứng dụng điện thoại và Điều phối viên giao được Công việc cho Tổ.
               </Text>
             </ScrollView>
 
             <View style={styles.dialogActions}>
-              <Button kind="secondary" label="Quay lại" onPress={() => setShowAddDialog(false)} />
-              <Button kind="primary" label="Lưu" disabled={addCrewCmd.isPending} onPress={handleAddCrew} />
+              <Button kind="secondary" label="Quay lại" disabled={isAddingCrews} onPress={() => setShowAddDialog(false)} />
+              <Button
+                kind={selectedCrewIds.length > 0 && !isAddingCrews ? 'primary' : 'disabled'}
+                label={isAddingCrews ? 'Đang thêm…' : `Thêm vào dự án${selectedCrewIds.length ? ` (${selectedCrewIds.length})` : ''}`}
+                disabled={selectedCrewIds.length === 0 || isAddingCrews}
+                onPress={requestAddCrews}
+              />
             </View>
           </View>
         </View>
@@ -532,6 +613,15 @@ export default function ProjectCrewsScreen() {
         </View>
       </Modal>
 
+      <ConfirmDialog
+        visible={confirmAddCrews}
+        title="Xác nhận thêm Tổ"
+        message={addConfirmationMessage}
+        confirmLabel={`Thêm ${selectedCrewIds.length} Tổ`}
+        onCancel={() => setConfirmAddCrews(false)}
+        onConfirm={handleConfirmAddCrews}
+      />
+
       {/* Refusal Dialog: Khi rút Tổ bị BLOCKED vì còn Công việc mở */}
       <RefusalDialog
         visible={Boolean(refusal)}
@@ -584,6 +674,19 @@ const styles = StyleSheet.create({
   checkboxBoxChecked: { backgroundColor: color.primary, borderColor: color.primary },
   checkboxCheckMark: { color: '#fff', fontSize: 12, fontWeight: '700' },
   checkboxLabel: { color: color.text, fontFamily: font.family, fontSize: 14 },
+  crewChoiceRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: color.border,
+    borderRadius: 8,
+    backgroundColor: color.bg,
+  },
+  crewChoiceRowSelected: { borderColor: color.primary, backgroundColor: '#EFF6FF' },
+  crewChoiceDetails: { flex: 1, minWidth: 0, gap: 3 },
+  crewChoiceTitle: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   hintText: { color: color.textMuted, fontSize: 13 },
 
   tableFrame: {

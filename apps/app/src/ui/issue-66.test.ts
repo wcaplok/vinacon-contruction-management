@@ -23,3 +23,15 @@ describe('Issue 66: giữ dấu thanh bên và đóng chi tiết Công việc tr
     expect(source).toContain('router.replace(`/web/p/${projectId}/tasks`');
   });
 });
+
+describe('Issue 79: giữ mục Báo cáo được chọn ở các trang báo cáo', () => {
+  it('khớp tiến độ, chất lượng và vướng mắc mà không nhận đường dẫn gần giống', () => {
+    const reportRoute = '/web/p/31/reports/progress';
+    const relatedReportRoutes = ['/web/p/31/reports/quality', '/web/p/31/reports/issues'];
+
+    expect(matchesNavigationRoute(reportRoute, reportRoute, relatedReportRoutes)).toBe(true);
+    expect(matchesNavigationRoute('/web/p/31/reports/quality', reportRoute, relatedReportRoutes)).toBe(true);
+    expect(matchesNavigationRoute('/web/p/31/reports/issues', reportRoute, relatedReportRoutes)).toBe(true);
+    expect(matchesNavigationRoute('/web/p/31/reports/issues-extra', reportRoute, relatedReportRoutes)).toBe(false);
+  });
+});

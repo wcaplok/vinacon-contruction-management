@@ -50,11 +50,14 @@ export function WebShell() {
             const screen = SCREENS.find((candidate) => candidate.code === item.screen);
             if (!screen) return null;
             const route = screen.route.replace('[projectId]', String(project?.id ?? selectedProjectId));
+            const relatedReportRoutes = item.screen === 'MH-W22'
+              ? [route.replace(/\/progress$/, '/quality'), route.replace(/\/progress$/, '/issues')]
+              : [];
             const isProjectSetup = item.screen === 'MH-W06' && /^\/web\/p\/[^/]+\/(info|structure|members|crews|thresholds)$/.test(pathname);
             const traceSource = Array.isArray(traceFromScreen) ? traceFromScreen[0] : traceFromScreen;
             const active = pathname.endsWith('/trace') && traceSource
               ? item.screen === traceSource
-              : matchesNavigationRoute(pathname, route) || isProjectSetup;
+              : matchesNavigationRoute(pathname, route, relatedReportRoutes) || isProjectSetup;
             return <Text key={item.screen} onPress={() => router.push(route as never)} style={[styles.link, compactNavigation && styles.linkCompact, active && styles.active]}>{item.label}</Text>;
           })}
         </ScrollView>

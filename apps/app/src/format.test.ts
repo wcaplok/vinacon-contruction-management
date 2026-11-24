@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtDate, fmtDateTime, fmtDue, fmtNotificationDateGroup, fmtRelativeTime } from './format';
+import { fmtDate, fmtDateTime, fmtDue, fmtNotificationDateGroup, fmtNotificationDateTime, fmtRelativeTime } from './format';
 
 describe('Định dạng ngày trong chi tiết Công việc và báo cáo cấp tổ', () => {
   it('giữ nguyên ngày nghiệp vụ không có giờ', () => {
@@ -16,6 +16,7 @@ describe('Định dạng ngày trong chi tiết Công việc và báo cáo cấp
     expect(fmtDate('')).toBe('Chưa có');
     expect(fmtDate('không phải ngày')).toBe('Chưa có');
     expect(fmtDateTime('')).toBe('Chưa có');
+    expect(fmtNotificationDateTime('2026-11-16T14:20:00+07:00')).toBe('16/11/2026 14:20');
   });
 
   it('giữ đúng hạn hiệu lực và hạn gốc khi có ngày Tạm dừng', () => {
@@ -40,10 +41,10 @@ describe('Thời điểm trong danh sách thông báo', () => {
     expect(fmtRelativeTime(createdAt, at('2026-11-16T23:59:00+07:00'))).toBe('9 giờ trước');
   });
 
-  it('sang ngày khác vẫn hiện thời gian tương đối theo giờ Việt Nam', () => {
-    expect(fmtRelativeTime(createdAt, at('2026-11-17T09:00:00+07:00'))).toBe('Hôm qua');
-    expect(fmtRelativeTime(createdAt, at('2026-11-17T00:05:00+07:00'))).toBe('Hôm qua');
-    expect(fmtRelativeTime(createdAt, at('2026-11-19T09:00:00+07:00'))).toBe('3 ngày trước');
+  it('sang ngày khác hiện ngày và giờ đầy đủ theo giờ Việt Nam', () => {
+    expect(fmtRelativeTime(createdAt, at('2026-11-17T09:00:00+07:00'))).toBe('16/11/2026 14:20');
+    expect(fmtRelativeTime(createdAt, at('2026-11-17T00:05:00+07:00'))).toBe('16/11/2026 14:20');
+    expect(fmtRelativeTime(createdAt, at('2026-11-19T09:00:00+07:00'))).toBe('16/11/2026 14:20');
   });
 
   it('tính "hôm nay" theo ngày Việt Nam, không theo UTC', () => {

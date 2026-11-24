@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiClientError, runQuery } from '../src/api/client';
 import { useCmd, useQ } from '../src/api/hooks';
 import { notificationFeedSchema } from '../src/notifications';
-import { fmtDateTime, fmtNotificationDateGroup, fmtRelativeTime } from '../src/format';
+import { fmtNotificationDateGroup, fmtNotificationDateTime, fmtRelativeTime } from '../src/format';
 import { useSession } from '../src/session';
 import { NotificationFeedRow } from '../src/ui/NotificationFeedRow';
 import { color, font } from '../src/ui/theme';
@@ -360,13 +360,13 @@ export default function NotificationsScreen() {
                         return (
                           <NotificationFeedRow
                             key={item.id}
-                            accessibilityLabel={`${item.projectName ?? 'Thông báo hệ thống'}, ${fmtDateTime(item.createdAt)}. ${item.content}${unread ? '. Chưa đọc' : ''}`}
+                            accessibilityLabel={`${item.projectName ?? 'Thông báo hệ thống'}, ${fmtNotificationDateTime(item.createdAt)}. ${item.content}${unread ? '. Chưa đọc' : ''}`}
                             mobile={mobile}
                             busy={openingId !== null || markingId !== null}
                             opening={openingId === item.id}
                             selected={unavailableId === item.id}
                             unread={unread}
-                            tooltipText={fmtDateTime(item.createdAt)}
+                            tooltipText={fmtNotificationDateTime(item.createdAt)}
                             rowStyle={[styles.row, mobile && styles.rowMobile, unread && (mobile ? styles.rowUnreadMobile : styles.rowUnread)]}
                             openingStyle={styles.rowOpening}
                             onOpen={() => void openNotification(item.id)}

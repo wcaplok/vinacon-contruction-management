@@ -196,7 +196,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 | `INSPECTION_REQUEST_SUPPLEMENTARY` | Yêu cầu kiểm bổ sung | `POST /tasks/:taskId/supplementary-inspections` | ĐPV W+M (AREA) | FR-42 | taskId, inspectionPointId, note? | INSPECTION_REQUEST_SUPPLEMENTARY | INSPECTION_REQUESTED |  |
 | `TASK_REOPEN` | Mở lại Công việc | `POST /tasks/:taskId/reopen` | QLDA W (PROJECT) | FR-43 | taskId, reasonType, description | REOPEN, INSPECTION_REQUEST | TASK_REOPENED, INSPECTION_REQUESTED |  |
 | `NOTIFICATION_MARK_READ` | Đánh dấu đã đọc | `POST /notifications/:notificationId/read` | Mọi người dùng | FR-51 | notificationId |  |  |  |
-| `NOTIFICATION_MARK_ALL_READ` | Đánh dấu tất cả đã đọc | `POST /notifications/read-all` | Mọi người dùng | FR-51 |  |  |  |  |
+| `NOTIFICATION_MARK_ALL_READ` | Đánh dấu tất cả đã đọc | `POST /notifications/read-all` | Mọi người dùng | FR-51 | projectId? |  |  |  |
 
 ### 6.2 Ghi chú cài đặt của lệnh
 
@@ -257,7 +257,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 - `TASK_CONFIRM_COMPLETE`: Lỗi RL-17 trả BLOCKED với complete_blockers(). Ghi reviewed_by vào báo cáo gần nhất.
 - `TASK_REOPEN`: reason = "<nhãn loại>: <mô tả>". Sau khi đổi trạng thái: REINSPECT cho mọi mốc sau thi công.
 - `NOTIFICATION_MARK_READ`: Chỉ thông báo của chính người dùng.
-- `NOTIFICATION_MARK_ALL_READ`: Đánh dấu toàn bộ thông báo chưa đọc của tài khoản hiện tại, kể cả các trang chưa mở.
+- `NOTIFICATION_MARK_ALL_READ`: Đánh dấu thông báo chưa đọc của tài khoản hiện tại trong dự án được chọn, hoặc mọi dự án nếu không chọn dự án; bao gồm các trang chưa mở.
 
 ### 6.3 Truy vấn (45)
 
@@ -265,7 +265,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 |---|---|---|---|---|---|---|
 | `ME` | Thông tin người dùng, dự án và vai trò | `/me` | Mọi người dùng | FR-01, FR-04 |  | meSchema |
 | `TRADES` | Danh sách nghề | `/trades` | Mọi người dùng | FR-05, FR-13 |  | { id, name }[] |
-| `NOTIFICATIONS` | Thông báo của tôi | `/notifications` | Mọi người dùng | FR-51 | page?, pageSize?, unreadOnly? | notificationSchema[] + total theo bộ lọc, unreadCount của mọi trang |
+| `NOTIFICATIONS` | Thông báo của tôi | `/notifications` | Mọi người dùng | FR-51 | page?, pageSize?, projectId?, unreadOnly? | notificationSchema[] + total theo bộ lọc, unreadCount của mọi trang trong dự án được chọn hoặc toàn tài khoản |
 | `ACCOUNTS` | Danh sách tài khoản | `/accounts` | QTV W (COMPANY) | FR-02 | page?, pageSize?, q?, status? | { id, fullName, phone, email, jobTitle, isAdmin, status, lockReason }[] |
 | `ACCOUNT_OPTIONS` | Chọn tài khoản Hoạt động (thêm thành viên dự án, chọn Tổ trưởng, chỉ định Quản lý dự án) | `/account-options` | QTV W (COMPANY); QLDA W (PROJECT) | FR-05, FR-07, FR-09, FR-11 | q?, projectId? | { id, fullName, jobTitle }[] – chỉ tài khoản Hoạt động; không trả số điện thoại, email (GD-08) |
 | `ACCOUNT_HOLDINGS` | Việc đang giữ của tài khoản | `/accounts/:accountId/holdings` | QTV W (COMPANY) | FR-02 | accountId | { leaderOf: crew[], memberships: {project, role}[], openIssues: {project, count}[] } |

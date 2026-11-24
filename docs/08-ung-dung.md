@@ -166,7 +166,7 @@ Luật bắt buộc rút từ GD:
 
 ## 7. Ghi chú riêng từng màn hình
 
-Trên MH-C03, có thẻ **Tất cả** và **Chưa đọc**; số chưa đọc phản ánh mọi trang. Web hiện dấu kiểm **Đánh dấu đã đọc** khi rê chuột lên từng thông báo chưa đọc. Mobile vuốt thông báo sang trái để hiện nút **Đã đọc**, hoặc nhấn giữ để mở lựa chọn đánh dấu đã đọc. Hai thao tác riêng không mở đối tượng. Chạm vào nội dung thông báo vẫn mở đúng đối tượng và đánh dấu đã đọc. Đánh dấu riêng hoặc tất cả làm mới bộ đếm chuông và danh sách trên các phiên của cùng tài khoản. Việc đọc không ảnh hưởng nhắc hạn hay cấp vướng mắc.
+Trên MH-C03, có thẻ **Tất cả** và **Chưa đọc**; khi tham gia từ ít nhất hai dự án, người dùng có thể lọc dự án, mặc định là **Mọi dự án**. Bộ lọc áp dụng cho danh sách, số chưa đọc và lệnh đánh dấu tất cả. Danh sách sắp xếp mới nhất trước, nhóm theo **Hôm nay**, **Hôm qua**, **Trước đó**; thời gian tương đối có ngày giờ đầy đủ khi rê chuột trên Web hoặc nhấn giữ trên Mobile. Web hiện dấu kiểm **Đánh dấu đã đọc** khi rê chuột lên từng thông báo chưa đọc. Mobile vuốt thông báo sang trái để hiện nút **Đã đọc**; nhấn giữ xem thời gian và lựa chọn đánh dấu đã đọc. Hai thao tác riêng không mở đối tượng. Chạm nội dung vẫn đánh dấu đã đọc rồi mở đối tượng; nếu đối tượng không còn xem được, hiển thị **Bạn không còn quyền xem mục này**. Đánh dấu riêng hoặc tất cả làm mới bộ đếm chuông toàn dự án và danh sách trên các phiên của cùng tài khoản. Việc đọc không ảnh hưởng nhắc hạn hay cấp vướng mắc.
 
 | Màn hình | Ghi chú |
 |---|---|

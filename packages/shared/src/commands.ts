@@ -985,10 +985,10 @@ export const COMMANDS = {
     method: 'POST',
     path: '/notifications/read-all',
     actors: 'ANY',
-    input: z.object({}).strict(),
+    input: z.object({ projectId: id.optional() }).strict(),
     dbActions: [],
     events: [],
-    notes: 'Đánh dấu toàn bộ thông báo chưa đọc của tài khoản hiện tại, kể cả các trang chưa mở.',
+    notes: 'Đánh dấu thông báo chưa đọc của tài khoản hiện tại trong dự án được chọn, hoặc mọi dự án nếu không chọn dự án; bao gồm các trang chưa mở.',
   }),
 } as const;
 

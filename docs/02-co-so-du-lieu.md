@@ -320,7 +320,7 @@ Mỗi lệnh dưới đây là một câu lệnh SQL trong `withAction(ctx, <MÃ
 | `TASK_SET_PREDECESSORS` | So danh sách: `setAction('REMOVE_PREDECESSOR')` rồi `DELETE task_predecessor` dòng bỏ; `setAction('ADD_PREDECESSOR')` rồi `INSERT` dòng mới (trigger chặn vòng, Công việc đã Đang thực hiện) |
 | `REVIEW_REQUEST_WITHDRAW` | `UPDATE review_request SET status = 'WITHDRAWN', withdrawn_at = now(), withdraw_reason = 'Tổ trưởng rút' WHERE id AND status = 'PENDING'` |
 | `NOTIFICATION_MARK_READ` | `UPDATE notification SET read_at = now() WHERE id AND recipient_id = ctx.accountId AND read_at IS NULL`; sau COMMIT, làm mới truy vấn thông báo trên các phiên của tài khoản nếu trạng thái vừa đổi |
-| `NOTIFICATION_MARK_ALL_READ` | Một lượt cập nhật `read_at = now()` cho mọi thông báo có `recipient_id = ctx.accountId` và `read_at IS NULL`. Sau khi COMMIT, làm mới truy vấn thông báo ở các thiết bị của tài khoản này nếu có thay đổi. |
+| `NOTIFICATION_MARK_ALL_READ` | Một lượt cập nhật `read_at = now()` cho thông báo chưa đọc của `recipient_id = ctx.accountId`, giới hạn theo `projectId` nếu được chọn. Sau khi COMMIT, làm mới truy vấn thông báo ở các thiết bị của tài khoản này nếu có thay đổi. |
 
 ### 5.12 Tác vụ nền
 

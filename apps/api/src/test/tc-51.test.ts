@@ -164,6 +164,74 @@ describe('TC-51: Thông báo (FR-51)', () => {
     }
   });
 
+  it('lọc theo dự án và chỉ đánh dấu đã đọc trong dự án đang chọn', async () => {
+    const admin = await login('0900000001');
+    const manager = await login('0900000002');
+    const projectResult = await cmd<Created>(admin, 'PROJECT_CREATE', {
+      code: `TC51-${Date.now().toString().slice(-8)}`,
+      name: 'Dự án kiểm thử lọc thông báo',
+      managerAccountId: manager.accountId,
+    });
+    expect(projectResult.response.status).toBe(200);
+    const otherProjectId = projectResult.body.id;
+    const created = await withAction({ accountId: null, actingRole: 'SYSTEM' }, 'TC_51_PROJECT_FILTER', async (trx) => trx
+      .insertInto('notification')
+      .values([
+        {
+          recipient_id: String(manager.accountId), project_id: '1', event_code: 'TASK_ASSIGNED',
+          object_type: 'task', object_id: String(setup.taskId), content: 'TC-51 dự án NXA chưa đọc', needs_push: false,
+        },
+        {
+          recipient_id: String(manager.accountId), project_id: String(otherProjectId), event_code: 'TASK_ASSIGNED',
+          object_type: 'task', object_id: String(setup.taskId), content: 'TC-51 dự án khác chưa đọc', needs_push: false,
+        },
+        {
+          recipient_id: String(manager.accountId), project_id: String(otherProjectId), event_code: 'TASK_ASSIGNED',
+          object_type: 'task', object_id: String(setup.taskId), content: 'TC-51 dự án khác đã đọc',
+          needs_push: false, read_at: new Date('2026-10-01T01:00:00Z'),
+        },
+      ])
+      .returning(['id', 'content'])
+      .execute());
+    const nxaUnreadId = Number(created.find((row) => row.content.includes('dự án NXA'))!.id);
+    const otherUnreadId = Number(created.find((row) => row.content.includes('chưa đọc') && row.content.includes('khác'))!.id);
+    const otherReadId = Number(created.find((row) => row.content.includes('đã đọc'))!.id);
+    const nxaBefore = await q<NotificationFeed>(manager, 'NOTIFICATIONS', {
+      page: 1, pageSize: 200, projectId: 1, unreadOnly: true,
+    });
+    const otherBefore = await q<NotificationFeed>(manager, 'NOTIFICATIONS', {
+      page: 1, pageSize: 200, projectId: otherProjectId, unreadOnly: true,
+    });
+    const allBefore = await q<NotificationFeed>(manager, 'NOTIFICATIONS', { page: 1, pageSize: 200 });
+    expect(nxaBefore.response.status).toBe(200);
+    expect(otherBefore.response.status).toBe(200);
+    expect(allBefore.response.status).toBe(200);
+    expect(nxaBefore.body.items.map((item) => item.id)).toContain(nxaUnreadId);
+    expect(nxaBefore.body.items.map((item) => item.id)).not.toContain(otherUnreadId);
+    expect(otherBefore.body.items.map((item) => item.id)).toContain(otherUnreadId);
+    expect(otherBefore.body.items.map((item) => item.id)).not.toContain(otherReadId);
+    expect(otherBefore.body.unreadCount).toBeGreaterThan(0);
+
+    expect((await cmd(manager, 'NOTIFICATION_MARK_ALL_READ', { projectId: otherProjectId })).response.status).toBe(200);
+    const nxaAfter = await q<NotificationFeed>(manager, 'NOTIFICATIONS', {
+      page: 1, pageSize: 200, projectId: 1, unreadOnly: true,
+    });
+    const otherAfter = await q<NotificationFeed>(manager, 'NOTIFICATIONS', {
+      page: 1, pageSize: 200, projectId: otherProjectId, unreadOnly: true,
+    });
+    const allAfter = await q<NotificationFeed>(manager, 'NOTIFICATIONS', { page: 1, pageSize: 200 });
+    const otherAllAfter = await q<NotificationFeed>(manager, 'NOTIFICATIONS', {
+      page: 1, pageSize: 200, projectId: otherProjectId, unreadOnly: false,
+    });
+    expect(nxaAfter.body.unreadCount).toBe(nxaBefore.body.unreadCount);
+    expect(nxaAfter.body.items.map((item) => item.id)).toContain(nxaUnreadId);
+    expect(otherAfter.body.unreadCount).toBe(0);
+    expect(allAfter.body.unreadCount).toBe(allBefore.body.unreadCount - otherBefore.body.unreadCount);
+    expect(otherAllAfter.body.total).toBe(2);
+    expect(otherAllAfter.body.items.find((item) => item.id === otherUnreadId)?.readAt).not.toBeNull();
+    expect(otherAllAfter.body.items.find((item) => item.id === otherReadId)?.readAt).not.toBeNull();
+  });
+
   it('chỉ phiên Mobile cập nhật được mã nhận thông báo đẩy', async () => {
     const pushToken = 'ExponentPushToken[TC51-leader]';
     const mobile = await cmd(setup.leader, 'AUTH_SET_PUSH_TOKEN', { devicePlatform: 'ANDROID', pushToken });

@@ -265,7 +265,7 @@ Bốn loại (`offline: true`): cập nhật tiến độ `PROGRESS_UPDATE`; Bá
 |---|---|---|---|---|---|---|
 | `ME` | Thông tin người dùng, dự án và vai trò | `/me` | Mọi người dùng | FR-01, FR-04 |  | meSchema |
 | `TRADES` | Danh sách nghề | `/trades` | Mọi người dùng | FR-05, FR-13 |  | { id, name }[] |
-| `NOTIFICATIONS` | Thông báo của tôi | `/notifications` | Mọi người dùng | FR-51 | page?, pageSize? | notificationSchema[] + total, unreadCount |
+| `NOTIFICATIONS` | Thông báo của tôi | `/notifications` | Mọi người dùng | FR-51 | page?, pageSize?, unreadOnly? | notificationSchema[] + total theo bộ lọc, unreadCount của mọi trang |
 | `ACCOUNTS` | Danh sách tài khoản | `/accounts` | QTV W (COMPANY) | FR-02 | page?, pageSize?, q?, status? | { id, fullName, phone, email, jobTitle, isAdmin, status, lockReason }[] |
 | `ACCOUNT_OPTIONS` | Chọn tài khoản Hoạt động (thêm thành viên dự án, chọn Tổ trưởng, chỉ định Quản lý dự án) | `/account-options` | QTV W (COMPANY); QLDA W (PROJECT) | FR-05, FR-07, FR-09, FR-11 | q?, projectId? | { id, fullName, jobTitle }[] – chỉ tài khoản Hoạt động; không trả số điện thoại, email (GD-08) |
 | `ACCOUNT_HOLDINGS` | Việc đang giữ của tài khoản | `/accounts/:accountId/holdings` | QTV W (COMPANY) | FR-02 | accountId | { leaderOf: crew[], memberships: {project, role}[], openIssues: {project, count}[] } |

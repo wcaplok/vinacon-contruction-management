@@ -88,7 +88,19 @@ export const QUERIES = {
   // ---------------------------------------------------------------- chung
   ME: def({ title: 'Thông tin người dùng, dự án và vai trò', fr: ['FR-01', 'FR-04'], path: '/me', actors: 'ANY', params: z.object({}), returns: 'meSchema' }),
   TRADES: def({ title: 'Danh sách nghề', fr: ['FR-05', 'FR-13'], path: '/trades', actors: 'ANY', params: z.object({}), returns: '{ id, name }[]' }),
-  NOTIFICATIONS: def({ title: 'Thông báo của tôi', fr: ['FR-51'], path: '/notifications', actors: 'ANY', params: pageParams, returns: 'notificationSchema[] + total, unreadCount' }),
+  NOTIFICATIONS: def({
+    title: 'Thông báo của tôi',
+    fr: ['FR-51'],
+    path: '/notifications',
+    actors: 'ANY',
+    params: pageParams.extend({
+      unreadOnly: z.preprocess(
+        (value) => value === 'true' ? true : value === 'false' ? false : value,
+        z.boolean().default(false),
+      ),
+    }),
+    returns: 'notificationSchema[] + total theo bộ lọc, unreadCount của mọi trang',
+  }),
 
   // ---------------------------------------------------------------- QT01, QT02
   ACCOUNTS: def({ title: 'Danh sách tài khoản', fr: ['FR-02'], path: '/accounts', actors: [ADMIN], params: pageParams.extend({ q: z.string().optional(), status: z.enum(['ACTIVE', 'LOCKED']).optional() }), returns: '{ id, fullName, phone, email, jobTitle, isAdmin, status, lockReason }[]' }),

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { db } from '../db/kysely';
 import { remindAcceptance } from '../jobs/reminders';
 import { taskCardSchema, taskDetailSchema } from '@vinacon/shared';
+import { withAction } from '../db/withAction';
 import { cmd, expectError, login, q, useTestDatabase } from './helpers';
 
 useTestDatabase();
@@ -177,6 +178,18 @@ describe('TC-19: Tiếp nhận Công việc (FR-19)', () => {
       inspectionWaitHours: 24,
       consecutiveFailLimit: 3,
     })).response.status).toBe(200);
+    const assignmentNotification = await db.selectFrom('notification')
+      .select('id')
+      .where('recipient_id', '=', String(leader.accountId))
+      .where('event_code', '=', 'TASK_ASSIGNED')
+      .where('object_id', '=', String(reminderTaskId))
+      .executeTakeFirstOrThrow();
+    await withAction({ accountId: null, actingRole: 'SYSTEM' }, 'TC_19_NOTIFICATION_READ', async (trx) => {
+      await trx.updateTable('notification')
+        .set({ read_at: new Date() })
+        .where('id', '=', assignmentNotification.id)
+        .executeTakeFirstOrThrow();
+    });
     const simulatedNow = new Date(Date.now() + 2 * 60 * 60 * 1000);
     expect(await remindAcceptance(simulatedNow)).toBe(1);
     expect(await remindAcceptance(simulatedNow)).toBe(0);

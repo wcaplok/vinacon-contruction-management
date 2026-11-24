@@ -38,6 +38,11 @@ describe('TC-09: Quản lý dự án', () => {
     expect(created.response.status).toBe(200);
     expect(created.body.ok).toBe(true);
     const projectId = created.body.id;
+    const activeView = await q<{ items: Array<{ id: number; status: string }>; total: number; viewCounts: { open: number; processed: number; total: number } }>(admin, 'PROJECTS', {
+      page: 1, pageSize: 1, view: 'OPEN', q: 'DA-09',
+    });
+    expect(activeView.body.items.map(({ id, status }) => ({ id, status }))).toEqual([{ id: projectId, status: 'PREPARING' }]);
+    expect(activeView.body.viewCounts).toEqual({ open: 1, processed: 0, total: 1 });
     const newest = (await q<{ projects: { id: number }[] }>(manager, 'ME')).body.projects;
     expect(newest[0]?.id).toBe(projectId);
     const mobileLogin = await cmd<{ me: { projects: { id: number }[] } }>(null, 'AUTH_LOGIN', {
@@ -124,6 +129,11 @@ describe('TC-09: Quản lý dự án', () => {
     expect(resumed.response.ok).toBe(true);
     const closed = await cmd(manager, 'PROJECT_CLOSE', { projectId, reason: 'Kết thúc dự án kiểm chứng TC-09' });
     expect(closed.response.ok).toBe(true);
+    const processedView = await q<{ items: Array<{ id: number; status: string }>; total: number; viewCounts: { open: number; processed: number; total: number } }>(admin, 'PROJECTS', {
+      page: 1, pageSize: 1, view: 'PROCESSED', q: 'DA-09',
+    });
+    expect(processedView.body.items.map(({ id, status }) => ({ id, status }))).toEqual([{ id: projectId, status: 'CLOSED' }]);
+    expect(processedView.body.viewCounts).toEqual({ open: 0, processed: 1, total: 1 });
     expect((await q<ProjectInfo>(manager, 'PROJECT', { projectId })).body.allowedProjectActions).toEqual(['PROJECT_REOPEN']);
     await expectError(cmd(manager, 'PROJECT_UPDATE', { projectId, location: 'Không được sửa sau khi kết thúc' }), 'RULE', 'FR-09');
     await expectError(cmd(manager, 'PROJECT_REOPEN', { projectId, reason: '' }), 'VALIDATION');

@@ -1,40 +1,47 @@
+import { ACCOUNT_STATUSES, LIST_VIEWS } from '@vinacon/shared';
 import type { QueryHandler } from './types';
 import { db } from '../db/kysely';
+import { sql } from 'kysely';
 
 export const ACCOUNTS: QueryHandler<'ACCOUNTS'> = async (_ctx, params) => {
   const pattern = params.q?.trim();
-  const rowsQuery = db
-    .selectFrom('account')
+  const baseQuery = db.selectFrom('account')
+    .$if(Boolean(pattern), (query) => query.where((eb) => eb.or([
+      eb('full_name', 'ilike', `%${pattern ?? ''}%`),
+      eb('phone', 'ilike', `%${pattern ?? ''}%`),
+      eb('email', 'ilike', `%${pattern ?? ''}%`),
+    ])))
+    .$if(params.isAdmin !== undefined, (query) => query.where('is_admin', '=', params.isAdmin!));
+
+  const rowsQuery = baseQuery
     .select(['id', 'full_name', 'phone', 'email', 'job_title', 'is_admin', 'status', 'lock_reason'])
-    .$if(Boolean(pattern), (query) =>
-      query.where((eb) =>
-        eb.or([
-          eb('full_name', 'ilike', `%${pattern ?? ''}%`),
-          eb('phone', 'ilike', `%${pattern ?? ''}%`),
-          eb('email', 'ilike', `%${pattern ?? ''}%`),
-        ]),
-      ),
-    )
     .$if(Boolean(params.status), (query) => query.where('status', '=', params.status!))
-    .orderBy('created_at', 'desc')
-    .orderBy('id', 'desc')
+    .$if(params.view === LIST_VIEWS[0], (query) => query.where('status', '=', ACCOUNT_STATUSES[0]))
+    .$if(params.view === LIST_VIEWS[1], (query) => query.where('status', '=', ACCOUNT_STATUSES[1]))
+    .$if(params.view === LIST_VIEWS[2], (query) => query.orderBy(sql<number>`case when status = ${sql.val(ACCOUNT_STATUSES[0])} then 0 else 1 end`, 'asc'))
+    .$if(params.view !== undefined, (query) => query.orderBy('id', 'asc'))
+    .$if(params.view === undefined, (query) => query.orderBy('created_at', 'desc').orderBy('id', 'desc'))
     .limit(params.pageSize)
     .offset((params.page - 1) * params.pageSize);
-  const countQuery = db
-    .selectFrom('account')
+  const countQuery = baseQuery
     .select((eb) => eb.fn.countAll<number>().as('total'))
-    .$if(Boolean(pattern), (query) =>
-      query.where((eb) =>
-        eb.or([
-          eb('full_name', 'ilike', `%${pattern ?? ''}%`),
-          eb('phone', 'ilike', `%${pattern ?? ''}%`),
-          eb('email', 'ilike', `%${pattern ?? ''}%`),
-        ]),
-      ),
-    )
-    .$if(Boolean(params.status), (query) => query.where('status', '=', params.status!));
+    .$if(Boolean(params.status), (query) => query.where('status', '=', params.status!))
+    .$if(params.view === LIST_VIEWS[0], (query) => query.where('status', '=', ACCOUNT_STATUSES[0]))
+    .$if(params.view === LIST_VIEWS[1], (query) => query.where('status', '=', ACCOUNT_STATUSES[1]));
+  const statusCountsQuery = baseQuery
+    .select(['status'])
+    .select((eb) => eb.fn.countAll<number>().as('count'))
+    .groupBy('status');
 
-  const [rows, count] = await Promise.all([rowsQuery.execute(), countQuery.executeTakeFirstOrThrow()]);
+  const [rows, count, statusCounts] = await Promise.all([
+    rowsQuery.execute(),
+    countQuery.executeTakeFirstOrThrow(),
+    statusCountsQuery.execute(),
+  ]);
+  const statusCount = (status: string) => Number(statusCounts.find((row) => row.status === status)?.count ?? 0);
+  const open = statusCount(ACCOUNT_STATUSES[0]);
+  const processed = statusCount(ACCOUNT_STATUSES[1]);
+
   return {
     items: rows.map((row) => ({
       id: Number(row.id),
@@ -47,5 +54,6 @@ export const ACCOUNTS: QueryHandler<'ACCOUNTS'> = async (_ctx, params) => {
       lockReason: row.lock_reason,
     })),
     total: Number(count.total),
+    viewCounts: { open, processed, total: open + processed },
   };
 };

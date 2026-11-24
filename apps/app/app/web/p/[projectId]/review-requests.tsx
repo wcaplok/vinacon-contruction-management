@@ -9,7 +9,6 @@ import {
   REVIEW_STATUSES,
   REVIEW_STATUS_LABEL,
   LIST_VIEWS,
-  LIST_VIEW_LABEL,
   SCREENS,
   TASK_STATUS_LABEL,
   WARNING_LABEL,
@@ -21,10 +20,12 @@ import {
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
 import { useCmd, useQ } from '../../../../src/api/hooks';
+import { useRetainedListView } from '../../../../src/api/use-retained-list-view';
 import { useSession } from '../../../../src/session';
 import { fmtDate, fmtDateTime } from '../../../../src/format';
 import { Button } from '../../../../src/ui/Button';
 import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
+import { RetainedListTabs } from '../../../../src/ui/RetainedListTabs';
 import { DateField } from '../../../../src/ui/DateField';
 import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
 import { color, font } from '../../../../src/ui/theme';
@@ -34,9 +35,6 @@ export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W17')!;
 const rowsSchema = z.array(reviewRequestRowSchema);
 const crewOptionsSchema = z.array(z.object({ crewId: z.number(), code: z.string(), name: z.string() }));
 type ReviewRow = z.infer<typeof reviewRequestRowSchema>;
-type ReviewView = Exclude<ListView, typeof LIST_VIEWS[2]>;
-
-const views: ReviewView[] = [LIST_VIEWS[0], LIST_VIEWS[1]];
 const keepDecision = REVIEW_DECISIONS[0];
 const rescheduleDecision = REVIEW_DECISIONS[1];
 const revokeDecision = REVIEW_DECISIONS[2];
@@ -51,7 +49,7 @@ export default function ReviewRequestsScreen() {
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const canCoordinate = Boolean(project?.roles.includes('COORDINATOR')) && me?.channel === 'WEB';
-  const [view, setView] = useState<ReviewView>(LIST_VIEWS[0]);
+  const [view, setView] = useRetainedListView(`vinacon:list-view:review-requests:${projectId}:${me?.accountId ?? 0}:${linkedTaskId ?? 'list'}`, linkedTaskId ? 'ALL' : 'OPEN');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [decision, setDecision] = useState<ReviewDecision>(keepDecision);
   const [response, setResponse] = useState('');
@@ -62,8 +60,16 @@ export default function ReviewRequestsScreen() {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const requestsQuery = useQ('REVIEW_REQUESTS', { projectId, view }, { enabled: projectId > 0 && canCoordinate });
+  const requestCountsQuery = useQ('REVIEW_REQUESTS', { projectId, view: 'ALL' }, { enabled: projectId > 0 && canCoordinate });
   const parsedRows = rowsSchema.safeParse(requestsQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
+  const parsedCountRows = rowsSchema.safeParse(requestCountsQuery.data);
+  const countRows = parsedCountRows.success ? parsedCountRows.data : [];
+  const viewCounts = {
+    open: countRows.filter((row) => row.status === REVIEW_STATUSES[0]).length,
+    processed: countRows.filter((row) => row.status !== REVIEW_STATUSES[0]).length,
+    total: countRows.length,
+  };
   const selected = rows.find((row) => row.id === selectedId) ?? null;
   const taskQuery = useQ('TASK', { taskId: selected?.taskId ?? 0 }, { enabled: selected !== null });
   const parsedTask = taskDetailSchema.safeParse(taskQuery.data);
@@ -100,7 +106,7 @@ export default function ReviewRequestsScreen() {
     setDueDate(task.dueDate);
   }, [task?.id, task?.plannedStartDate, task?.dueDate]);
 
-  function changeView(value: ReviewView) {
+  function changeView(value: ListView) {
     setView(value);
     setSelectedId(null);
     setMessage(null);
@@ -163,21 +169,16 @@ export default function ReviewRequestsScreen() {
 
         <View style={[styles.layout, narrow && styles.layoutNarrow]}>
           <View style={[styles.listPanel, narrow && styles.panelNarrow]}>
-            <View style={styles.statusTabs} accessibilityRole="tablist">
-              {views.map((item) => (
-                <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: view === item }} onPress={() => changeView(item)} style={[styles.statusTab, view === item && styles.statusTabSelected]}>
-                  <Text style={[styles.statusTabText, view === item && styles.statusTabTextSelected]}>{LIST_VIEW_LABEL[item]}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <RetainedListTabs value={view} counts={viewCounts} onChange={changeView} />
           <DataTable
             columns={columns}
             rows={rows}
               tableWidth={895}
             getRowKey={(row) => row.id}
             getRowBackgroundColor={(row) => row.id === selectedId ? '#EFF6FF' : undefined}
+            getRowOpacity={(row) => row.status === REVIEW_STATUSES[0] ? 1 : 0.55}
             onRowPress={(row) => { setSelectedId(row.id); setMessage(null); }}
-            emptyLabel={view === LIST_VIEWS[0] ? 'Không có yêu cầu cần xử lý.' : 'Chưa có yêu cầu đã xử lý.'}
+            emptyLabel={view === LIST_VIEWS[0] ? 'Không có yêu cầu cần xử lý.' : view === LIST_VIEWS[1] ? 'Chưa có yêu cầu đã xử lý.' : 'Chưa có yêu cầu xem xét.'}
           />
         </View>
 
@@ -291,11 +292,6 @@ const styles = StyleSheet.create({
   listPanel: { flex: 1, minWidth: 0, gap: 0, backgroundColor: '#FFFFFF' },
   detailPanel: { width: 540, flexShrink: 0, gap: 14, paddingLeft: 24, borderLeftWidth: 1, borderColor: color.border, backgroundColor: '#FFFFFF' },
   panelNarrow: { width: '100%', minWidth: 0, paddingLeft: 0, paddingTop: 16, marginTop: 12, borderLeftWidth: 0, borderTopWidth: 1 },
-  statusTabs: { minHeight: 38, flexDirection: 'row', flexWrap: 'wrap', gap: 16, borderBottomWidth: 1, borderColor: color.border },
-  statusTab: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 2, borderBottomWidth: 2, borderColor: 'transparent' },
-  statusTabSelected: { borderColor: color.primary },
-  statusTabText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
-  statusTabTextSelected: { color: color.primary, fontWeight: '700' },
   detailHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   statusPill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden', color: '#1E40AF', backgroundColor: '#DBEAFE', fontFamily: font.family, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   cell: { color: color.text, fontFamily: font.family, fontSize: 13, lineHeight: 18 },

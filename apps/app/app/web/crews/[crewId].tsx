@@ -11,11 +11,13 @@ import {
   PROJECT_STATUS_LABEL,
   SCREENS,
   TASK_STATUSES,
+  type ListView,
 } from '@vinacon/shared';
 import { z } from 'zod';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ApiClientError } from '../../../src/api/client';
 import { useCmd, useQ } from '../../../src/api/hooks';
+import { useRetainedListView } from '../../../src/api/use-retained-list-view';
 import { useSession } from '../../../src/session';
 import { fmtDate } from '../../../src/format';
 import { Button } from '../../../src/ui/Button';
@@ -25,6 +27,7 @@ import { Field } from '../../../src/ui/Field';
 import { SelectField } from '../../../src/ui/SelectField';
 import { StatusChip } from '../../../src/ui/StatusChip';
 import { TaskStatusChip } from '../../../src/ui/TaskStatusChip';
+import { RetainedListTabs } from '../../../src/ui/RetainedListTabs';
 import { color, font } from '../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W03');
@@ -109,8 +112,8 @@ const memberActionLabel = {
   edit: COMMANDS.CREW_MEMBER_EDIT.title.replace(/ dòng thành viên nhập sai$/, ''),
   editDialog: COMMANDS.CREW_MEMBER_EDIT.title.replace(/ nhập sai$/, ''),
   leave: COMMANDS.CREW_MEMBER_LEAVE.title,
-  return: COMMANDS.CREW_MEMBER_RETURN.title,
 };
+const memberViewLabels: Record<ListView, string> = { OPEN: 'Đang hoạt động', PROCESSED: 'Đã nghỉ', ALL: 'Tất cả' };
 type Profile = z.infer<typeof profileSchema>;
 type CrewMember = Profile['members'][number];
 type CrewTask = Profile['tasks'][number];
@@ -128,6 +131,7 @@ export default function CrewProfileScreen() {
   const tableWidth = frameWidth > 0 ? frameWidth : Math.max(700, width - horizontalOffset - 34);
 
   const [atDate, setAtDate] = useState('');
+  const [memberView, setMemberView] = useRetainedListView(`vinacon:list-view:crew-profile-members:${crewId}:${me?.accountId ?? 0}`);
   const [dialog, setDialog] = useState<'add' | 'edit' | 'changeLeader' | null>(null);
   const [selectedMember, setSelectedMember] = useState<CrewMember | null>(null);
   const [fullName, setFullName] = useState('');
@@ -163,15 +167,18 @@ export default function CrewProfileScreen() {
   const addMember = useCmd('CREW_MEMBER_ADD', { invalidate: ['CREW_PROFILE', 'CREW_MEMBERS'] });
   const editMember = useCmd('CREW_MEMBER_EDIT', { invalidate: ['CREW_PROFILE', 'CREW_MEMBERS'] });
   const leaveMember = useCmd('CREW_MEMBER_LEAVE', { invalidate: ['CREW_PROFILE', 'CREW_MEMBERS'] });
-  const returnMember = useCmd('CREW_MEMBER_RETURN', { invalidate: ['CREW_PROFILE', 'CREW_MEMBERS'] });
   const changeLeader = useCmd('CREW_CHANGE_LEADER', { invalidate: ['CREW_PROFILE', 'CREWS', 'CREW_MEMBERS'] });
   const isBusy =
     addMember.isPending ||
     editMember.isPending ||
     leaveMember.isPending ||
-    returnMember.isPending ||
     changeLeader.isPending;
   const members = profile?.members ?? [];
+  const canManageCrew = isAdmin && profile?.crew.status === CREW_STATUSES[0];
+  const activeMembers = atDate ? members : members.filter((member) => member.validTo === null);
+  const pastMembers = atDate ? [] : members.filter((member) => member.validTo !== null);
+  const memberViewCounts = { open: activeMembers.length, processed: pastMembers.length, total: activeMembers.length + pastMembers.length };
+  const visibleMembers = memberView === 'OPEN' ? activeMembers : memberView === 'PROCESSED' ? pastMembers : [...activeMembers, ...pastMembers];
 
   function openAdd() {
     setFullName('');
@@ -273,13 +280,12 @@ export default function CrewProfileScreen() {
     }
   }
 
-  async function applyMemberAction(member: CrewMember, action: 'leave' | 'return') {
+  async function applyMemberAction(member: CrewMember) {
     setMessage(null);
     setFormError(null);
     try {
-      if (action === 'leave') await leaveMember.mutateAsync({ crewMemberId: member.id });
-      else await returnMember.mutateAsync({ crewMemberId: member.id });
-      setMessage(action === 'leave' ? 'Đã ghi nhận thành viên nghỉ.' : 'Đã ghi nhận thành viên quay lại.');
+      await leaveMember.mutateAsync({ crewMemberId: member.id });
+      setMessage('Đã ghi nhận thành viên nghỉ.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Không thể cập nhật thành viên.');
     }
@@ -337,7 +343,7 @@ export default function CrewProfileScreen() {
               label: 'Thao tác',
               width: scaleMemberCol(160),
               render: (member: CrewMember) =>
-                member.role !== CREW_MEMBER_ROLES[1] ? (
+                !canManageCrew || member.role !== CREW_MEMBER_ROLES[1] || member.validTo !== null ? (
                   <Text style={styles.cell}>—</Text>
                 ) : (
                   <View style={styles.rowActions}>
@@ -348,17 +354,9 @@ export default function CrewProfileScreen() {
                       <Pressable
                         accessibilityRole="button"
                         disabled={isBusy}
-                        onPress={() => void applyMemberAction(member, 'leave')}
+                        onPress={() => void applyMemberAction(member)}
                       >
                         <Text style={styles.actionText}>{memberActionLabel.leave}</Text>
-                      </Pressable>
-                    ) : !atDate ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={isBusy}
-                        onPress={() => void applyMemberAction(member, 'return')}
-                      >
-                        <Text style={styles.actionText}>{memberActionLabel.return}</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -367,7 +365,7 @@ export default function CrewProfileScreen() {
           ]
         : []),
     ],
-    [atDate, isAdmin, isBusy, tableWidth],
+    [canManageCrew, isAdmin, isBusy, tableWidth],
   );
 
   const projectColumns = useMemo<DataColumn<Profile['projects'][number]>[]>(
@@ -457,7 +455,7 @@ export default function CrewProfileScreen() {
             style={styles.statusChip}
             textStyle={styles.statusText}
           />
-          {isAdmin ? (
+          {canManageCrew ? (
             <Button
               size="compact"
               kind="secondary"
@@ -497,6 +495,12 @@ export default function CrewProfileScreen() {
           />
           {atDate ? <Button size="compact" kind="secondary" label="Xóa lọc ngày" onPress={() => setAtDate('')} /> : null}
         </View>
+        <RetainedListTabs
+          value={memberView}
+          counts={memberViewCounts}
+          labels={memberViewLabels}
+          onChange={setMemberView}
+        />
         {message ? (
           <Text accessibilityLiveRegion="polite" style={styles.success}>
             {message}
@@ -505,13 +509,14 @@ export default function CrewProfileScreen() {
         <View style={styles.tableWrap} onLayout={(e) => setFrameWidth(e.nativeEvent.layout.width)}>
           <DataTable
             columns={columns}
-            rows={members}
+            rows={visibleMembers}
             tableWidth={tableWidth}
             getRowKey={(member) => member.id}
-            emptyLabel="Chưa có thành viên."
+            getRowOpacity={(member) => (!atDate && member.validTo !== null) || crew.status !== CREW_STATUSES[0] ? 0.55 : 1}
+            emptyLabel={memberView === 'OPEN' ? (atDate ? 'Chưa có thành viên tại ngày này.' : 'Chưa có thành viên đang hoạt động.') : memberView === 'PROCESSED' ? 'Chưa có thành viên đã nghỉ.' : 'Chưa có thành viên.'}
           />
         </View>
-        {isAdmin ? (
+        {canManageCrew ? (
           <View style={styles.addMemberWrap}>
             <Button size="compact" kind="secondary" label={memberActionLabel.add} onPress={openAdd} />
           </View>

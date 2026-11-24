@@ -41,6 +41,13 @@ describe('TC-08: Tra cứu Tổ', () => {
     expect(active.body.items.map((crew) => crew.id)).toContain(unassignedCrewId);
     expect(inactive.body.items.map((crew) => crew.id)).toEqual([inactiveCrewId]);
 
+    const activeView = await q<CrewList>(admin, 'CREWS', { page: 1, pageSize: 1, q: 'TC08-ACTIVE', view: 'OPEN' });
+    const processedView = await q<CrewList>(admin, 'CREWS', { page: 1, pageSize: 1, q: 'TC08-INACTIVE', view: 'PROCESSED' });
+    expect(activeView.body.items.map((crew) => crew.id)).toEqual([unassignedCrewId]);
+    expect(activeView.body.viewCounts).toEqual({ open: 1, processed: 0, total: 1 });
+    expect(processedView.body.items.map((crew) => crew.id)).toEqual([inactiveCrewId]);
+    expect(processedView.body.viewCounts).toEqual({ open: 0, processed: 1, total: 1 });
+
     const byCode = await q<CrewList>(manager, 'CREWS', { page: 1, pageSize: 50, q: 'TCT-01' });
     const byName = await q<CrewList>(manager, 'CREWS', { page: 1, pageSize: 50, q: 'Tổ cốt thép 1' });
     const byLeader = await q<CrewList>(manager, 'CREWS', { page: 1, pageSize: 50, q: 'Vũ Văn Hùng' });
@@ -186,6 +193,7 @@ describe('TC-08: Tra cứu Tổ', () => {
 interface CrewList {
   items: Array<{ id: number; code: string; tradeId: number; status: 'ACTIVE' | 'INACTIVE'; projectCodes: string[] }>;
   total: number;
+  viewCounts: { open: number; processed: number; total: number };
 }
 
 interface CrewProfile {

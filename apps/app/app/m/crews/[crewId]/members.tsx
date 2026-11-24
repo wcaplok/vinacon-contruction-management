@@ -1,15 +1,18 @@
 // MH-M12 Thành viên Tổ
 import { useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { CREW_MEMBER_ROLES, CREW_MEMBER_ROLE_LABEL, COMMANDS, SCREENS } from '@vinacon/shared';
+import { CREW_MEMBER_ROLES, CREW_MEMBER_ROLE_LABEL, COMMANDS, SCREENS, type ListView } from '@vinacon/shared';
 import { z } from 'zod';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiClientError } from '../../../../src/api/client';
 import { useCmd, useQ } from '../../../../src/api/hooks';
+import { useRetainedListView } from '../../../../src/api/use-retained-list-view';
+import { useSession } from '../../../../src/session';
 import { fmtDate } from '../../../../src/format';
 import { Button } from '../../../../src/ui/Button';
 import { Field } from '../../../../src/ui/Field';
 import { StatusChip } from '../../../../src/ui/StatusChip';
+import { RetainedListTabs } from '../../../../src/ui/RetainedListTabs';
 import { color, font } from '../../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M12');
@@ -18,11 +21,14 @@ const membersSchema = z.array(z.object({
   validFrom: z.string(), validTo: z.string().nullable(), crewCode: z.string(), crewName: z.string(),
 }));
 const addMemberLabel = COMMANDS.CREW_MEMBER_ADD.title.replace(/ Tổ$/, '');
+const memberViewLabels: Record<ListView, string> = { OPEN: 'Đang hoạt động', PROCESSED: 'Đã nghỉ', ALL: 'Tất cả' };
 
 export default function CrewMembersScreen() {
   const { crewId: rawCrewId } = useLocalSearchParams<{ crewId: string }>();
   const crewId = Number(rawCrewId);
   const validCrewId = Number.isSafeInteger(crewId) && crewId > 0;
+  const { me } = useSession();
+  const [view, setView] = useRetainedListView(`vinacon:list-view:crew-members:${crewId}:${me?.accountId ?? 0}`);
   const [showAdd, setShowAdd] = useState(false);
   const [fullName, setFullName] = useState('');
   const [note, setNote] = useState('');
@@ -32,10 +38,11 @@ export default function CrewMembersScreen() {
   const members = membersQuery.data ? membersSchema.parse(membersQuery.data) : [];
   const addMember = useCmd('CREW_MEMBER_ADD', { invalidate: ['CREW_MEMBERS'] });
   const leaveMember = useCmd('CREW_MEMBER_LEAVE', { invalidate: ['CREW_MEMBERS'] });
-  const returnMember = useCmd('CREW_MEMBER_RETURN', { invalidate: ['CREW_MEMBERS'] });
-  const isBusy = addMember.isPending || leaveMember.isPending || returnMember.isPending;
+  const isBusy = addMember.isPending || leaveMember.isPending;
   const currentMembers = members.filter((member) => member.validTo === null);
   const pastMembers = members.filter((member) => member.role === CREW_MEMBER_ROLES[1] && member.validTo !== null);
+  const viewCounts = { open: currentMembers.length, processed: pastMembers.length, total: currentMembers.length + pastMembers.length };
+  const visibleMembers = view === 'OPEN' ? currentMembers : view === 'PROCESSED' ? pastMembers : [...currentMembers, ...pastMembers];
   const crew = members[0];
 
   async function saveMember() {
@@ -54,12 +61,11 @@ export default function CrewMembersScreen() {
     }
   }
 
-  async function applyAction(memberId: number, action: 'leave' | 'return') {
+  async function applyAction(memberId: number) {
     setMessage(null);
     try {
-      if (action === 'leave') await leaveMember.mutateAsync({ crewMemberId: memberId });
-      else await returnMember.mutateAsync({ crewMemberId: memberId });
-      setMessage(action === 'leave' ? 'Đã ghi nhận thành viên nghỉ.' : 'Đã ghi nhận thành viên quay lại.');
+      await leaveMember.mutateAsync({ crewMemberId: memberId });
+      setMessage('Đã ghi nhận thành viên nghỉ.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Không thể cập nhật thành viên.');
     }
@@ -74,40 +80,31 @@ export default function CrewMembersScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{crew.crewName} · {currentMembers.length} người</Text>
         {message ? <Text accessibilityLiveRegion="polite" style={styles.success}>{message}</Text> : null}
+        <RetainedListTabs value={view} counts={viewCounts} labels={memberViewLabels} onChange={setView} />
         <View style={styles.list}>
-            {currentMembers.map((member) => member.role === CREW_MEMBER_ROLES[0]
-            ? <View key={member.id} style={styles.card}>
-              <Text style={styles.name}>{member.fullName}</Text>
-              <StatusChip label={CREW_MEMBER_ROLE_LABEL.LEADER} colorName="blue" />
-            </View>
-            : <View key={member.id} style={styles.card}>
+            {visibleMembers.map((member) => member.validTo === null
+            ? <View key={member.id} style={[styles.card, member.validTo !== null && styles.processedRow]}>
               <View style={styles.memberInfo}>
                 <Text style={styles.name}>{member.fullName}</Text>
-                <Text style={styles.detail}>{member.note ? `${member.note} · ` : ''}Từ {fmtDate(member.validFrom)}</Text>
+                {member.role === CREW_MEMBER_ROLES[0] ? <StatusChip label={CREW_MEMBER_ROLE_LABEL.LEADER} colorName="blue" /> : <Text style={styles.detail}>{member.note ? `${member.note} · ` : ''}Từ {fmtDate(member.validFrom)}</Text>}
               </View>
-              <Button kind="secondary" label={COMMANDS.CREW_MEMBER_LEAVE.title} disabled={isBusy} onPress={() => void applyAction(member.id, 'leave')} />
-            </View>)}
-          {currentMembers.length === 0 ? <Text style={styles.empty}>Chưa có thành viên đang làm.</Text> : null}
-        </View>
-
-        <View style={styles.pastSection}>
-          <Text style={styles.sectionTitle}>Đã nghỉ</Text>
-          {pastMembers.length === 0 ? <Text style={styles.empty}>Chưa có</Text> : pastMembers.map((member) => (
-            <View key={member.id} style={styles.card}>
+              {member.role === CREW_MEMBER_ROLES[1] ? <Button kind="secondary" label={COMMANDS.CREW_MEMBER_LEAVE.title} disabled={isBusy} onPress={() => void applyAction(member.id)} /> : null}
+            </View>
+            : <View key={member.id} style={[styles.card, styles.processedRow]}>
               <View style={styles.memberInfo}>
                 <Text style={styles.name}>{member.fullName}</Text>
                 <Text style={styles.detail}>Từ {fmtDate(member.validFrom)} đến {member.validTo ? fmtDate(member.validTo) : '—'}{member.note ? ` · ${member.note}` : ''}</Text>
               </View>
-                <Button kind="secondary" label={COMMANDS.CREW_MEMBER_RETURN.title} disabled={isBusy} onPress={() => void applyAction(member.id, 'return')} />
-            </View>
-          ))}
-            <Text style={styles.note}>Khi quay lại, hệ thống cập nhật chính dòng thành viên đã nghỉ. Công nhân không có tài khoản.</Text>
+              <Text style={styles.detail}>Đã nghỉ</Text>
+            </View>)}
+          {visibleMembers.length === 0 ? <Text style={styles.empty}>{view === 'PROCESSED' ? 'Chưa có thành viên đã nghỉ.' : 'Chưa có thành viên đang làm.'}</Text> : null}
+          {pastMembers.length > 0 ? <Text style={styles.note}>Thành viên đã nghỉ vẫn được giữ trong lịch sử của Tổ. Công nhân không có tài khoản.</Text> : null}
         </View>
       </ScrollView>
 
-      <View style={styles.bottomBar}>
+      {view !== 'PROCESSED' ? <View style={styles.bottomBar}>
         <Button label={addMemberLabel} onPress={() => { setFullName(''); setNote(''); setFormError(null); setShowAdd(true); }} />
-      </View>
+      </View> : null}
 
       <Modal transparent visible={showAdd} animationType="fade" onRequestClose={() => setShowAdd(false)}>
         <View style={styles.overlay}>
@@ -134,6 +131,7 @@ const styles = StyleSheet.create({
   title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '700' },
   list: { gap: 12 },
   card: { minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 16, borderRadius: 12, backgroundColor: color.bg },
+  processedRow: { opacity: 0.55 },
   memberInfo: { flex: 1, gap: 4 },
   name: { color: color.text, fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   detail: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 24 },

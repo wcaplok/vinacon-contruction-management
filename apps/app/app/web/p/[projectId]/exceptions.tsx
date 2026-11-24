@@ -1,14 +1,16 @@
 // MH-W18 Danh sách ngoại lệ
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { EXCEPTION_STATUSES, EXCEPTION_STATUS_LABEL, LIST_VIEWS, SCREENS, TASK_ACTION_RULES, type ListView } from '@vinacon/shared';
+import { EXCEPTION_STATUSES, EXCEPTION_STATUS_LABEL, SCREENS, TASK_ACTION_RULES, type ListView } from '@vinacon/shared';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
 import { fmtDateTime } from '../../../../src/format';
 import { exceptionRowsSchema, type ExceptionRow } from '../../../../src/exception-dto';
+import { useRetainedListView } from '../../../../src/api/use-retained-list-view';
 import { Button } from '../../../../src/ui/Button';
 import { DataTable, type DataColumn } from '../../../../src/ui/DataTable';
+import { RetainedListTabs } from '../../../../src/ui/RetainedListTabs';
 import { color, font } from '../../../../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W18')!;
@@ -25,14 +27,22 @@ export default function WebExceptionsScreen() {
   const project = me?.projects.find((item) => item.id === projectId);
   const canView = Boolean(project?.roles.some((role) => ['PROJECT_MANAGER', 'COORDINATOR'].includes(role))) && me?.channel === 'WEB';
   const canDecide = Boolean(project?.roles.includes('PROJECT_MANAGER')) && me?.channel === 'WEB';
-  const [view, setView] = useState<ListView>(LIST_VIEWS[0]);
+  const [view, setView] = useRetainedListView(`vinacon:list-view:exceptions:${projectId}:${me?.accountId ?? 0}`);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [dialogMode, setDialogMode] = useState<boolean | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const exceptionsQuery = useQ('EXCEPTIONS', { projectId, view }, { enabled: validProjectId && canView });
+  const exceptionCountsQuery = useQ('EXCEPTIONS', { projectId, view: 'ALL' }, { enabled: validProjectId && canView });
   const parsedRows = exceptionRowsSchema.safeParse(exceptionsQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
+  const parsedCountRows = exceptionRowsSchema.safeParse(exceptionCountsQuery.data);
+  const countRows = parsedCountRows.success ? parsedCountRows.data : [];
+  const counts = {
+    open: countRows.filter((row) => row.status === EXCEPTION_STATUSES[0]).length,
+    processed: countRows.filter((row) => row.status !== EXCEPTION_STATUSES[0]).length,
+    total: countRows.length,
+  };
   const selected = rows.find((row) => row.id === selectedId) ?? null;
   const decide = useCmd('EXCEPTION_DECIDE', { invalidate: ['EXCEPTIONS', 'TASK', 'TASK_START_BLOCKERS', 'MY_CREW_TASKS'] });
 
@@ -83,21 +93,14 @@ export default function WebExceptionsScreen() {
 
       <View style={[styles.layout, narrow && styles.layoutNarrow]}>
         <View style={[styles.listPanel, narrow && styles.panelNarrow]}>
-          <View style={styles.statusTabs} accessibilityRole="tablist">
-            {LIST_VIEWS.map((option) => <Pressable
-              key={option}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: view === option }}
-              onPress={() => { setView(option); setSelectedId(null); setMessage(null); }}
-              style={[styles.statusTab, view === option && styles.statusTabSelected]}
-            ><Text style={[styles.statusTabText, view === option && styles.statusTabTextSelected]}>{viewLabels[option]}</Text></Pressable>)}
-          </View>
+          <RetainedListTabs value={view} counts={counts} labels={viewLabels} onChange={(next) => { setView(next); setSelectedId(null); setMessage(null); }} />
           <DataTable
             columns={columns}
             rows={rows}
             tableWidth={885}
             getRowKey={(row) => row.id}
             getRowBackgroundColor={(row) => row.id === selectedId ? '#EFF6FF' : undefined}
+            getRowOpacity={(row) => row.status === EXCEPTION_STATUSES[0] ? 1 : 0.55}
             onRowPress={(row) => { setSelectedId(row.id); setMessage(null); }}
             emptyLabel={view === 'OPEN' ? 'Không có ngoại lệ cần xử lý.' : view === 'PROCESSED' ? 'Chưa có ngoại lệ đã xử lý.' : 'Chưa có ngoại lệ.'}
           />
@@ -177,11 +180,6 @@ const styles = StyleSheet.create({
   listPanel: { flex: 1, minWidth: 0, backgroundColor: color.bg },
   detailPanel: { width: 520, flexShrink: 0, gap: 12, paddingLeft: 20, borderLeftWidth: 1, borderColor: color.border, backgroundColor: color.bg },
   panelNarrow: { width: '100%', minWidth: 0, paddingLeft: 0, paddingTop: 16, marginTop: 12, borderLeftWidth: 0, borderTopWidth: 1 },
-  statusTabs: { minHeight: 38, flexDirection: 'row', flexWrap: 'wrap', gap: 12, borderBottomWidth: 1, borderColor: color.border },
-  statusTab: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 2, borderBottomWidth: 2, borderColor: 'transparent' },
-  statusTabSelected: { borderColor: color.primary },
-  statusTabText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
-  statusTabTextSelected: { color: color.primary, fontWeight: '700' },
   cell: { color: color.text, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
   status: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 18 },
   detailHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },

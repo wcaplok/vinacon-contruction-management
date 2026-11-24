@@ -7,12 +7,19 @@ useTestDatabase();
 describe('TC-02: Quản lý tài khoản', () => {
   it('đưa tài khoản vừa tạo lên đầu trước khi phân trang', async () => {
     const admin = await login('0900000001');
+    const phone = uniquePhone();
     const created = await cmd<{ id: number }>(admin, 'ACCOUNT_CREATE', {
-      fullName: 'Võ Kiểm Thử', phone: uniquePhone(), isAdmin: false,
+      fullName: 'Võ Kiểm Thử', phone, isAdmin: false,
     });
     expect(created.response.ok).toBe(true);
     const first = await q<{ items: { id: number }[] }>(admin, 'ACCOUNTS', { page: 1, pageSize: 1 });
     expect(first.body.items.map((row) => row.id)).toEqual([created.body.id]);
+
+    const open = await q<{ items: { id: number }[]; total: number; viewCounts: { open: number; processed: number; total: number } }>(admin, 'ACCOUNTS', {
+      page: 1, pageSize: 1, q: phone, isAdmin: false, view: 'OPEN',
+    });
+    expect(open.body.items.map((row) => row.id)).toEqual([created.body.id]);
+    expect(open.body.viewCounts).toEqual({ open: 1, processed: 0, total: 1 });
   });
 
   it('tạo, tìm, cập nhật, khóa và mở khóa mà vẫn giữ vai trò và dữ liệu cũ', async () => {

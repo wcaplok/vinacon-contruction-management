@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { z } from 'zod';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { POINT_TIMING_LABEL, SCREENS, TASK_STATUS_LABEL, taskDetailSchema } from '@vinacon/shared';
 import { useCmd, useQ } from '../../../../src/api/hooks';
 import { useSession } from '../../../../src/session';
@@ -96,31 +96,6 @@ export default function CrewReportScreen() {
     }
   }
 
-  function startVoiceInput() {
-    const speechWindow = globalThis as typeof globalThis & {
-      SpeechRecognition?: new () => SpeechRecognitionLike;
-      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-    };
-    const SpeechRecognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      Alert.alert('Nhập bằng giọng nói', 'Chọn biểu tượng micro trên bàn phím tiếng Việt để nhập nội dung.');
-      return;
-    }
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = 'vi-VN';
-      recognition.interimResults = false;
-      recognition.onresult = (event) => {
-        const spoken = event.results[event.resultIndex]?.[0]?.transcript?.trim();
-        if (spoken) setBacklogNote((current) => current ? `${current} ${spoken}` : spoken);
-      };
-      recognition.onerror = () => setSubmitError('Không nhận được giọng nói. Hãy thử lại hoặc nhập nội dung.');
-      recognition.start();
-    } catch {
-      setSubmitError('Không mở được nhập bằng giọng nói. Hãy nhập nội dung bằng bàn phím.');
-    }
-  }
-
   if (!SCREEN || !validTaskId) return <Text style={styles.state}>Không tìm thấy Công việc.</Text>;
   if (taskQuery.isLoading || prefillQuery.isLoading) return <ActivityIndicator style={styles.loading} color={color.primary} />;
   if (taskQuery.error || !task) return <Text accessibilityRole="alert" style={styles.error}>{taskQuery.error instanceof Error ? taskQuery.error.message : 'Không tải được chi tiết Công việc.'}</Text>;
@@ -189,10 +164,9 @@ export default function CrewReportScreen() {
               multiline
               maxLength={4000}
               textAlignVertical="top"
-              placeholder="Gõ hoặc nói nội dung"
+              placeholder="Nhập nội dung tồn đọng"
               style={styles.backlogInput}
             />
-            <Button kind="secondary" label="Nói" onPress={startVoiceInput} />
           </> : null}
         </View>
 
@@ -247,23 +221,6 @@ function formatRevisionNotice(
   const reviewer = latest?.reviewedByName ?? 'Điều phối viên';
   const date = latest?.reviewedAt ? ` (${fmtDate(latest.reviewedAt)})` : '';
   return `${reviewer} yêu cầu xem lại${date}: ${reason}. Sửa rồi gửi lại.`;
-}
-
-interface SpeechRecognitionResultLike {
-  transcript?: string;
-}
-
-interface SpeechRecognitionEventLike {
-  resultIndex: number;
-  results: ArrayLike<ArrayLike<SpeechRecognitionResultLike>>;
-}
-
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  start: () => void;
 }
 
 const styles = StyleSheet.create({

@@ -51,11 +51,12 @@ export async function markNotificationRead(trx: Trx, notificationId: number, rec
   return existing ? false : null;
 }
 
-export async function markAllNotificationsRead(trx: Trx, recipientId: number): Promise<bigint> {
+export async function markAllNotificationsRead(trx: Trx, recipientId: number, projectId?: number): Promise<bigint> {
   const result = await trx.updateTable('notification')
     .set({ read_at: sql`now()` })
     .where('recipient_id', '=', String(recipientId))
     .where('read_at', 'is', null)
+    .$if(projectId !== undefined, (query) => query.where('project_id', '=', String(projectId)))
     .executeTakeFirst();
   return result.numUpdatedRows;
 }

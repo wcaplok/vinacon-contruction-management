@@ -24,6 +24,7 @@ interface NotificationFeedRowProps {
   opening: boolean;
   selected: boolean;
   unread: boolean;
+  tooltipText: string;
   rowStyle: StyleProp<ViewStyle>;
   openingStyle: StyleProp<ViewStyle>;
   onOpen: () => void;
@@ -38,6 +39,7 @@ export function NotificationFeedRow({
   opening,
   selected,
   unread,
+  tooltipText,
   rowStyle,
   openingStyle,
   onOpen,
@@ -122,23 +124,30 @@ export function NotificationFeedRow({
       <Animated.View
         style={[rowStyle, opening && openingStyle, mobile && styles.mobileForeground, { transform: [{ translateX: offset }] }]}
       >
-        <Pressable
+        <TooltipPressable
           accessibilityRole="button"
           accessibilityState={{ disabled: busy || marking, selected }}
           accessibilityLabel={accessibilityLabel}
+          title={mobile ? undefined : tooltipText}
           disabled={busy || marking}
-          onLongPress={mobile && unread ? () => {
+          onLongPress={mobile ? () => {
             longPressed.current = true;
-            Alert.alert('Thông báo', 'Bạn muốn đánh dấu thông báo này đã đọc?', [
-              { text: 'Đánh dấu đã đọc', onPress: () => void handleMarkRead() },
-              { text: 'Hủy', style: 'cancel' },
-            ]);
+            Alert.alert(
+              'Thời điểm thông báo',
+              unread ? `${tooltipText}\n\nBạn muốn đánh dấu thông báo này đã đọc?` : tooltipText,
+              unread
+                ? [
+                  { text: 'Đánh dấu đã đọc', onPress: () => void handleMarkRead() },
+                  { text: 'Đóng', style: 'cancel' },
+                ]
+                : [{ text: 'Đóng', style: 'cancel' }],
+            );
           } : undefined}
           onPress={handleOpen}
           style={[styles.openButton, mobile && unread && styles.mobileUnreadOpenButton]}
         >
           {children}
-        </Pressable>
+        </TooltipPressable>
       </Animated.View>
       {!mobile ? markAction : null}
     </View>

@@ -32,6 +32,7 @@ export interface NotificationTargetRequest {
 export const NOTIFICATIONS: QueryHandler<'NOTIFICATIONS'> = async (ctx, params) => {
   const offset = (params.page - 1) * params.pageSize;
   const recipientId = String(ctx.accountId);
+  const projectId = params.projectId === undefined ? undefined : String(params.projectId);
   const [rows, totalRow, unreadRow] = await Promise.all([
     db.selectFrom('notification as notification')
       .leftJoin('project as project', 'project.id', 'notification.project_id')
@@ -47,6 +48,7 @@ export const NOTIFICATIONS: QueryHandler<'NOTIFICATIONS'> = async (ctx, params) 
         'notification.read_at as readAt',
       ])
       .where('notification.recipient_id', '=', recipientId)
+      .$if(projectId !== undefined, (query) => query.where('notification.project_id', '=', projectId!))
       .$if(params.unreadOnly, (query) => query.where('notification.read_at', 'is', null))
       .orderBy('notification.created_at', 'desc')
       .orderBy('notification.id', 'desc')
@@ -56,12 +58,14 @@ export const NOTIFICATIONS: QueryHandler<'NOTIFICATIONS'> = async (ctx, params) 
     db.selectFrom('notification')
       .select((eb) => eb.fn.countAll<number>().as('total'))
       .where('recipient_id', '=', recipientId)
+      .$if(projectId !== undefined, (query) => query.where('project_id', '=', projectId!))
       .$if(params.unreadOnly, (query) => query.where('read_at', 'is', null))
       .executeTakeFirstOrThrow(),
     db.selectFrom('notification')
       .select((eb) => eb.fn.countAll<number>().as('total'))
       .where('recipient_id', '=', recipientId)
       .where('read_at', 'is', null)
+      .$if(projectId !== undefined, (query) => query.where('project_id', '=', projectId!))
       .executeTakeFirstOrThrow(),
   ]);
 

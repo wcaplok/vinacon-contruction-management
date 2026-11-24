@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtDate, fmtDateTime, fmtDue, fmtRelativeTime } from './format';
+import { fmtDate, fmtDateTime, fmtDue, fmtNotificationDateGroup, fmtRelativeTime } from './format';
 
 describe('Định dạng ngày trong chi tiết Công việc và báo cáo cấp tổ', () => {
   it('giữ nguyên ngày nghiệp vụ không có giờ', () => {
@@ -40,9 +40,10 @@ describe('Thời điểm trong danh sách thông báo', () => {
     expect(fmtRelativeTime(createdAt, at('2026-11-16T23:59:00+07:00'))).toBe('9 giờ trước');
   });
 
-  it('sang ngày khác hiện "dd/MM/yyyy HH:mm" theo giờ Việt Nam', () => {
-    expect(fmtRelativeTime(createdAt, at('2026-11-17T09:00:00+07:00'))).toBe('16/11/2026 14:20');
-    expect(fmtRelativeTime(createdAt, at('2026-11-17T00:05:00+07:00'))).toBe('16/11/2026 14:20');
+  it('sang ngày khác vẫn hiện thời gian tương đối theo giờ Việt Nam', () => {
+    expect(fmtRelativeTime(createdAt, at('2026-11-17T09:00:00+07:00'))).toBe('Hôm qua');
+    expect(fmtRelativeTime(createdAt, at('2026-11-17T00:05:00+07:00'))).toBe('Hôm qua');
+    expect(fmtRelativeTime(createdAt, at('2026-11-19T09:00:00+07:00'))).toBe('3 ngày trước');
   });
 
   it('tính "hôm nay" theo ngày Việt Nam, không theo UTC', () => {
@@ -50,6 +51,14 @@ describe('Thời điểm trong danh sách thông báo', () => {
     expect(fmtRelativeTime('2026-11-16T23:50:00+07:00', at('2026-11-17T00:30:00+07:00'))).toBe('40 phút trước');
     // 00:10 ngày 17/11 (VN) = 17:10 UTC ngày 16: đến 10:00 cùng ngày VN vẫn là "giờ trước".
     expect(fmtRelativeTime('2026-11-17T00:10:00+07:00', at('2026-11-17T10:00:00+07:00'))).toBe('9 giờ trước');
+  });
+
+  it('nhóm ngày theo hôm nay, hôm qua và trước đó theo giờ Việt Nam', () => {
+    const now = at('2026-11-17T00:30:00+07:00');
+    expect(fmtNotificationDateGroup('2026-11-17T00:10:00+07:00', now)).toBe('Hôm nay');
+    expect(fmtNotificationDateGroup('2026-11-16T23:50:00+07:00', now)).toBe('Hôm qua');
+    expect(fmtNotificationDateGroup('2026-11-15T23:50:00+07:00', now)).toBe('Trước đó');
+    expect(fmtNotificationDateGroup('không phải ngày', now)).toBe('Trước đó');
   });
 
   it('thời điểm chưa tới (lệch đồng hồ) hoặc dưới 1 phút hiện "Vừa xong"; dữ liệu hỏng hiện rỗng', () => {

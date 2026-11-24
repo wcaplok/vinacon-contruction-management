@@ -94,12 +94,13 @@ export const QUERIES = {
     path: '/notifications',
     actors: 'ANY',
     params: pageParams.extend({
+      projectId: z.coerce.number().int().positive().optional(),
       unreadOnly: z.preprocess(
         (value) => value === 'true' ? true : value === 'false' ? false : value,
         z.boolean().default(false),
       ),
     }),
-    returns: 'notificationSchema[] + total theo bộ lọc, unreadCount của mọi trang',
+    returns: 'notificationSchema[] + total theo bộ lọc, unreadCount của mọi trang trong dự án được chọn hoặc toàn tài khoản',
   }),
 
   // ---------------------------------------------------------------- QT01, QT02

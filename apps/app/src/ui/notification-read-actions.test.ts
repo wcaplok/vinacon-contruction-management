@@ -13,9 +13,14 @@ describe('MH-C03: Đánh dấu riêng thông báo đã đọc', () => {
   it('có thẻ Chưa đọc và dùng bộ lọc của truy vấn để phân trang đúng', async () => {
     const source = await readSource('apps/app/app/notifications.tsx');
 
-    expect(source).toContain('page, pageSize: PAGE_SIZE, unreadOnly');
+    expect(source).toContain('pageSize: PAGE_SIZE');
+    expect(source).toContain('unreadOnly,');
+    expect(source).toContain('projectId: notificationProjectId');
     expect(source).toContain('Chưa đọc');
     expect(source).toContain('feed?.unreadCount');
+    expect(source).toContain('fmtNotificationDateGroup');
+    expect(source).toContain('Mọi dự án');
+    expect(source).toContain('Bạn không còn quyền xem mục này.');
   });
 
   it('có nút ✓ khi rê chuột, thao tác vuốt và menu nhấn giữ trên Mobile', async () => {
@@ -26,6 +31,7 @@ describe('MH-C03: Đánh dấu riêng thông báo đã đọc', () => {
     expect(source).toContain('PanResponder.create');
     expect(source).toContain('Alert.alert');
     expect(source).toContain('Đã đọc');
+    expect(source).toContain('tooltipText');
   });
 
   it('giữ lệnh đánh dấu đã đọc tách khỏi lệnh mở thông báo', async () => {

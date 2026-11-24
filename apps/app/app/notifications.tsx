@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { COMMANDS, SCREENS, issueSchema, taskDetailSchema } from '@vinacon/shared';
@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiClientError, runQuery } from '../src/api/client';
 import { useCmd, useQ } from '../src/api/hooks';
 import { notificationFeedSchema } from '../src/notifications';
-import { fmtDateTime, fmtRelativeTime } from '../src/format';
+import { fmtDateTime, fmtNotificationDateGroup, fmtRelativeTime } from '../src/format';
 import { useSession } from '../src/session';
 import { NotificationFeedRow } from '../src/ui/NotificationFeedRow';
 import { color, font } from '../src/ui/theme';
@@ -23,18 +23,35 @@ export default function NotificationsScreen() {
   const [now, setNow] = useState(() => new Date());
   const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [notificationProjectId, setNotificationProjectId] = useState<number | null>(null);
+  const [projectFilterVisible, setProjectFilterVisible] = useState(false);
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [markingId, setMarkingId] = useState<number | null>(null);
   const [unavailableId, setUnavailableId] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const query = useQ('NOTIFICATIONS', { page, pageSize: PAGE_SIZE, unreadOnly }, { enabled: Boolean(me) });
+  const query = useQ('NOTIFICATIONS', {
+    page,
+    pageSize: PAGE_SIZE,
+    unreadOnly,
+    ...(notificationProjectId === null ? {} : { projectId: notificationProjectId }),
+  }, { enabled: Boolean(me) });
   const parsed = notificationFeedSchema.safeParse(query.data);
   const feed = parsed.success ? parsed.data : null;
   const pageCount = Math.max(1, Math.ceil((feed?.total ?? 0) / PAGE_SIZE));
   const markRead = useCmd('NOTIFICATION_MARK_READ', { invalidate: ['NOTIFICATIONS'] });
   const markAllRead = useCmd('NOTIFICATION_MARK_ALL_READ', { invalidate: ['NOTIFICATIONS'] });
   const current = feed?.items.find((item) => item.id === unavailableId) ?? null;
+  const notificationGroups = useMemo(() => {
+    const groups: Array<{ title: string; items: NonNullable<typeof feed>['items'] }> = [];
+    for (const item of feed?.items ?? []) {
+      const title = fmtNotificationDateGroup(item.createdAt, now);
+      const currentGroup = groups[groups.length - 1];
+      if (currentGroup?.title === title) currentGroup.items.push(item);
+      else groups.push({ title, items: [item] });
+    }
+    return groups;
+  }, [feed?.items, now]);
 
   useEffect(() => {
     if (page > pageCount) setPage(pageCount);
@@ -63,7 +80,7 @@ export default function NotificationsScreen() {
         }
         const target = item.target;
         if (target === null) {
-        setMessage('Thông báo đã được đánh dấu đã đọc.');
+        setUnavailableId(item.id);
         return;
       }
 
@@ -150,7 +167,7 @@ export default function NotificationsScreen() {
     if (!feed?.unreadCount || markAllRead.isPending || markingId !== null) return;
     setMessage(null);
     try {
-      await markAllRead.mutateAsync({});
+      await markAllRead.mutateAsync(notificationProjectId === null ? {} : { projectId: notificationProjectId });
       setMessage('Đã đánh dấu tất cả thông báo là đã đọc.');
     } catch {
       // Lỗi của lượt cập nhật được hiển thị từ trạng thái lệnh.
@@ -159,12 +176,12 @@ export default function NotificationsScreen() {
 
   if (!me) return null;
 
-    const panelHeight = mobile ? undefined : Math.max(0, Math.min(height - 64, 290));
-    const desktopPanelWidth = Math.min(Math.max(width - 24, 0), 440);
-    const desktopPanelRight = Math.max(12, Math.min(120, width - desktopPanelWidth - 12));
-    const projectSubtitle = me.projects.find((project) => project.id === selectedProjectId)?.name
-      ?? me.projects[0]?.name
-      ?? 'Thông báo';
+  const panelHeight = mobile ? undefined : Math.max(0, Math.min(height - 64, 290));
+  const desktopPanelWidth = Math.min(Math.max(width - 24, 0), 440);
+  const desktopPanelRight = Math.max(12, Math.min(120, width - desktopPanelWidth - 12));
+  const projectSubtitle = me.projects.find((project) => project.id === selectedProjectId)?.name
+    ?? me.projects[0]?.name
+    ?? 'Thông báo';
   const currentProject = current === null || current.projectId === null
     ? undefined
     : me.projects.find((project) => project.id === current.projectId);
@@ -173,12 +190,12 @@ export default function NotificationsScreen() {
   const taskCode = current?.objectType === 'task'
     ? current.content.match(/\b[A-Z0-9]{1,6}-\d{3}\b/)?.[0]
     : undefined;
-    const taskRevocation = current?.objectType === 'task'
-      ? /^Công việc (.+?) đã thu hồi khỏi (.+?)\. Lý do:/.exec(current.content)
-      : null;
-    const unavailableMessage = taskRevocation
-      ? `${taskRevocation[1]} đã được thu hồi khỏi ${taskRevocation[2]} nên bạn không còn quyền xem Công việc này.`
-      : 'Bạn không còn quyền xem nội dung này.';
+  const taskRevocation = current?.objectType === 'task'
+    ? /^Công việc (.+?) đã thu hồi khỏi (.+?)\. Lý do:/.exec(current.content)
+    : null;
+  const unavailableMessage = taskRevocation
+    ? `${taskRevocation[1]} đã được thu hồi khỏi ${taskRevocation[2]} nên bạn không còn quyền xem Công việc này.`
+    : 'Bạn không còn quyền xem mục này.';
   const unavailableTitle = taskCode ? `Không mở được ${taskCode}` : 'Không mở được thông báo';
 
     return (
@@ -249,7 +266,7 @@ export default function NotificationsScreen() {
             {unavailableId !== null && !mobile ? (
               <View style={styles.unavailable}>
                 <Text style={styles.unavailableTitle}>Không còn quyền xem</Text>
-                <Text style={styles.unavailableText}>Bạn không còn quyền xem nội dung này.</Text>
+                <Text style={styles.unavailableText}>{unavailableMessage}</Text>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setUnavailableId(null)}
@@ -260,31 +277,49 @@ export default function NotificationsScreen() {
               </View>
             ) : (
               <>
-                <View style={[styles.filterTabs, mobile && styles.filterTabsMobile]}>
-                  <Pressable
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: !unreadOnly }}
-                    onPress={() => {
-                      setUnreadOnly(false);
-                      setPage(1);
-                    }}
-                    style={[styles.filterTab, !unreadOnly && styles.filterTabSelected]}
-                  >
-                    <Text style={[styles.filterTabText, !unreadOnly && styles.filterTabTextSelected]}>Tất cả</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: unreadOnly }}
-                    onPress={() => {
-                      setUnreadOnly(true);
-                      setPage(1);
-                    }}
-                    style={[styles.filterTab, unreadOnly && styles.filterTabSelected]}
-                  >
-                    <Text style={[styles.filterTabText, unreadOnly && styles.filterTabTextSelected]}>
-                      Chưa đọc ({feed?.unreadCount ?? 0})
-                    </Text>
-                  </Pressable>
+                <View style={[styles.filtersRow, mobile && styles.filtersRowMobile]}>
+                  <View style={[styles.filterTabs, mobile && styles.filterTabsMobile]}>
+                    <Pressable
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: !unreadOnly }}
+                      onPress={() => {
+                        setUnreadOnly(false);
+                        setPage(1);
+                      }}
+                      style={[styles.filterTab, !unreadOnly && styles.filterTabSelected]}
+                    >
+                      <Text style={[styles.filterTabText, !unreadOnly && styles.filterTabTextSelected]}>Tất cả</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: unreadOnly }}
+                      onPress={() => {
+                        setUnreadOnly(true);
+                        setPage(1);
+                      }}
+                      style={[styles.filterTab, unreadOnly && styles.filterTabSelected]}
+                    >
+                      <Text style={[styles.filterTabText, unreadOnly && styles.filterTabTextSelected]}>
+                        Chưa đọc ({feed?.unreadCount ?? 0})
+                      </Text>
+                    </Pressable>
+                  </View>
+                  {me.projects.length >= 2 ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Lọc thông báo theo dự án"
+                      accessibilityHint="Chọn một dự án hoặc xem thông báo của mọi dự án"
+                      onPress={() => setProjectFilterVisible(true)}
+                      style={[styles.projectFilter, mobile && styles.projectFilterMobile]}
+                    >
+                      <Text numberOfLines={1} style={styles.projectFilterText}>
+                        {notificationProjectId === null
+                          ? 'Mọi dự án'
+                          : me.projects.find((project) => project.id === notificationProjectId)?.name ?? 'Mọi dự án'}
+                      </Text>
+                      <Text style={styles.projectFilterChevron}>⌄</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
                 {query.error ? (
                   <Text accessibilityRole="alert" style={styles.error}>
@@ -316,41 +351,47 @@ export default function NotificationsScreen() {
                       </Text>
                     </View>
                   ) : null}
-                  {feed?.items.map((item) => {
-                    const unread = item.readAt === null;
-                    const itemDate = fmtRelativeTime(item.createdAt, now);
-                    return (
-                      <NotificationFeedRow
-                        key={item.id}
-                        accessibilityLabel={`${item.projectName ?? 'Thông báo hệ thống'}, ${fmtDateTime(item.createdAt)}. ${item.content}${unread ? '. Chưa đọc' : ''}`}
-                        mobile={mobile}
-                        busy={openingId !== null || markingId !== null}
-                        opening={openingId === item.id}
-                        selected={unavailableId === item.id}
-                        unread={unread}
-                        rowStyle={[styles.row, mobile && styles.rowMobile, unread && (mobile ? styles.rowUnreadMobile : styles.rowUnread)]}
-                        openingStyle={styles.rowOpening}
-                        onOpen={() => void openNotification(item.id)}
-                        onMarkRead={() => markNotificationRead(item.id)}
-                      >
-                        <View style={[styles.rowContent, mobile && styles.rowContentMobile]}>
-                          {unread ? (
-                            <Text style={[styles.unreadLabel, mobile && styles.unreadLabelMobile]}>Chưa đọc</Text>
-                          ) : null}
-                          <Text style={[styles.body, mobile && styles.bodyMobile, unread && styles.unreadText, mobile && unread && styles.unreadTextMobile]}>
-                            {item.content}
-                          </Text>
-                          <Text
-                            numberOfLines={mobile ? undefined : 1}
-                            style={[styles.projectName, mobile && styles.mobileFooter]}
+                  {notificationGroups.map((group) => (
+                    <View key={group.title}>
+                      <Text style={styles.groupTitle}>{group.title}</Text>
+                      {group.items.map((item) => {
+                        const unread = item.readAt === null;
+                        const itemDate = fmtRelativeTime(item.createdAt, now);
+                        return (
+                          <NotificationFeedRow
+                            key={item.id}
+                            accessibilityLabel={`${item.projectName ?? 'Thông báo hệ thống'}, ${fmtDateTime(item.createdAt)}. ${item.content}${unread ? '. Chưa đọc' : ''}`}
+                            mobile={mobile}
+                            busy={openingId !== null || markingId !== null}
+                            opening={openingId === item.id}
+                            selected={unavailableId === item.id}
+                            unread={unread}
+                            tooltipText={fmtDateTime(item.createdAt)}
+                            rowStyle={[styles.row, mobile && styles.rowMobile, unread && (mobile ? styles.rowUnreadMobile : styles.rowUnread)]}
+                            openingStyle={styles.rowOpening}
+                            onOpen={() => void openNotification(item.id)}
+                            onMarkRead={() => markNotificationRead(item.id)}
                           >
-                            {`${item.projectName ?? 'Thông báo hệ thống'} · ${itemDate}`}
-                          </Text>
-                        </View>
-                        {openingId === item.id ? <Text style={styles.opening}>…</Text> : null}
-                      </NotificationFeedRow>
-                    );
-                  })}
+                            <View style={[styles.rowContent, mobile && styles.rowContentMobile]}>
+                              {unread ? (
+                                <Text style={[styles.unreadLabel, mobile && styles.unreadLabelMobile]}>● Chưa đọc</Text>
+                              ) : null}
+                              <Text style={[styles.body, mobile && styles.bodyMobile, unread && styles.unreadText, mobile && unread && styles.unreadTextMobile]}>
+                                {item.content}
+                              </Text>
+                              <Text
+                                numberOfLines={mobile ? undefined : 1}
+                                style={[styles.projectName, mobile && styles.mobileFooter]}
+                              >
+                                {`${item.projectName ?? 'Thông báo hệ thống'} · ${itemDate}`}
+                              </Text>
+                            </View>
+                            {openingId === item.id ? <Text style={styles.opening}>…</Text> : null}
+                          </NotificationFeedRow>
+                        );
+                      })}
+                    </View>
+                  ))}
                 </ScrollView>
                 {feed && feed.total > PAGE_SIZE ? (
                   <View style={styles.pagination}>
@@ -411,6 +452,61 @@ export default function NotificationsScreen() {
             </View>
           </View>
         </Modal>
+        <Modal
+          visible={projectFilterVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setProjectFilterVisible(false)}
+        >
+          <View style={styles.dialogBackdrop}>
+            <Pressable
+              accessibilityLabel="Đóng bộ lọc dự án"
+              style={StyleSheet.absoluteFill}
+              onPress={() => setProjectFilterVisible(false)}
+            />
+            <View accessibilityViewIsModal style={styles.projectFilterDialog}>
+              <Text style={styles.dialogTitle}>Lọc theo dự án</Text>
+              <ScrollView style={styles.projectOptions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: notificationProjectId === null }}
+                  onPress={() => {
+                    setNotificationProjectId(null);
+                    setPage(1);
+                    setProjectFilterVisible(false);
+                  }}
+                  style={[styles.projectOption, notificationProjectId === null && styles.projectOptionSelected]}
+                >
+                  <Text style={[styles.projectOptionText, notificationProjectId === null && styles.projectOptionTextSelected]}>Mọi dự án</Text>
+                </Pressable>
+                {me.projects.map((project) => (
+                  <Pressable
+                    key={project.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: notificationProjectId === project.id }}
+                    onPress={() => {
+                      setNotificationProjectId(project.id);
+                      setPage(1);
+                      setProjectFilterVisible(false);
+                    }}
+                    style={[styles.projectOption, notificationProjectId === project.id && styles.projectOptionSelected]}
+                  >
+                    <Text numberOfLines={2} style={[styles.projectOptionText, notificationProjectId === project.id && styles.projectOptionTextSelected]}>
+                      {project.name}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setProjectFilterVisible(false)}
+                style={styles.projectFilterClose}
+              >
+                <Text style={styles.projectFilterCloseText}>Đóng</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
       </>
     );
 }
@@ -444,12 +540,27 @@ const styles = StyleSheet.create({
     panelMobile: { flex: 1, maxHeight: '100%', padding: 0, borderRadius: 0, borderWidth: 0, backgroundColor: color.bgMuted, shadowOpacity: 0, elevation: 0 },
     headingRow: { height: 40, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8, paddingHorizontal: 8, backgroundColor: color.bg },
     headingRowMobile: { height: 56, minHeight: 56, gap: 4, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: color.border },
-    filterTabs: { flexDirection: 'row', gap: 4, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: color.border, backgroundColor: color.bg },
+    filtersRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: color.border, backgroundColor: color.bg },
+    filtersRowMobile: { paddingHorizontal: 8 },
+    filterTabs: { flexDirection: 'row', gap: 4, paddingHorizontal: 8 },
     filterTabsMobile: { paddingHorizontal: 12 },
     filterTab: { minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderBottomWidth: 2, borderBottomColor: 'transparent' },
     filterTabSelected: { borderBottomColor: color.primary },
     filterTabText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
     filterTabTextSelected: { color: color.primary, fontWeight: '600' },
+    projectFilter: { minWidth: 0, maxWidth: 200, minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 8, paddingHorizontal: 10, borderWidth: 1, borderColor: color.border, borderRadius: 6, backgroundColor: color.bg },
+    projectFilterMobile: { flex: 1, maxWidth: 180, marginHorizontal: 4 },
+    projectFilterText: { flex: 1, minWidth: 0, color: color.text, fontFamily: font.family, fontSize: 12, lineHeight: 18 },
+    projectFilterChevron: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 18 },
+    projectFilterDialog: { width: '100%', maxWidth: 360, maxHeight: '80%', gap: 6, padding: 18, borderRadius: 12, backgroundColor: color.bg },
+    projectOptions: { flexGrow: 0, maxHeight: 360 },
+    projectOption: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 6 },
+    projectOptionSelected: { backgroundColor: color.primaryLight },
+    projectOptionText: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
+    projectOptionTextSelected: { color: color.primary, fontWeight: '600' },
+    projectFilterClose: { minHeight: 40, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+    projectFilterCloseText: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+    groupTitle: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6, color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 18, fontWeight: '600' },
     headingCopy: { flex: 1, minWidth: 0, gap: 0 },
     markAll: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 8 },
     markAllMobile: { minHeight: 44, maxWidth: '55%' },

@@ -33,14 +33,22 @@ export interface NotifyRef {
   count?: number;
 }
 
-export async function markNotificationRead(trx: Trx, notificationId: number, recipientId: number): Promise<boolean> {
+export async function markNotificationRead(trx: Trx, notificationId: number, recipientId: number): Promise<boolean | null> {
   const updated = await trx.updateTable('notification')
-    .set({ read_at: sql`coalesce(read_at, now())` })
+    .set({ read_at: sql`now()` })
     .where('id', '=', String(notificationId))
     .where('recipient_id', '=', String(recipientId))
+    .where('read_at', 'is', null)
     .returning('id')
     .executeTakeFirst();
-  return Boolean(updated);
+  if (updated) return true;
+
+  const existing = await trx.selectFrom('notification')
+    .select('id')
+    .where('id', '=', String(notificationId))
+    .where('recipient_id', '=', String(recipientId))
+    .executeTakeFirst();
+  return existing ? false : null;
 }
 
 export async function markAllNotificationsRead(trx: Trx, recipientId: number): Promise<bigint> {

@@ -20,7 +20,9 @@ Các bước:
 
 Thông báo không đổi trạng thái của đối tượng nào (BR-16, FR-51 (2)).
 
-Trên MH-C03, **Đánh dấu tất cả đã đọc** cập nhật mọi thông báo chưa đọc của tài khoản, kể cả các trang chưa mở. Sau khi lưu, bộ đếm của chuông và các danh sách đang mở trên các thiết bị của tài khoản được làm mới.
+Trên MH-C03, người dùng lọc **Tất cả** hoặc **Chưa đọc**. Web hiện nút dấu kiểm **Đánh dấu đã đọc** khi rê chuột lên một thông báo chưa đọc; Mobile cho phép vuốt sang trái để hiện nút **Đã đọc** hoặc nhấn giữ để mở lựa chọn này. Các thao tác riêng chỉ cập nhật thông báo được chọn, không mở đối tượng. Mở thông báo vẫn đánh dấu đã đọc rồi điều hướng tới đối tượng như trước.
+
+**Đánh dấu tất cả đã đọc** cập nhật mọi thông báo chưa đọc của tài khoản, kể cả các trang chưa mở. Sau khi lưu, lệnh đánh dấu riêng hoặc tất cả phát tín hiệu làm mới truy vấn cho mọi phiên của chính tài khoản đó; bộ đếm chuông và danh sách trên các thiết bị được cập nhật. `read_at` chỉ phục vụ hiển thị và lọc, không thay đổi điều kiện nhắc hoặc cấp vướng mắc.
 
 ## 2. Người nhận (`services/recipients.ts`)
 

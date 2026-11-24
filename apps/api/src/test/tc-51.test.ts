@@ -97,6 +97,73 @@ describe('TC-51: Thông báo (FR-51)', () => {
     }
   });
 
+  it('lọc riêng thông báo Chưa đọc và phát tín hiệu khi đánh dấu từng thông báo', async () => {
+    const created = await withAction({ accountId: null, actingRole: 'SYSTEM' }, 'TC_51_MARK_ONE', async (trx) => trx
+      .insertInto('notification')
+      .values([
+        {
+          recipient_id: String(setup.leader.accountId), project_id: '1', event_code: 'TASK_ASSIGNED',
+          object_type: 'task', object_id: String(setup.taskId), content: 'TC-51 thông báo riêng cần đánh dấu', needs_push: false,
+        },
+        {
+          recipient_id: String(setup.leader.accountId), project_id: '1', event_code: 'TASK_ASSIGNED',
+          object_type: 'task', object_id: String(setup.taskId), content: 'TC-51 thông báo đã đọc không nằm trong bộ lọc',
+          needs_push: false, read_at: new Date('2026-10-01T01:00:00Z'),
+        },
+      ])
+      .returning(['id', 'content'])
+      .execute());
+    const unreadNotification = created.find((row) => row.content.includes('cần đánh dấu'))!;
+    const readNotification = created.find((row) => row.content.includes('đã đọc'))!;
+    const unreadBefore = await q<NotificationFeed>(setup.leader, 'NOTIFICATIONS', {
+      page: 1, pageSize: 20, unreadOnly: true,
+    });
+    expect(unreadBefore.body.items.map((item) => item.id)).toContain(Number(unreadNotification.id));
+    expect(unreadBefore.body.items.map((item) => item.id)).not.toContain(Number(readNotification.id));
+
+    const webUpdates: QueryChanges[] = [];
+    const mobileUpdates: QueryChanges[] = [];
+    const otherAccountUpdates: QueryChanges[] = [];
+    const stopWeb = subscribeQueryChanges(new Set([1]), (change) => webUpdates.push(change), setup.leader.accountId);
+    const stopMobile = subscribeQueryChanges(new Set([1]), (change) => mobileUpdates.push(change), setup.leader.accountId);
+    const stopOtherAccount = subscribeQueryChanges(new Set([1]), (change) => otherAccountUpdates.push(change), setup.coordinator.accountId);
+    try {
+      expect((await cmd(setup.leader, 'NOTIFICATION_MARK_READ', {
+        notificationId: Number(unreadNotification.id),
+      })).response.status).toBe(200);
+      const expectedUpdate = [{ queries: ['NOTIFICATIONS'], projectIds: [] }];
+      expect(webUpdates).toEqual(expectedUpdate);
+      expect(mobileUpdates).toEqual(expectedUpdate);
+      expect(otherAccountUpdates).toEqual([]);
+
+      const unreadAfter = await q<NotificationFeed>(setup.leader, 'NOTIFICATIONS', {
+        page: 1, pageSize: 20, unreadOnly: true,
+      });
+      expect(unreadAfter.body.items.map((item) => item.id)).not.toContain(Number(unreadNotification.id));
+      expect(unreadAfter.body.total).toBe(unreadBefore.body.total - 1);
+      expect(unreadAfter.body.unreadCount).toBe(unreadBefore.body.unreadCount - 1);
+
+      const allAfter = await q<NotificationFeed>(setup.leader, 'NOTIFICATIONS', {
+        page: 1, pageSize: 20, unreadOnly: false,
+      });
+      expect(allAfter.body.items.find((item) => item.id === Number(unreadNotification.id))?.readAt).not.toBeNull();
+      expect(allAfter.body.items.map((item) => item.id)).toContain(Number(readNotification.id));
+      expect((await cmd(setup.leader, 'NOTIFICATION_MARK_READ', {
+        notificationId: Number(unreadNotification.id),
+      })).response.status).toBe(200);
+      expect(webUpdates).toHaveLength(1);
+      expect(mobileUpdates).toHaveLength(1);
+      expect((await cmd(setup.coordinator, 'NOTIFICATION_MARK_READ', {
+        notificationId: Number(unreadNotification.id),
+      })).response.status).toBe(404);
+      expect(otherAccountUpdates).toEqual([]);
+    } finally {
+      stopWeb();
+      stopMobile();
+      stopOtherAccount();
+    }
+  });
+
   it('chỉ phiên Mobile cập nhật được mã nhận thông báo đẩy', async () => {
     const pushToken = 'ExponentPushToken[TC51-leader]';
     const mobile = await cmd(setup.leader, 'AUTH_SET_PUSH_TOKEN', { devicePlatform: 'ANDROID', pushToken });

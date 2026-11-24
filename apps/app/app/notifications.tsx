@@ -8,6 +8,7 @@ import { useCmd, useQ } from '../src/api/hooks';
 import { notificationFeedSchema } from '../src/notifications';
 import { fmtDateTime, fmtRelativeTime } from '../src/format';
 import { useSession } from '../src/session';
+import { NotificationFeedRow } from '../src/ui/NotificationFeedRow';
 import { color, font } from '../src/ui/theme';
 
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-C03')!;
@@ -21,15 +22,23 @@ export default function NotificationsScreen() {
   const mobile = me?.channel === 'MOBILE';
   const [now, setNow] = useState(() => new Date());
   const [page, setPage] = useState(1);
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [openingId, setOpeningId] = useState<number | null>(null);
+  const [markingId, setMarkingId] = useState<number | null>(null);
   const [unavailableId, setUnavailableId] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const query = useQ('NOTIFICATIONS', { page, pageSize: PAGE_SIZE }, { enabled: Boolean(me) });
+  const [actionError, setActionError] = useState<string | null>(null);
+  const query = useQ('NOTIFICATIONS', { page, pageSize: PAGE_SIZE, unreadOnly }, { enabled: Boolean(me) });
   const parsed = notificationFeedSchema.safeParse(query.data);
   const feed = parsed.success ? parsed.data : null;
+  const pageCount = Math.max(1, Math.ceil((feed?.total ?? 0) / PAGE_SIZE));
   const markRead = useCmd('NOTIFICATION_MARK_READ', { invalidate: ['NOTIFICATIONS'] });
   const markAllRead = useCmd('NOTIFICATION_MARK_ALL_READ', { invalidate: ['NOTIFICATIONS'] });
   const current = feed?.items.find((item) => item.id === unavailableId) ?? null;
+
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount);
+  }, [page, pageCount]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
@@ -37,7 +46,7 @@ export default function NotificationsScreen() {
   }, []);
 
   const openNotification = useCallback(async (notificationId: number) => {
-    if (!feed || openingId !== null || !me) return;
+    if (!feed || openingId !== null || markingId !== null || !me) return;
     const item = feed.items.find((candidate) => candidate.id === notificationId);
     if (!item) return;
     setOpeningId(item.id);
@@ -104,7 +113,25 @@ export default function NotificationsScreen() {
     } finally {
       setOpeningId(null);
     }
-  }, [feed, openingId, markRead.mutateAsync, me, selectProject]);
+  }, [feed, openingId, markingId, markRead.mutateAsync, me, selectProject]);
+
+  async function markNotificationRead(notificationId: number): Promise<boolean> {
+    if (markingId !== null || openingId !== null) return false;
+    setMarkingId(notificationId);
+    setMessage(null);
+    setActionError(null);
+    try {
+      await markRead.mutateAsync({ notificationId });
+      return true;
+    } catch (cause) {
+      setActionError(cause instanceof ApiClientError
+        ? cause.message
+        : 'Không thể đánh dấu thông báo đã đọc. Thử lại sau.');
+      return false;
+    } finally {
+      setMarkingId(null);
+    }
+  }
 
   const autoOpenedNotificationId = useRef<number | null>(null);
   useEffect(() => {
@@ -120,7 +147,7 @@ export default function NotificationsScreen() {
   }
 
   async function markAllNotifications() {
-    if (!feed?.unreadCount || markAllRead.isPending) return;
+    if (!feed?.unreadCount || markAllRead.isPending || markingId !== null) return;
     setMessage(null);
     try {
       await markAllRead.mutateAsync({});
@@ -132,7 +159,6 @@ export default function NotificationsScreen() {
 
   if (!me) return null;
 
-  const pageCount = Math.max(1, Math.ceil((feed?.total ?? 0) / PAGE_SIZE));
     const panelHeight = mobile ? undefined : Math.max(0, Math.min(height - 64, 290));
     const desktopPanelWidth = Math.min(Math.max(width - 24, 0), 440);
     const desktopPanelRight = Math.max(12, Math.min(120, width - desktopPanelWidth - 12));
@@ -209,7 +235,7 @@ export default function NotificationsScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ busy: markAllRead.isPending }}
-                  disabled={markAllRead.isPending || openingId !== null}
+                  disabled={markAllRead.isPending || openingId !== null || markingId !== null}
                   onPress={() => void markAllNotifications()}
                   style={[styles.markAll, mobile && styles.markAllMobile, markAllRead.isPending && styles.rowOpening]}
                 >
@@ -234,6 +260,32 @@ export default function NotificationsScreen() {
               </View>
             ) : (
               <>
+                <View style={[styles.filterTabs, mobile && styles.filterTabsMobile]}>
+                  <Pressable
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: !unreadOnly }}
+                    onPress={() => {
+                      setUnreadOnly(false);
+                      setPage(1);
+                    }}
+                    style={[styles.filterTab, !unreadOnly && styles.filterTabSelected]}
+                  >
+                    <Text style={[styles.filterTabText, !unreadOnly && styles.filterTabTextSelected]}>Tất cả</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: unreadOnly }}
+                    onPress={() => {
+                      setUnreadOnly(true);
+                      setPage(1);
+                    }}
+                    style={[styles.filterTab, unreadOnly && styles.filterTabSelected]}
+                  >
+                    <Text style={[styles.filterTabText, unreadOnly && styles.filterTabTextSelected]}>
+                      Chưa đọc ({feed?.unreadCount ?? 0})
+                    </Text>
+                  </Pressable>
+                </View>
                 {query.error ? (
                   <Text accessibilityRole="alert" style={styles.error}>
                     {query.error instanceof Error ? query.error.message : 'Không tải được thông báo.'}
@@ -245,6 +297,7 @@ export default function NotificationsScreen() {
                       ? markAllRead.error.message : 'Không thể đánh dấu tất cả đã đọc. Thử lại sau.'}
                   </Text>
                 ) : null}
+                {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
                 {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
                 <ScrollView
                   style={styles.listScroll}
@@ -254,10 +307,12 @@ export default function NotificationsScreen() {
                   {!query.isLoading && !query.error && feed?.items.length === 0 ? (
                     <View style={[styles.empty, mobile && styles.emptyMobile]}>
                       <Text style={[styles.emptyTitle, mobile && styles.emptyTitleMobile]}>
-                        Chưa có thông báo nào.
+                        {unreadOnly ? 'Không có thông báo chưa đọc.' : 'Chưa có thông báo nào.'}
                       </Text>
                       <Text style={[styles.emptyText, mobile && styles.emptyTextMobile]}>
-                        Thông báo về Công việc của Tổ, kết quả kiểm và vướng mắc của bạn sẽ hiện ở đây.
+                        {unreadOnly
+                          ? 'Thông báo mới sẽ xuất hiện ở đây.'
+                          : 'Thông báo về Công việc của Tổ, kết quả kiểm và vướng mắc của bạn sẽ hiện ở đây.'}
                       </Text>
                     </View>
                   ) : null}
@@ -265,14 +320,18 @@ export default function NotificationsScreen() {
                     const unread = item.readAt === null;
                     const itemDate = fmtRelativeTime(item.createdAt, now);
                     return (
-                      <Pressable
+                      <NotificationFeedRow
                         key={item.id}
-                        accessibilityRole="button"
-                        accessibilityState={{ disabled: openingId !== null, selected: unavailableId === item.id }}
                         accessibilityLabel={`${item.projectName ?? 'Thông báo hệ thống'}, ${fmtDateTime(item.createdAt)}. ${item.content}${unread ? '. Chưa đọc' : ''}`}
-                        disabled={openingId !== null}
-                        onPress={() => void openNotification(item.id)}
-                        style={[styles.row, mobile && styles.rowMobile, unread && (mobile ? styles.rowUnreadMobile : styles.rowUnread), openingId === item.id && styles.rowOpening]}
+                        mobile={mobile}
+                        busy={openingId !== null || markingId !== null}
+                        opening={openingId === item.id}
+                        selected={unavailableId === item.id}
+                        unread={unread}
+                        rowStyle={[styles.row, mobile && styles.rowMobile, unread && (mobile ? styles.rowUnreadMobile : styles.rowUnread)]}
+                        openingStyle={styles.rowOpening}
+                        onOpen={() => void openNotification(item.id)}
+                        onMarkRead={() => markNotificationRead(item.id)}
                       >
                         <View style={[styles.rowContent, mobile && styles.rowContentMobile]}>
                           {unread ? (
@@ -289,7 +348,7 @@ export default function NotificationsScreen() {
                           </Text>
                         </View>
                         {openingId === item.id ? <Text style={styles.opening}>…</Text> : null}
-                      </Pressable>
+                      </NotificationFeedRow>
                     );
                   })}
                 </ScrollView>
@@ -385,6 +444,12 @@ const styles = StyleSheet.create({
     panelMobile: { flex: 1, maxHeight: '100%', padding: 0, borderRadius: 0, borderWidth: 0, backgroundColor: color.bgMuted, shadowOpacity: 0, elevation: 0 },
     headingRow: { height: 40, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8, paddingHorizontal: 8, backgroundColor: color.bg },
     headingRowMobile: { height: 56, minHeight: 56, gap: 4, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: color.border },
+    filterTabs: { flexDirection: 'row', gap: 4, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: color.border, backgroundColor: color.bg },
+    filterTabsMobile: { paddingHorizontal: 12 },
+    filterTab: { minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+    filterTabSelected: { borderBottomColor: color.primary },
+    filterTabText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
+    filterTabTextSelected: { color: color.primary, fontWeight: '600' },
     headingCopy: { flex: 1, minWidth: 0, gap: 0 },
     markAll: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 8 },
     markAllMobile: { minHeight: 44, maxWidth: '55%' },

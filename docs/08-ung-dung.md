@@ -166,7 +166,7 @@ Luật bắt buộc rút từ GD:
 
 ## 7. Ghi chú riêng từng màn hình
 
-Trên MH-C03, nút **Đánh dấu tất cả đã đọc** xuất hiện khi tài khoản còn thông báo chưa đọc. Thao tác áp dụng cho mọi trang và làm mới số đếm trên chuông sau khi lưu.
+Trên MH-C03, có thẻ **Tất cả** và **Chưa đọc**; số chưa đọc phản ánh mọi trang. Web hiện dấu kiểm **Đánh dấu đã đọc** khi rê chuột lên từng thông báo chưa đọc. Mobile vuốt thông báo sang trái để hiện nút **Đã đọc**, hoặc nhấn giữ để mở lựa chọn đánh dấu đã đọc. Hai thao tác riêng không mở đối tượng. Chạm vào nội dung thông báo vẫn mở đúng đối tượng và đánh dấu đã đọc. Đánh dấu riêng hoặc tất cả làm mới bộ đếm chuông và danh sách trên các phiên của cùng tài khoản. Việc đọc không ảnh hưởng nhắc hạn hay cấp vướng mắc.
 
 | Màn hình | Ghi chú |
 |---|---|

@@ -650,7 +650,7 @@ export default function QualityCatalogScreen() {
           ) : null}
           {detail && canIssue ? (
             <View style={[styles.footerActions, isNarrow && styles.footerActionsNarrow]}>
-              <Text style={styles.muted}>Rà soát checklist, nhất là các mục về thời tiết, máy móc và yếu tố bên ngoài trước khi ban hành.</Text>
+              <Text style={styles.muted}>Kiểm tra lại danh sách điều kiện bắt đầu trước khi ban hành danh mục.</Text>
               <View style={styles.actionButtons}>
                 <Button size="compact" kind="secondary" label="Trả về" disabled={saving} onPress={() => setConfirmAction('return')} />
                 <Button size="compact" label="Ban hành" disabled={saving} onPress={() => setConfirmAction('issue')} />

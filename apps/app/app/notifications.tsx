@@ -39,6 +39,7 @@ export default function NotificationsScreen() {
   const parsed = notificationFeedSchema.safeParse(query.data);
   const feed = parsed.success ? parsed.data : null;
   const pageCount = Math.max(1, Math.ceil((feed?.total ?? 0) / PAGE_SIZE));
+  const pageTokens = notificationPageTokens(page, pageCount);
   const markRead = useCmd('NOTIFICATION_MARK_READ', { invalidate: ['NOTIFICATIONS'] });
   const markAllRead = useCmd('NOTIFICATION_MARK_ALL_READ', { invalidate: ['NOTIFICATIONS'] });
   const current = feed?.items.find((item) => item.id === unavailableId) ?? null;
@@ -54,8 +55,8 @@ export default function NotificationsScreen() {
   }, [feed?.items, now]);
 
   useEffect(() => {
-    if (page > pageCount) setPage(pageCount);
-  }, [page, pageCount]);
+    if (feed?.page === page && page > pageCount) setPage(pageCount);
+  }, [feed?.page, page, pageCount]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
@@ -400,7 +401,7 @@ export default function NotificationsScreen() {
                 </ScrollView>
                 {feed && feed.total > PAGE_SIZE ? (
                   <View style={styles.pagination}>
-                    <Text style={styles.paginationText}>{page} / {pageCount}</Text>
+                    <Text style={styles.paginationText}>Trang {page} / {pageCount}</Text>
                     <View style={styles.pageButtons}>
                       <Pressable
                         accessibilityRole="button"
@@ -411,6 +412,20 @@ export default function NotificationsScreen() {
                       >
                         <Text style={styles.pageButtonText}>‹</Text>
                       </Pressable>
+                      {pageTokens.map((token, index) => token === 'ellipsis' ? (
+                        <Text key={`ellipsis-${index}`} style={styles.pageEllipsis}>…</Text>
+                      ) : (
+                        <Pressable
+                          key={token}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Trang ${token}`}
+                          accessibilityState={{ selected: page === token }}
+                          onPress={() => setPage(token)}
+                          style={[styles.pageButton, styles.pageNumberButton, page === token && styles.pageButtonSelected]}
+                        >
+                          <Text style={[styles.pageButtonText, page === token && styles.pageButtonTextSelected]}>{token}</Text>
+                        </Pressable>
+                      ))}
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Trang sau"
@@ -516,6 +531,15 @@ export default function NotificationsScreen() {
     );
 }
 
+function notificationPageTokens(currentPage: number, totalPages: number): Array<number | 'ellipsis'> {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1);
+  if (currentPage <= 4) return [1, 2, 3, 4, 5, 'ellipsis', totalPages];
+  if (currentPage >= totalPages - 3) {
+    return [1, 'ellipsis', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+  }
+  return [1, 'ellipsis', currentPage - 1, currentPage, currentPage + 1, 'ellipsis', totalPages];
+}
+
 function buildNotificationRoute(template: string, params: Record<string, string | number>): string | null {
   const usedParams = new Set<string>();
   let missingParam = false;
@@ -607,10 +631,14 @@ const styles = StyleSheet.create({
   message: { marginHorizontal: 20, marginTop: 12, color: color.primary, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
   pagination: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, borderTopWidth: 1, borderColor: color.border },
   paginationText: { color: color.textMuted, fontFamily: font.family, fontSize: 13, lineHeight: 18 },
-  pageButtons: { flexDirection: 'row', gap: 8 },
+  pageButtons: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pageButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.border, borderRadius: 6, backgroundColor: color.bg },
+  pageNumberButton: { width: 32 },
+  pageButtonSelected: { borderColor: color.primary, backgroundColor: color.primaryLight },
   pageButtonDisabled: { opacity: 0.4 },
   pageButtonText: { color: color.text, fontFamily: font.family, fontSize: 22, lineHeight: 26 },
+  pageButtonTextSelected: { color: color.primary, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  pageEllipsis: { width: 14, color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20, textAlign: 'center' },
   unavailable: { alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 300, padding: 32 },
   unavailableIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#FEF3C7' },
   unavailableIconText: { color: '#92400E', fontSize: 22, fontWeight: '700' },

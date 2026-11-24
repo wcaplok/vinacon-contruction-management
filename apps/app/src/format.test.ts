@@ -54,11 +54,11 @@ describe('Thời điểm trong danh sách thông báo', () => {
     expect(fmtRelativeTime('2026-11-17T00:10:00+07:00', at('2026-11-17T10:00:00+07:00'))).toBe('9 giờ trước');
   });
 
-  it('nhóm ngày theo hôm nay, hôm qua và trước đó theo giờ Việt Nam', () => {
+  it('nhóm ngày theo mốc lịch Việt Nam', () => {
     const now = at('2026-11-17T00:30:00+07:00');
     expect(fmtNotificationDateGroup('2026-11-17T00:10:00+07:00', now)).toBe('Hôm nay');
     expect(fmtNotificationDateGroup('2026-11-16T23:50:00+07:00', now)).toBe('Hôm qua');
-    expect(fmtNotificationDateGroup('2026-11-15T23:50:00+07:00', now)).toBe('Trước đó');
+    expect(fmtNotificationDateGroup('2026-11-15T23:50:00+07:00', now)).toBe('Tuần trước');
     expect(fmtNotificationDateGroup('không phải ngày', now)).toBe('Trước đó');
   });
 

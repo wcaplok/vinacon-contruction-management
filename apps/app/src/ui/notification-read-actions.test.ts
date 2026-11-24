@@ -19,6 +19,7 @@ describe('MH-C03: Đánh dấu riêng thông báo đã đọc', () => {
     expect(source).toContain('Chưa đọc');
     expect(source).toContain('feed?.unreadCount');
     expect(source).toContain('fmtNotificationDateGroup');
+    expect(source).toContain('fmtNotificationDateTime');
     expect(source).toContain('Mọi dự án');
     expect(source).toContain('Bạn không còn quyền xem mục này.');
   });

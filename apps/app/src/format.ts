@@ -3,6 +3,7 @@ import type { TaskCardDto } from '@vinacon/shared';
 const viNumber = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const viDate = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });
 const viDateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const viTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export function fmtDate(value: string): string {
   const date = parseDate(value);
@@ -12,6 +13,11 @@ export function fmtDate(value: string): string {
 export function fmtDateTime(value: string): string {
   const date = parseDate(value);
   return date ? viDateTime.format(date).replace(',', '') : 'Chưa có';
+}
+
+export function fmtNotificationDateTime(value: string): string {
+  const date = parseDate(value);
+  return date ? `${viDate.format(date)} ${viTime.format(date)}` : 'Chưa có';
 }
 
 const vnDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -37,8 +43,7 @@ export function fmtRelativeTime(value: string, now: Date = new Date()): string {
   if (minutes < 60) return `${minutes} phút trước`;
   const daysAgo = vnCalendarDay(now) - vnCalendarDay(date);
   if (daysAgo === 0) return `${Math.floor(minutes / 60)} giờ trước`;
-  if (daysAgo === 1) return 'Hôm qua';
-  return `${daysAgo} ngày trước`;
+  return fmtNotificationDateTime(value);
 }
 
 export function fmtNumber(value: number): string {

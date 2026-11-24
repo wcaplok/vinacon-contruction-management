@@ -4,7 +4,7 @@
     "icon": "./assets/vinacon-icon.png",
     "slug": "vinacon",
     "scheme": "vinacon",
-    "version": "1.0.11",
+    "version": "1.0.12",
     "orientation": "portrait",
     "plugins": [
       "expo-router",
@@ -21,6 +21,19 @@
         {
           "cameraPermission": "Cho phép VINACON truy cập camera để chụp ảnh kiểm."
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/vinacon-logo.png",
+          "imageWidth": 240,
+          "resizeMode": "contain",
+          "dark": {
+            "backgroundColor": "#FFFFFF",
+            "image": "./assets/vinacon-logo.png"
+          }
+        }
       ]
     ],
     "web": {
@@ -31,7 +44,7 @@
     "android": {
       "package": "vn.vinacon.app",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 13,
+      "versionCode": 14,
       "adaptiveIcon": {
         "foregroundImage": "./assets/vinacon-icon.png",
         "backgroundColor": "#FFFFFF"

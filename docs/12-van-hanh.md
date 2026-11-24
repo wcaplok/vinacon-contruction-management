@@ -110,7 +110,7 @@ pnpm dev:app                            # w: Web; a: Android
 - Khi cấu hình service trực tiếp trong Render Dashboard, đặt Start Command là `pnpm --filter @vinacon/api start` như trong `render.yaml`. Lệnh này dùng `tsx` để Node phân giải các import của bản build.
 - CSDL (Render PostgreSQL 16): dịch vụ `vinacon-db`, database `vinacon_db`; ứng dụng kết nối bằng `DATABASE_URL` lưu trong biến môi trường của service API. Không đưa connection string hoặc credential vào GitHub.
 - Trước khi áp migration production, tạo backup PostgreSQL Render và xác minh có thể đọc danh sách nội dung backup; áp dụng migration tăng dần bằng quyền chủ sở hữu, không chạy `db:reset` trên production.
-- Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Phiên bản ứng dụng là `1.0.9` (`versionCode` 11). Workflow GitHub Actions dựng APK nội bộ và công bố tại [GitHub Release v1.0.9](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.9).
+- Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Phiên bản ứng dụng hiện tại là `1.0.12` (`versionCode` 14). Workflow GitHub Actions dựng APK nội bộ và công bố tại [GitHub Release v1.0.12](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.12).
 
 ### Lưu ảnh kiểm trên Cloudinary
 

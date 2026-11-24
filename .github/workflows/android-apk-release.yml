@@ -6,7 +6,7 @@ on:
       release_tag:
         description: Thẻ phát hành khớp phiên bản trong apps/app/app.json
         required: true
-        default: v1.0.11
+        default: v1.0.12
         type: string
 
 permissions:

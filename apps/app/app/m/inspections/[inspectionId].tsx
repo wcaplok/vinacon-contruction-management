@@ -321,7 +321,7 @@ export default function InspectionDefectScreen() {
         {isBeforePoint && requestAction || canCreateIssue || reportFixedAction ? <View style={styles.bottomBar}>
           {canCreateIssue ? <Button
             kind="secondary"
-            label="Ghi vướng mắc"
+            label="Ghi vướng mắc hoặc phản ánh"
             onPress={() => router.push(`/m/tasks/${task.id}/issue-new?inspectionId=${inspection.id}` as never)}
           /> : null}
             {!isBeforePoint && reportFixedAction ? <Button

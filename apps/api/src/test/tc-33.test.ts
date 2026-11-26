@@ -26,6 +26,11 @@ interface TrackingPage {
   items: Array<{
     id: number;
     status: string;
+    actualPercent: number | null;
+    plannedPercent: number | null;
+    progressLabel: string;
+    reason: { type: string; category?: string; content?: string } | null;
+    otherReasons: Array<{ type: string }>;
     dueDate: string;
     effectiveDueDate: string;
     suspendedDays: number;
@@ -46,13 +51,13 @@ describe('TC-33: Theo dõi tiến độ, cảnh báo sắp và quá hạn (FR-33
     setup = await prepare(String(Date.now()));
   });
 
-  it('truy vết Web lấy bản ghi mới trước, thẻ đang xử lý trở về hạn gần nhất sau khi bỏ sắp xếp', async () => {
+  it('xếp mặc định theo mức tiến độ và giữ sắp xếp được chọn', async () => {
     const first = await createTask('A - kiểm tra thứ tự', addDays(vietnamToday(), 1));
     const latest = await createTask('B - kiểm tra thứ tự', addDays(vietnamToday(), 4));
     const filter = { projectId: setup.projectId, ids: [first, latest].join(','), page: 1, pageSize: 1 };
     const open = { ...filter, view: 'OPEN' };
     for (const [params, expected] of [
-      [filter, latest],
+      [filter, first],
       [open, first],
       [{ ...open, sortBy: 'NAME', sortDirection: 'desc' }, latest],
       [{ ...open, sortBy: 'STATUS', sortDirection: 'asc' }, first],
@@ -62,6 +67,40 @@ describe('TC-33: Theo dõi tiến độ, cảnh báo sắp và quá hạn (FR-33
       expect(result.response.status).toBe(200);
       expect(result.body.items.map((row) => row.id)).toEqual([expected]);
     }
+  });
+
+  it('dùng chung phần trăm, nhãn và lý do; bộ lọc Chưa rõ lý do được cập nhật khi có vướng mắc chặn', async () => {
+    const taskId = await createRunningTask('TC-33 cập nhật lý do', addDays(vietnamToday(), -1));
+    const initial = await tracking({ q: 'TC-33 cập nhật lý do' });
+    expect(initial.items).toEqual([
+      expect.objectContaining({
+        id: taskId,
+        progressLabel: expect.stringMatching(/^(OVERDUE|BEHIND)$/),
+        actualPercent: expect.any(Number),
+        plannedPercent: expect.any(Number),
+        reason: expect.objectContaining({ type: 'UNKNOWN' }),
+      }),
+    ]);
+    const unknownReason = await tracking({ q: 'TC-33 cập nhật lý do', reason: 'UNKNOWN' });
+    expect(unknownReason.items.map((row) => row.id)).toEqual([taskId]);
+
+    const issue = await cmd<Created>(setup.leader, 'ISSUE_CREATE', {
+      taskId,
+      category: 'MATERIAL',
+      level: 'CREW',
+      content: 'Thiếu vật tư làm chậm Công việc theo TC-33',
+      isBlocking: true,
+    });
+    expect(issue.response.status).toBe(200);
+
+    const refreshed = await tracking({ q: 'TC-33 cập nhật lý do' });
+    expect(refreshed.items).toEqual([
+      expect.objectContaining({
+        id: taskId,
+        reason: expect.objectContaining({ type: 'BLOCKING_ISSUE', content: 'Thiếu vật tư làm chậm Công việc theo TC-33' }),
+      }),
+    ]);
+    expect((await tracking({ q: 'TC-33 cập nhật lý do', reason: 'UNKNOWN' })).items).toHaveLength(0);
   });
 
   it('tính cảnh báo theo hạn hiệu lực và chỉ quá hạn trước khi Tổ báo Thi công xong', async () => {
@@ -296,7 +335,7 @@ async function createTask(name: string, dueDate: string): Promise<number> {
   return created.body.id;
 }
 
-async function tracking(filters: { warning?: 'OVERDUE' | 'DUE_SOON' | 'BLOCKING_ISSUE' | 'ATTENTION'; q: string }) {
+async function tracking(filters: { warning?: 'OVERDUE' | 'DUE_SOON' | 'BLOCKING_ISSUE' | 'ATTENTION'; reason?: 'UNKNOWN'; q: string }) {
   const result = await q<TrackingPage>(setup.manager, 'TASK_TRACKING', {
     projectId: setup.projectId,
     page: 1,

@@ -2,12 +2,9 @@
 import { useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
-  ISSUE_CATEGORIES,
-  ISSUE_CATEGORY_LABEL,
-  PROGRESS_STEPS,
-  PROGRESS_STEP_LABEL,
   PROJECT_STATUS_LABEL,
   SCREENS,
+  TASK_PLAN_LABEL,
   TASK_STATUSES,
   TASK_STATUS_LABEL,
   type Role,
@@ -20,10 +17,12 @@ import { downloadExcelExport } from '../../../../src/api/client';
 import { useQ } from '../../../../src/api/hooks';
 import { fmtDate, fmtDateTime, fmtNumber, fmtQty } from '../../../../src/format';
 import { overviewSchema, projectSummarySchema, type OverviewData } from '../../../../src/overview';
+import { formatTaskHealthReason, taskHealthWarningLabels } from '../../../../src/task-health';
 import { useSession } from '../../../../src/session';
 import { ExcelExportDialog } from '../../../../src/ui/ExcelExportDialog';
 import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
 import { TaskStatusChip } from '../../../../src/ui/TaskStatusChip';
+import { TaskProgress } from '../../../../src/ui/TaskProgress';
 import { color, font } from '../../../../src/ui/theme';
 
 export const SCREEN = SCREENS.find((screen) => screen.code === 'MH-W21')!;
@@ -204,6 +203,7 @@ export default function WebProjectOverviewScreen() {
   function openAction(action: OverviewAction) {
     const filter = action.filter;
     const ids = typeof filter.ids === 'string' ? filter.ids : '';
+    const reason = typeof filter.reason === 'string' ? filter.reason : action.type === 'UNKNOWN_REASON' ? 'UNKNOWN' : undefined;
     const requestIds = typeof filter.requestIds === 'string' ? filter.requestIds : '';
     if (action.type === 'EXCEPTION_PENDING') {
       go(`/web/p/${projectId}/exceptions`, ids ? { ids } : {});
@@ -218,7 +218,7 @@ export default function WebProjectOverviewScreen() {
     } else if (action.type === 'CONSECUTIVE_FAIL') {
       router.push(`/web/p/${projectId}/reports/quality` as never);
     } else if (ids) {
-      openTasks({ ids }, ACTION_LABEL[action.type] ?? 'Công việc cần xử lý');
+      openTasks({ ids, reason }, ACTION_LABEL[action.type] ?? 'Công việc cần xử lý');
     } else if (action.oldest) {
       openTask(action.oldest.taskId);
     }
@@ -529,25 +529,23 @@ function UpcomingTaskRow({ task, onPress }: { task: UpcomingTask; onPress: () =>
 
 function TaskOverviewRow({ task, onPress, missing }: { task: HealthTask; onPress: () => void; missing?: string[] }) {
   const status = TASK_STATUSES.find((candidate) => candidate === task.status);
-  const isRework = Boolean(status && TASK_STATUS_LABEL[status] === 'Yêu cầu làm lại');
-  const nearDoneStep = PROGRESS_STEPS.find((step) => PROGRESS_STEP_LABEL[step] === 'Hoàn tất');
-  const actualPercent = task.actualPercent === null ? null : Math.max(0, Math.min(100, task.actualPercent));
-  const plannedPercent = task.plannedPercent === null ? null : Math.max(0, Math.min(100, task.plannedPercent));
-  const alertLabels = [
-    ...(task.isOverdue ? ['Quá hạn'] : []),
-    ...(!task.isOverdue && task.progressLabel === 'BEHIND' ? ['Chậm'] : []),
-    ...(task.lateStart ? ['Bắt đầu trễ'] : []),
-    ...(task.isDueSoon ? ['Sắp đến hạn'] : []),
-  ];
+  const reasonTypes = [task.reason?.type, ...task.otherReasons.map((reason) => reason.type)];
+  const alertLabels = taskHealthWarningLabels({
+    progressLabel: task.progressLabel,
+    lateStart: task.lateStart,
+    warnings: {
+      overdue: task.isOverdue,
+      dueSoon: task.isDueSoon,
+      blockingIssue: reasonTypes.includes('BLOCKING_ISSUE'),
+      attention: [
+        ...(task.acceptanceOverdue ? ['ACCEPTANCE_OVERDUE'] : []),
+        ...(task.inspectionWaitOverdue ? ['INSPECTION_WAIT_OVERDUE'] : []),
+        ...(task.consecutiveFailReached ? ['CONSECUTIVE_FAIL'] : []),
+      ],
+    },
+  });
   const reason = taskReason(task);
   const lateDays = task.isOverdue ? daysBetween(task.effectiveDueDate, vietnameseToday()) : 0;
-  const progressLine = isRework
-    ? `Làm lại lần ${fmtNumber(task.reworkCount)}`
-    : task.progressStep === nearDoneStep
-      ? 'Gần xong'
-      : actualPercent === null
-        ? 'Chưa cập nhật tiến độ'
-        : `${fmtNumber(actualPercent)}% · kế hoạch ${plannedPercent === null ? 'chưa có' : `${fmtNumber(plannedPercent)}%`}`;
   return <Pressable accessibilityRole="link" onPress={onPress} style={styles.taskRow}>
     <View style={styles.taskTopLine}>
       <View style={styles.taskTitleBlock}>
@@ -557,13 +555,9 @@ function TaskOverviewRow({ task, onPress, missing }: { task: HealthTask; onPress
       {status ? <TaskStatusChip status={status as TaskStatus} /> : null}
     </View>
     {missing?.length ? <Text style={styles.missingText}>{missing.map((item) => MISSING_LABEL[item] ?? item).join(' · ')}</Text> : null}
-    {!isRework && actualPercent !== null ? <View style={styles.progressLine}>
-      <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${actualPercent}%` }]} /></View>
-      <Text style={styles.progressText}>{progressLine}</Text>
-      {task.unit && task.plannedQuantity !== null ? <Text style={styles.progressText}>{fmtQty(task.cumulativeQuantity, task.plannedQuantity, task.unit)}</Text> : null}
-    </View> : <Text style={styles.progressText}>{progressLine}</Text>}
+    <TaskProgress actualPercent={task.actualPercent} plannedPercent={task.plannedPercent} progressLabel={task.progressLabel} cumulativeQuantity={task.cumulativeQuantity} plannedQuantity={task.plannedQuantity} unit={task.unit} planLabel={TASK_PLAN_LABEL} trackWidth={200} />
     {alertLabels.length > 0 || reason || task.isStale ? <View style={styles.warningLine}>
-      {alertLabels.map((label) => <Text key={label} style={[styles.warningChip, label === 'Quá hạn' && styles.dangerChip]}>{label}</Text>)}
+      {alertLabels.map((item) => <Text key={item.label} style={[styles.warningChip, item.colorName === 'red' ? styles.dangerChip : item.colorName === 'green' ? styles.successChip : null]}>{item.label}</Text>)}
       {reason ? <Text style={styles.reasonText}>{reason}</Text> : null}
       {task.otherReasons.length > 0 ? <Text style={styles.mutedText}>+{fmtNumber(task.otherReasons.length)}</Text> : null}
       {task.isStale ? <Text style={styles.mutedText}>· Tổ báo lần cuối {task.lastProgressAt ? fmtDateTime(task.lastProgressAt) : 'chưa có'}</Text> : null}
@@ -588,19 +582,7 @@ function MatrixCell({ cell, onTask, onList }: { cell: AreaGridCell | undefined; 
   </Pressable>;
 }
 
-function taskReason(task: HealthTask): string | null {
-  if (!task.reason || task.reason.type === 'UNKNOWN') return task.needsAttention || task.progressLabel === 'BEHIND' || task.isOverdue ? 'Chậm chưa rõ lý do' : null;
-  const category = ISSUE_CATEGORIES.find((item) => item === task.reason?.category);
-  const label = category ? ISSUE_CATEGORY_LABEL[category] : null;
-  const text = [label, task.reason.content, task.reason.criterion].filter((item): item is string => Boolean(item)).join(': ');
-  const detail = [
-    text,
-    task.reason.openDays === undefined ? null : `mở ${fmtNumber(task.reason.openDays)} ngày`,
-    task.reason.waitHours === undefined ? null : `chờ ${fmtNumber(task.reason.waitHours)} giờ`,
-    task.reason.handlerName ? `${task.reason.handlerName} đang xử lý` : null,
-  ].filter((item): item is string => Boolean(item));
-  return detail.length > 0 ? detail.join(' · ') : 'Chậm chưa rõ lý do';
-}
+const taskReason = formatTaskHealthReason;
 
 function vietnameseToday(): string {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
@@ -666,13 +648,11 @@ const styles = StyleSheet.create({
   taskTitleBlock: { flex: 1, minWidth: 0, gap: 3 },
   taskTitle: { color: '#1E293B', fontFamily: font.family, fontSize: 14, lineHeight: 21, fontWeight: '600' },
   mutedText: { color: '#64748B', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
-  progressLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 9 },
-  progressTrack: { width: 200, maxWidth: '100%', height: 6, overflow: 'hidden', borderRadius: 4, backgroundColor: '#E2E8F0' },
-  progressFill: { height: 6, borderRadius: 4, backgroundColor: '#2563EB' },
   progressText: { color: '#475569', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
   warningLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   warningChip: { color: '#9A3412', fontFamily: font.family, fontSize: 11, lineHeight: 16, fontWeight: '600', backgroundColor: '#FFEDD5', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
   dangerChip: { color: '#991B1B', backgroundColor: '#FEE2E2' },
+  successChip: { color: '#166534', backgroundColor: '#DCFCE7' },
   warningText: { color: '#C2410C' },
   dangerText: { color: '#B91C1C' },
   reasonText: { color: '#475569', fontFamily: font.family, fontSize: 12, lineHeight: 18 },

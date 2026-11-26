@@ -18,6 +18,7 @@ import {
   TASK_STATUSES,
   LIST_VIEWS,
   TASK_TRACKING_SORT_FIELDS,
+  TASK_TRACKING_REASON_FILTERS,
   type Channel,
   type Role,
 } from './enums';
@@ -161,6 +162,8 @@ export const QUERIES = {
       status: z.enum(TASK_STATUSES).optional(),
       /** Bộ lọc Cảnh báo (TP-08) của MH-W13; số liệu MH-W21 mở danh sách bằng warning=OVERDUE */
       warning: z.enum(['DUE_SOON', 'OVERDUE', 'BLOCKING_ISSUE', 'ATTENTION']).optional(),
+      /** Lọc theo nguyên nhân suy ra từ truy vấn sức khỏe dùng chung. */
+      reason: z.enum(TASK_TRACKING_REASON_FILTERS).optional(),
       from: isoDate.optional(),
       to: isoDate.optional(),
       /** Mặc định của Điều phối viên là khu vực phụ trách (GD-09); false để xem toàn dự án */
@@ -171,8 +174,8 @@ export const QUERIES = {
       sortBy: z.enum(TASK_TRACKING_SORT_FIELDS).optional(),
       sortDirection: z.enum(['asc', 'desc']).default('asc'),
     }),
-    returns: '{ items: taskCardSchema[] (không có actions), total, viewCounts: { open, processed, total } }. Sắp và lọc trước phân trang; QC có thể dùng để mở danh sách Công việc khi truy vết (FR-48, MH-W25)',
-    source: 'v_task_tracking JOIN task, area',
+    returns: '{ items: taskCardSchema[] (không có actions), total, viewCounts: { open, processed, total } }. Trả chỉ số và lý do từ v_task_health theo cùng quy tắc MH-W21; lọc và sắp trước phân trang; QC có thể dùng để mở danh sách Công việc khi truy vết (FR-48, MH-W25)',
+    source: 'v_task_tracking, v_task_health, issue, start_exception, start_blockers, inspection, progress_update',
   }),
   MY_CREW_TASKS: def({ title: 'Công việc của Tổ', fr: ['FR-19', 'FR-25', 'FR-28'], path: '/projects/:projectId/my-crew-tasks', actors: [{ role: 'CREW_LEADER', channels: M, scope: 'PROJECT' }], params: z.object({ projectId: id, status: z.enum(TASK_STATUSES).optional(), view: z.enum(LIST_VIEWS).optional() }), returns: '{ items: taskCardSchema[], total, viewCounts } khi truyền view (có actions khi mục đang mở; thứ tự theo nhóm cần làm, GD-01)' }),
     TASK: def({ title: 'Chi tiết Công việc', fr: ['FR-17', 'FR-19', 'FR-33', 'FR-42', 'FR-43'], path: '/tasks/:taskId', actors: [PM, CO, QC, TT_TASK], params: z.object({ taskId: id }), returns: 'taskDetailSchema' }),

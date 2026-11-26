@@ -31,6 +31,8 @@ import type {
   Role,
   SessionEndReason,
   TaskStatus,
+  TaskHealthReasonType,
+  TaskTrackingReasonFilter,
   TaskTransitionAction,
   ThresholdKey,
 } from './enums';
@@ -41,6 +43,43 @@ export const LIST_VIEW_LABEL: Record<ListView, string> = {
   PROCESSED: 'Đã xử lý',
   ALL: 'Tất cả',
 };
+
+export const TASK_HEALTH_REASON_LABEL: Record<TaskHealthReasonType, string> = {
+  BLOCKING_ISSUE: 'Vướng mắc chặn',
+  EXCEPTION_PENDING: 'Chờ duyệt ngoại lệ',
+  PRE_INSPECTION_PENDING: 'Điều kiện chưa đạt',
+  PREDECESSOR_NOT_DONE: 'Điều kiện chưa đạt',
+  CHECKLIST_NOT_MET: 'Điều kiện chưa đạt',
+  NOT_ACCEPTED: 'Chưa tiếp nhận',
+  NOT_ASSIGNED: 'Chưa giao Tổ',
+  REWORK: 'Làm lại',
+  STALE: 'Lâu chưa cập nhật',
+  UNKNOWN: 'Chưa rõ lý do',
+};
+
+export const TASK_TRACKING_REASON_FILTER_LABEL: Record<TaskTrackingReasonFilter, string> = {
+  BLOCKING_ISSUE: TASK_HEALTH_REASON_LABEL.BLOCKING_ISSUE,
+  EXCEPTION_PENDING: TASK_HEALTH_REASON_LABEL.EXCEPTION_PENDING,
+  START_CONDITION: 'Điều kiện chưa đạt',
+  NOT_ACCEPTED: TASK_HEALTH_REASON_LABEL.NOT_ACCEPTED,
+  NOT_ASSIGNED: TASK_HEALTH_REASON_LABEL.NOT_ASSIGNED,
+  REWORK: TASK_HEALTH_REASON_LABEL.REWORK,
+  STALE: TASK_HEALTH_REASON_LABEL.STALE,
+  UNKNOWN: TASK_HEALTH_REASON_LABEL.UNKNOWN,
+};
+
+export const TASK_PROGRESS_LABEL = {
+  OVERDUE: 'Quá hạn',
+  BEHIND: 'Chậm',
+  DUE_SOON: 'Sắp đến hạn',
+  ON_TRACK: 'Kịp',
+} as const;
+export const TASK_PLAN_LABEL = 'kế hoạch';
+export const TASK_PLAN_LABEL_SHORT = 'KH';
+export const TASK_PROGRESS_NOT_REPORTED_LABEL = 'Chưa cập nhật';
+export const TASK_PLAN_NOT_SET_LABEL = 'chưa có';
+export const TASK_LATE_START_LABEL = 'Bắt đầu trễ';
+export const TASK_UNKNOWN_REASON_LINE_LABEL = 'Chậm chưa rõ lý do';
 
 /** Nhãn theo issue #94 cho danh sách Công việc. */
 export const TASK_LIST_VIEW_LABEL: Record<ListView, string> = {

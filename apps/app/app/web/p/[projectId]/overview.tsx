@@ -493,7 +493,7 @@ function MetricCard({ label, value, note, tone, onPress }: { label: string; valu
     <Text style={[styles.metricValue, tone === 'warning' && styles.warningText, tone === 'danger' && styles.dangerText]}>{value}</Text>
     <View style={styles.metricFooter}>
       <Text style={styles.metricNote}>{note}</Text>
-      <Text style={styles.metricLink}>Mở danh sách ›</Text>
+      {onPress ? <Text style={styles.metricLink}>Mở danh sách ›</Text> : null}
     </View>
   </Pressable>;
 }

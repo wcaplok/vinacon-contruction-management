@@ -111,7 +111,7 @@ pnpm dev:app                            # w: Web; a: Android
 - `CLOUDINARY_URL` được lưu dạng secret trong Production của project API trên Vercel để lưu ảnh kiểm bền qua các lần khởi động.
 - Web Vercel đã được dựng lại và xác minh `200`; Web và Android dùng API `https://vinacon-api.vercel.app/api/v1`.
 - Trước khi áp migration production, tạo backup PostgreSQL Render và xác minh có thể đọc danh sách nội dung backup; áp dụng migration tăng dần bằng quyền chủ sở hữu, không chạy `db:reset` trên production.
-- Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Bản đang chuẩn bị là `1.0.15` (`versionCode` 16); APK gần nhất là [GitHub Release v1.0.14](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.14). Dựng bằng workflow GitHub Actions `Dựng APK Android và tạo GitHub Release`.
+- Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Phiên bản trong mã nguồn là `1.0.16` (`versionCode` 17). Dựng APK bằng workflow GitHub Actions `Dựng APK Android và tạo GitHub Release`; thẻ release phải khớp phiên bản và chưa tồn tại.
 
 ### Lưu ảnh kiểm trên Cloudinary
 

@@ -1,6 +1,7 @@
 import type { QueryHandler } from './types';
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
+import { sql } from 'kysely';
 
 export const PROJECT: QueryHandler<'PROJECT'> = async (ctx, params) => {
   const project = await db.selectFrom('project').selectAll().where('id', '=', String(params.projectId)).executeTakeFirst();
@@ -8,6 +9,12 @@ export const PROJECT: QueryHandler<'PROJECT'> = async (ctx, params) => {
 
   const thresholds = await db.selectFrom('project_threshold').selectAll().where('project_id', '=', project.id).executeTakeFirst();
   if (!thresholds) throw new ApiError('NOT_FOUND', 'Không tìm thấy ngưỡng của dự án');
+  const staleSettings = await sql<{ staleProgressDays: number }>`
+    SELECT stale_progress_days AS "staleProgressDays"
+      FROM project_threshold WHERE project_id = ${String(project.id)}
+  `.execute(db);
+  const staleProgressDays = staleSettings.rows[0]?.staleProgressDays;
+  if (staleProgressDays === undefined) throw new ApiError('NOT_FOUND', 'Không tìm thấy ngưỡng cập nhật tiến độ của dự án');
 
   const managers = await db
     .selectFrom('project_member as member')
@@ -63,6 +70,7 @@ export const PROJECT: QueryHandler<'PROJECT'> = async (ctx, params) => {
       reviewWaitHours: thresholds.review_wait_hours,
       inspectionWaitHours: thresholds.inspection_wait_hours,
       consecutiveFailLimit: thresholds.consecutive_fail_limit,
+      staleProgressDays,
       updatedAt: thresholds.updated_at.toISOString(),
     },
     allowedProjectActions,

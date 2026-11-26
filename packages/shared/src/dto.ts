@@ -101,6 +101,16 @@ export const taskCardSchema = z.object({
   plannedQuantity: z.number().nullable(),
   unit: z.string().nullable(),
   warnings: taskWarningsSchema,
+  /** Sức khỏe Công việc từ v_task_health; dùng chung cho MH-W13, MH-M17 và Tổng quan. */
+  health: z.object({
+    actualPercent: z.number().nullable(),
+    plannedPercent: z.number().nullable(),
+    progressLabel: z.enum(['OVERDUE', 'BEHIND', 'DUE_SOON', 'ON_TRACK']),
+    lateStart: z.boolean(),
+    isStale: z.boolean(),
+    reworkCount: z.number(),
+    behindSince: date.nullable(),
+  }).optional(),
   /** Ở Yêu cầu làm lại: tiêu chí và mô tả lỗi đầu tiên của lần kiểm Không đạt gần nhất */
   firstDefect: z.object({ inspectionId: z.number(), criterion: z.string(), description: z.string() }).nullable(),
   /** Ở Tạm dừng: lý do dừng */

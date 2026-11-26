@@ -2,9 +2,12 @@ import { CHECKLIST_GROUP_LABEL, EXCEPTION_STATUSES, TASK_STATUS_LABEL, type Bloc
 import { sql } from 'kysely';
 import { db } from '../db/kysely';
 import { TASK_START_BLOCKERS } from './TASK_START_BLOCKERS';
+import { parseIdList } from './parse-id-list';
 import type { QueryHandler } from './types';
 
 export const EXCEPTIONS: QueryHandler<'EXCEPTIONS'> = async (ctx, params) => {
+  const requestedExceptionIds = parseIdList(params.ids);
+  if (requestedExceptionIds?.length === 0) return [];
   const project = ctx.projects.get(params.projectId);
   if (!project) return [];
   const role = ctx.actingRole;
@@ -49,6 +52,7 @@ export const EXCEPTIONS: QueryHandler<'EXCEPTIONS'> = async (ctx, params) => {
       ...(crewIds.length > 0 ? [eb('assignment.crew_id', 'in', crewIds)] : []),
     ]));
   }
+  if (requestedExceptionIds !== null) query = query.where('exception.id', 'in', requestedExceptionIds);
 
   if (params.status) {
     query = query.where('exception.status', '=', params.status);

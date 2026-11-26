@@ -22,6 +22,7 @@ const projectSchema = z.object({
     reviewWaitHours: z.number(),
     inspectionWaitHours: z.number(),
     consecutiveFailLimit: z.number(),
+    staleProgressDays: z.number(),
   }),
 });
 
@@ -38,6 +39,7 @@ const formSchema = z.object({
   reviewWaitHours: positiveInteger,
   inspectionWaitHours: positiveInteger,
   consecutiveFailLimit: positiveInteger,
+  staleProgressDays: positiveInteger,
 });
 
 type FormValues = z.input<typeof formSchema>;
@@ -47,6 +49,7 @@ const fieldRows: ReadonlyArray<readonly [ThresholdField, string][]> = [
   [['acceptanceWaitHours', 'Chờ tiếp nhận quá (giờ)'], ['dueSoonDays', 'Sắp đến hạn trước (ngày)']],
   [['issueResolveHours', 'Vướng mắc chưa xử lý quá (giờ)'], ['reviewWaitHours', 'Yêu cầu xem xét chờ xét quá (giờ)']],
   [['inspectionWaitHours', 'Chờ QC kiểm quá (giờ)'], ['consecutiveFailLimit', 'Không đạt liên tiếp đến (lần)']],
+  [['staleProgressDays', 'Số ngày không cập nhật tiến độ trước khi đánh dấu Lâu chưa cập nhật']],
 ];
 
 export default function ThresholdsScreen() {
@@ -69,6 +72,7 @@ export default function ThresholdsScreen() {
       reviewWaitHours: '24',
       inspectionWaitHours: '24',
       consecutiveFailLimit: '3',
+      staleProgressDays: '2',
     },
   });
 
@@ -88,6 +92,7 @@ export default function ThresholdsScreen() {
       reviewWaitHours: String(data.thresholds.reviewWaitHours),
       inspectionWaitHours: String(data.thresholds.inspectionWaitHours),
       consecutiveFailLimit: String(data.thresholds.consecutiveFailLimit),
+      staleProgressDays: String(data.thresholds.staleProgressDays),
     });
     void trigger();
   }, [data?.thresholds, reset, trigger]);
@@ -104,6 +109,7 @@ export default function ThresholdsScreen() {
         reviewWaitHours: Number(values.reviewWaitHours),
         inspectionWaitHours: Number(values.inspectionWaitHours),
         consecutiveFailLimit: Number(values.consecutiveFailLimit),
+        staleProgressDays: Number(values.staleProgressDays),
       });
       setMessage('Đã lưu cấu hình ngưỡng.');
     } catch (error) {

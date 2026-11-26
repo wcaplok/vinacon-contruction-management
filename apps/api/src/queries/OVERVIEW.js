@@ -1,8 +1,13 @@
-import { CONCLUSIONS, CONCLUSION_LABEL, ISSUE_LEVELS, ISSUE_STATUS_LABEL, ISSUE_STATUSES, TASK_STATUSES, TASK_STATUS_LABEL, } from '@vinacon/shared';
+import { BEHIND_THRESHOLD, APPLY_STATUSES, BLOCKER_KINDS, CHECKLIST_GROUP_LABEL, CATALOG_STATUSES, CONCLUSIONS, CONCLUSION_LABEL, CREW_REPORTED_TASK_STATUS, EXCEPTION_STATUSES, INSPECTION_REQUEST_STATUSES, INSPECTION_REQUEST_TYPES, ISSUE_LEVELS, PROGRESS_STEPS, REVIEW_STATUSES, ISSUE_STATUS_LABEL, ISSUE_STATUSES, UPCOMING_DAYS, POINT_TIMINGS, TASK_STATUSES, TASK_STATUS_LABEL, } from '@vinacon/shared';
 import { sql } from 'kysely';
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
-export const OVERVIEW = async (ctx, params) => {
+const [STATUS_UNASSIGNED, STATUS_AWAITING_ACCEPTANCE, STATUS_ACCEPTED, STATUS_IN_PROGRESS, STATUS_CONSTRUCTION_DONE, STATUS_REWORK_REQUIRED, STATUS_PASSED, STATUS_CREW_REPORTED, STATUS_COMPLETED, STATUS_SUSPENDED, STATUS_CANCELLED] = TASK_STATUSES;
+const IN_PROGRESS_STATUSES = [STATUS_IN_PROGRESS, STATUS_REWORK_REQUIRED];
+const NOT_STARTED_STATUSES = [STATUS_UNASSIGNED, STATUS_AWAITING_ACCEPTANCE, STATUS_ACCEPTED];
+const CONSTRUCTED_STATUSES = [STATUS_CONSTRUCTION_DONE, STATUS_PASSED, STATUS_CREW_REPORTED, STATUS_COMPLETED];
+const PASSED_STATUSES = [STATUS_PASSED, STATUS_CREW_REPORTED, STATUS_COMPLETED];
+export const OVERVIEW = (async (ctx, params) => {
     const project = await db.selectFrom('project')
         .select('id')
         .where('id', '=', String(params.projectId))
@@ -22,7 +27,7 @@ export const OVERVIEW = async (ctx, params) => {
     const now = new Date().toISOString();
     const week = getVietnameseWeek();
     if (coordinatorAreaIds?.length === 0) {
-        return emptyOverview(baseTaskFilter, now, week);
+        return emptyOverview(baseTaskFilter, now, week, ctx.actingRole);
     }
     const cancelledStatus = taskStatusForLabel('Đã hủy');
     const completedStatus = taskStatusForLabel('Hoàn tất');
@@ -33,7 +38,7 @@ export const OVERVIEW = async (ctx, params) => {
     const passedConclusion = CONCLUSIONS.find((conclusion) => CONCLUSION_LABEL[conclusion] === 'Đạt');
     if (!passedConclusion)
         throw new Error('Thiếu nhãn kết luận Đạt');
-    const [taskStatusRows, areaRows, overdueTaskRows, issueRows, areaIssueRows, overdueIssueRows, queue, firstPass] = await Promise.all([
+    const [taskStatusRows, areaRows, overdueTaskRows, issueRows, areaIssueRows, overdueIssueRows, queue, firstPass, healthResult, blockingIssueResult, actionResult, crewResult, qualityResult] = await Promise.all([
         makeTaskStatusQuery(params, coordinatorAreaIds).execute(),
         makeAreaQuery(params, coordinatorAreaIds, cancelledStatus, completedStatus).execute(),
         makeOverdueTaskQuery(params, coordinatorAreaIds).execute(),
@@ -42,7 +47,18 @@ export const OVERVIEW = async (ctx, params) => {
         makeOverdueIssueQuery(params, coordinatorAreaIds, activeIssueStatuses, resolvedIssueStatus).execute(),
         makeQueueQuery(params, coordinatorAreaIds).executeTakeFirstOrThrow(),
         makeFirstPassQuery(params, coordinatorAreaIds, passedConclusion).executeTakeFirstOrThrow(),
+        makeTaskHealthQuery(params, coordinatorAreaIds),
+        makeBlockingIssueQuery(params, coordinatorAreaIds),
+        makeActionCandidateQuery(ctx.actingRole, ctx.channel, ctx.accountId, params, coordinatorAreaIds),
+        makeCrewMetricQuery(params, coordinatorAreaIds),
+        makeQualityQuery(params, coordinatorAreaIds, week),
     ]);
+    const healthRows = healthResult.rows;
+    const blockingIssueRows = blockingIssueResult.rows;
+    const actionRows = actionResult.rows;
+    const crewRows = crewResult.rows;
+    const qualityRows = qualityResult.rows;
+    const healthTasks = healthRows.map((row) => makeHealthTask(row, baseTaskFilter));
     const tasksByStatus = Object.fromEntries(TASK_STATUSES.map((status) => [status, 0]));
     for (const row of taskStatusRows) {
         if (TASK_STATUSES.includes(row.status))
@@ -114,6 +130,56 @@ export const OVERVIEW = async (ctx, params) => {
     const rate = totalCount > 0 ? Number(((100 * passedCount) / totalCount).toFixed(1)) : null;
     const overdueIssues = overdueIssueIds.length;
     const filters = createFilters(baseTaskFilter, openIssueIdsByLevel, overdueIssueIds, queueRequestIds, queueTaskIds, firstPassTaskIds);
+    const strippedBehind = healthTasks.filter((task) => task.progressLabel === 'BEHIND'
+        && (task.lateStart || (task.plannedPercent !== null && task.actualPercent !== null
+            && task.plannedPercent - task.actualPercent >= BEHIND_THRESHOLD)));
+    const inProgressTasks = healthTasks.filter((task) => IN_PROGRESS_STATUSES.includes(task.status));
+    const suspendedTasks = healthTasks.filter((task) => task.status === STATUS_SUSPENDED);
+    const actions = groupActions(actionRows, params.projectId);
+    if (ctx.actingRole === 'COORDINATOR') {
+        const unknownRows = healthTasks.filter((task) => task.reason?.type === 'UNKNOWN');
+        if (unknownRows.length > 0)
+            actions.push(makeTaskAction('UNKNOWN_REASON', unknownRows, params.projectId));
+    }
+    const activeDays = getVietnameseToday();
+    const upcomingTasks = healthTasks.filter((task) => {
+        const untilStart = dayDifference(activeDays, task.plannedStartDate);
+        if (untilStart < 0 || untilStart > UPCOMING_DAYS)
+            return false;
+        if (ctx.actingRole === 'QC')
+            return task.preInspectionPendingCount > 0;
+        return getUpcomingMissing(task).length > 0;
+    });
+    const readyForInspection = ctx.actingRole === 'QC'
+        ? healthTasks.filter((task) => task.status === STATUS_IN_PROGRESS && (task.progressStep === PROGRESS_STEPS[2] || task.progressStep === PROGRESS_STEPS[3]))
+        : undefined;
+    const behindTasks = ctx.actingRole === 'COORDINATOR'
+        ? healthTasks.filter((task) => IN_PROGRESS_STATUSES.includes(task.status)
+            || (NOT_STARTED_STATUSES.includes(task.status) && task.progressLabel !== 'ON_TRACK'))
+        : healthTasks.filter((task) => task.progressLabel === 'OVERDUE' || task.progressLabel === 'BEHIND' || task.needsAttention);
+    behindTasks.sort(compareTaskSeverity);
+    readyForInspection?.sort((left, right) => left.effectiveDueDate.localeCompare(right.effectiveDueDate) || left.code.localeCompare(right.code));
+    const areaGrid = ctx.actingRole === 'PROJECT_MANAGER' || ctx.actingRole === 'COORDINATOR'
+        ? buildAreaGrid(areaRows, healthTasks, params.projectId)
+        : undefined;
+    const quantities = ctx.actingRole === 'PROJECT_MANAGER' || ctx.actingRole === 'COORDINATOR'
+        ? buildQuantities(healthTasks, params.projectId)
+        : undefined;
+    const crews = ctx.actingRole === 'PROJECT_MANAGER' || ctx.actingRole === 'COORDINATOR'
+        ? crewRows.map((row) => ({
+            crewId: Number(row.crewId),
+            crewCode: row.crewCode,
+            crewName: row.crewName,
+            holding: Number(row.holding),
+            inProgress: Number(row.inProgress),
+            behindOrOverdue: Number(row.behindOrOverdue),
+            openIssues: Number(row.openIssues),
+            failsLast7Days: Number(row.failsLast7Days),
+            lastProgressAt: row.lastProgressAt === null ? null : pgDateTime(row.lastProgressAt),
+            taskIds: toNumbers(row.taskIds),
+            filter: { ...baseTaskFilter, ids: row.taskIds.join(',') },
+        }))
+        : undefined;
     return {
         generatedAt: now,
         tasksByStatus,
@@ -143,6 +209,48 @@ export const OVERVIEW = async (ctx, params) => {
             weekStart: week.start,
             weekEnd: week.end,
         },
+        strip: {
+            inProgress: { count: inProgressTasks.length, taskIds: inProgressTasks.map((task) => task.taskId), filter: { ...baseTaskFilter, ids: inProgressTasks.map((task) => task.taskId).join(',') } },
+            behind: { count: strippedBehind.length, lateStartCount: strippedBehind.filter((task) => task.lateStart).length, taskIds: strippedBehind.map((task) => task.taskId), filter: { ...baseTaskFilter, ids: strippedBehind.map((task) => task.taskId).join(',') } },
+            overdue: { count: overdueTaskIds.length, taskIds: overdueTaskIds, filter: filters.overdueTasks },
+            blockingIssues: { count: blockingIssueRows.length, overdueIssues, issueIds: toNumbersFromSingleRows(blockingIssueRows, 'issueId'), taskIds: toNumbersFromSingleRows(blockingIssueRows, 'taskId'), filter: { projectId: params.projectId, ids: blockingIssueRows.map((row) => row.issueId).join(',') } },
+            inspectionQueue: { count: Number(queue.count), longestWaitHours: queue.longestWaitHours === null ? null : Number(queue.longestWaitHours), requestIds: queueRequestIds, taskIds: queueTaskIds, filter: filters.inspectionQueue },
+            suspended: { count: suspendedTasks.length, taskIds: suspendedTasks.map((task) => task.taskId), filter: { ...baseTaskFilter, status: taskStatusForLabel('Tạm dừng'), ids: suspendedTasks.map((task) => task.taskId).join(',') } },
+        },
+        actions,
+        ...(ctx.actingRole === 'QC' ? {} : { behindTasks }),
+        ...(readyForInspection === undefined ? {} : { readyForInspection }),
+        upcoming: upcomingTasks.map((task) => ({
+            ...task,
+            missing: ctx.actingRole === 'QC' ? ['PRE_INSPECTION_PENDING'] : getUpcomingMissing(task),
+            filter: { ...baseTaskFilter, ids: String(task.taskId) },
+        })),
+        ...(areaGrid === undefined ? {} : { areaGrid }),
+        ...(quantities === undefined ? {} : { quantities }),
+        ...(crews === undefined ? {} : { crews }),
+        quality: {
+            firstPassRateThisWeek: { rate, passedCount, totalCount, taskIds: firstPassTaskIds, weekStart: week.start, weekEnd: week.end },
+            failsThisWeek: Number(qualityRows[0]?.failsThisWeek ?? 0),
+            consecutiveFailTasks: healthTasks.filter((task) => task.consecutiveFailReached).map((task) => task.taskId),
+            ...(ctx.actingRole === 'QC' ? {
+                recentFails: qualityRows.filter((row) => row.inspectionId !== null).map((row) => ({
+                    taskId: Number(row.taskId),
+                    code: row.code,
+                    name: row.name,
+                    crewId: row.crewId === null ? null : Number(row.crewId),
+                    crewName: row.crewName,
+                    criterion: row.criterion,
+                    inspectionId: Number(row.inspectionId),
+                    recordedAt: pgDateTime(row.recordedAt),
+                    filter: { projectId: params.projectId, inspectionIds: [Number(row.inspectionId)] },
+                })),
+                crewWithMostFails: qualityRows.find((row) => row.mostFailCrewId !== null) ? {
+                    crewId: Number(qualityRows.find((row) => row.mostFailCrewId !== null).mostFailCrewId),
+                    crewName: qualityRows.find((row) => row.mostFailCrewId !== null).mostFailCrewName,
+                    count: Number(qualityRows.find((row) => row.mostFailCrewId !== null).mostFailCount),
+                } : null,
+            } : {}),
+        },
         filters,
     };
     function makeTaskStatusQuery(queryParams, areaIds) {
@@ -158,7 +266,537 @@ export const OVERVIEW = async (ctx, params) => {
             query = query.where('task.area_id', 'in', areaIds.map(String));
         return query.groupBy('task.status');
     }
-};
+});
+function makeTaskHealthQuery(params, areaIds) {
+    const conditions = [
+        sql `health.project_id = ${String(params.projectId)}`,
+        sql `health.status <> ${STATUS_CANCELLED}`,
+    ];
+    if (params.sectionId !== undefined)
+        conditions.push(sql `area.section_id = ${String(params.sectionId)}`);
+    if (params.areaId !== undefined)
+        conditions.push(sql `health.area_id = ${String(params.areaId)}`);
+    if (areaIds !== null)
+        conditions.push(areaIds.length === 0
+            ? sql `false`
+            : sql `health.area_id in (${sql.join(areaIds.map((id) => sql.val(String(id))))})`);
+    return sql `
+    SELECT health.task_id::text AS "taskId",
+           health.code,
+           health.name,
+           health.status,
+           health.progress_step AS "progressStep",
+           health.area_id::text AS "areaId",
+           area.code AS "areaCode",
+           area.name AS "areaName",
+           section.id::text AS "sectionId",
+           section.code AS "sectionCode",
+           section.name AS "sectionName",
+           health.work_type_id::text AS "workTypeId",
+           work_type.code AS "workTypeCode",
+           work_type.name AS "workTypeName",
+           health.crew_id::text AS "crewId",
+           crew.name AS "crewName",
+           health.planned_start_date AS "plannedStartDate",
+           health.due_date AS "dueDate",
+           health.effective_due_date AS "effectiveDueDate",
+           health.cumulative_quantity AS "cumulativeQuantity",
+           health.planned_quantity AS "plannedQuantity",
+           health.unit,
+           health.actual_percent AS "actualPercent",
+           health.planned_percent AS "plannedPercent",
+           health.progress_label AS "progressLabel",
+           health.late_start AS "lateStart",
+           health.is_stale AS "isStale",
+           health.rework_count AS "reworkCount",
+           health.needs_attention AS "needsAttention",
+           health.is_overdue AS "isOverdue",
+           health.is_due_soon AS "isDueSoon",
+           health.consecutive_fail_reached AS "consecutiveFailReached",
+           health.acceptance_overdue AS "acceptanceOverdue",
+           EXISTS (SELECT 1 FROM inspection_request request
+                    JOIN inspection_point point ON point.id = request.inspection_point_id
+                   WHERE request.task_id = health.task_id AND point.timing = ${POINT_TIMINGS[0]}
+                     AND request.status IN (${sql.join([INSPECTION_REQUEST_STATUSES[0], INSPECTION_REQUEST_STATUSES[1]].map((status) => sql.val(status)))})) AS "requestPending",
+           (SELECT jsonb_build_object(
+                     'category', issue.category,
+                     'content', issue.content,
+                     'openDays', vn_today() - (issue.recorded_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
+                     'handlerName', handler.full_name)
+              FROM issue
+              LEFT JOIN account handler ON handler.id = issue.handler_id
+             WHERE issue.task_id = health.task_id AND issue.is_blocking AND issue.status <> ${ISSUE_STATUSES[3]}
+             ORDER BY issue.recorded_at, issue.id LIMIT 1) AS blocker,
+           EXISTS (SELECT 1 FROM start_exception exception
+                    WHERE exception.task_id = health.task_id AND exception.status = ${EXCEPTION_STATUSES[0]}) AS "exceptionPending",
+           (SELECT count(*)::int FROM start_blockers(health.task_id) blocker
+             WHERE blocker.kind = ${BLOCKER_KINDS[2]}) AS "preInspectionPendingCount",
+           (SELECT count(*)::int FROM start_blockers(health.task_id) blocker
+             WHERE blocker.kind = ${BLOCKER_KINDS[1]}) AS "predecessorPendingCount",
+           coalesce((SELECT array_agg(DISTINCT item.item_group::text ORDER BY item.item_group::text)
+                       FROM start_blockers(health.task_id) blocker
+                       JOIN checklist_item item ON item.id = blocker.ref_id
+                      WHERE blocker.kind = ${BLOCKER_KINDS[0]}), '{}'::text[]) AS "checklistGroups",
+           (SELECT round(extract(epoch FROM now() - assignment.assigned_at) / 3600, 1)
+              FROM crew_assignment assignment
+             WHERE assignment.task_id = health.task_id AND assignment.revoked_at IS NULL
+             LIMIT 1) AS "waitingHours",
+           (SELECT criterion.content
+              FROM inspection failed_inspection
+              JOIN criterion_result result ON result.inspection_id = failed_inspection.id AND result.result = ${CONCLUSIONS[1]}
+              JOIN inspection_criterion criterion ON criterion.id = result.criterion_id
+             WHERE failed_inspection.task_id = health.task_id AND failed_inspection.conclusion = ${CONCLUSIONS[1]}
+               AND failed_inspection.apply_status <> ${APPLY_STATUSES[2]}
+             ORDER BY failed_inspection.recorded_at DESC, failed_inspection.id DESC, criterion.sort_order
+             LIMIT 1) AS "latestFailCriterion",
+           (SELECT max(p_update.recorded_at) FROM progress_update p_update
+             WHERE p_update.task_id = health.task_id AND p_update.is_applied) AS "lastProgressAt"
+      FROM v_task_health health
+      JOIN area ON area.id = health.area_id
+      JOIN project_section section ON section.id = area.section_id
+      JOIN work_type ON work_type.id = health.work_type_id
+      LEFT JOIN crew_assignment assignment ON assignment.task_id = health.task_id AND assignment.revoked_at IS NULL
+      LEFT JOIN crew ON crew.id = assignment.crew_id
+     WHERE ${sql.join(conditions, sql ` AND `)}
+     ORDER BY health.planned_start_date, health.due_date, health.task_id
+  `.execute(db);
+}
+function makeBlockingIssueQuery(params, areaIds) {
+    const scope = taskScope(params, areaIds);
+    return sql `
+    SELECT issue.id::text AS "issueId", task.id::text AS "taskId"
+      FROM issue JOIN task ON task.id = issue.task_id
+     WHERE task.project_id = ${String(params.projectId)} AND issue.is_blocking
+       AND issue.status <> ${ISSUE_STATUSES[3]} ${scope}
+     ORDER BY issue.recorded_at, issue.id
+  `.execute(db);
+}
+function makeCrewMetricQuery(params, areaIds) {
+    const scope = taskScope(params, areaIds);
+    const issueScope = taskScope(params, areaIds, 'issue_task');
+    return sql `
+    SELECT crew.id::text AS "crewId", crew.code AS "crewCode", crew.name AS "crewName",
+           count(*) FILTER (WHERE task.status <> ${TASK_STATUSES[8]})::int AS holding,
+           count(*) FILTER (WHERE task.status = ${TASK_STATUSES[3]})::int AS "inProgress",
+           count(*) FILTER (WHERE health.progress_label IN ('BEHIND', 'OVERDUE'))::int AS "behindOrOverdue",
+           (SELECT count(*)::int FROM issue
+              JOIN task issue_task ON issue_task.id = issue.task_id
+             WHERE issue.crew_id = crew.id AND issue_task.project_id = ${String(params.projectId)}
+               AND issue.status <> ${ISSUE_STATUSES[3]} ${issueScope}) AS "openIssues",
+           (SELECT count(DISTINCT inspection.id)::int
+              FROM inspection
+              JOIN task fail_task ON fail_task.id = inspection.task_id
+             WHERE inspection.crew_id = crew.id AND fail_task.project_id = ${String(params.projectId)}
+               AND inspection.conclusion = ${CONCLUSIONS[1]} AND inspection.apply_status <> ${APPLY_STATUSES[2]}
+               AND inspection.recorded_at >= now() - interval '7 days'
+               AND NOT EXISTS (SELECT 1 FROM issue external_issue
+                                WHERE external_issue.inspection_id = inspection.id
+                                  AND external_issue.external_cause IS TRUE
+                                  AND external_issue.status = ${ISSUE_STATUSES[3]}) ${taskScope(params, areaIds, 'fail_task')}) AS "failsLast7Days",
+           (SELECT max(p_update.recorded_at)
+              FROM progress_update p_update JOIN task progress_task ON progress_task.id = p_update.task_id
+             WHERE progress_task.project_id = ${String(params.projectId)} AND p_update.is_applied
+               AND EXISTS (SELECT 1 FROM crew_assignment assignment
+                            WHERE assignment.task_id = progress_task.id AND assignment.crew_id = crew.id
+                              AND assignment.revoked_at IS NULL) ${taskScope(params, areaIds, 'progress_task')}) AS "lastProgressAt",
+           array_agg(task.id::text ORDER BY task.id) AS "taskIds"
+      FROM crew
+      JOIN crew_assignment assignment ON assignment.crew_id = crew.id AND assignment.revoked_at IS NULL
+      JOIN task ON task.id = assignment.task_id
+      JOIN v_task_health health ON health.task_id = task.id
+     WHERE task.project_id = ${String(params.projectId)} AND task.status <> ${TASK_STATUSES[10]} ${scope}
+     GROUP BY crew.id, crew.code, crew.name
+     ORDER BY crew.code, crew.id
+  `.execute(db);
+}
+function makeQualityQuery(params, areaIds, week) {
+    const scope = taskScope(params, areaIds);
+    return sql `
+    WITH fails AS (
+      SELECT inspection.id AS inspection_id, inspection.task_id, inspection.crew_id, inspection.recorded_at,
+             task.code, task.name, crew.name AS crew_name,
+             (array_agg(criterion.content ORDER BY criterion.sort_order, criterion.id))[1] AS criterion
+        FROM inspection
+        JOIN task ON task.id = inspection.task_id
+        JOIN crew ON crew.id = inspection.crew_id
+        JOIN criterion_result result ON result.inspection_id = inspection.id AND result.result = ${CONCLUSIONS[1]}
+        JOIN inspection_criterion criterion ON criterion.id = result.criterion_id
+       WHERE task.project_id = ${String(params.projectId)}
+         AND inspection.conclusion = ${CONCLUSIONS[1]}
+         AND inspection.apply_status <> ${APPLY_STATUSES[2]}
+         AND inspection.recorded_at >= now() - interval '7 days' ${scope}
+       GROUP BY inspection.id, inspection.task_id, inspection.crew_id, inspection.recorded_at,
+                task.code, task.name, crew.name
+    ),
+    crew_counts AS (
+      SELECT crew_id, crew_name,
+             count(*) FILTER (WHERE (recorded_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN ${week.start}::date AND ${week.end}::date)::int AS fail_count
+        FROM fails GROUP BY crew_id, crew_name
+       HAVING count(*) FILTER (WHERE (recorded_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN ${week.start}::date AND ${week.end}::date) > 0
+    ),
+    winner AS (
+      SELECT crew_id, crew_name, fail_count FROM crew_counts
+       ORDER BY fail_count DESC, crew_name, crew_id LIMIT 1
+    )
+    SELECT (SELECT count(*) FILTER (WHERE (recorded_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN ${week.start}::date AND ${week.end}::date)::int FROM fails) AS "failsThisWeek",
+           recent.inspection_id::text AS "inspectionId", recent.task_id::text AS "taskId",
+           recent.code, recent.name, recent.crew_id::text AS "crewId", recent.crew_name AS "crewName",
+           recent.criterion, recent.recorded_at AS "recordedAt",
+           winner.crew_id::text AS "mostFailCrewId", winner.crew_name AS "mostFailCrewName",
+           winner.fail_count AS "mostFailCount"
+      FROM fails recent LEFT JOIN winner ON true
+     ORDER BY recent.recorded_at DESC, recent.inspection_id DESC
+  `.execute(db);
+}
+function makeHealthTask(row, base) {
+    const checklistGroups = row.checklistGroups.map((group) => CHECKLIST_GROUP_LABEL[group] ?? group);
+    const reasons = [];
+    if (row.blocker)
+        reasons.push({ type: 'BLOCKING_ISSUE', category: row.blocker.category, content: row.blocker.content, openDays: Number(row.blocker.openDays), handlerName: row.blocker.handlerName });
+    if (row.exceptionPending)
+        reasons.push({ type: 'EXCEPTION_PENDING' });
+    if (row.preInspectionPendingCount > 0)
+        reasons.push({ type: 'PRE_INSPECTION_PENDING' });
+    if (row.predecessorPendingCount > 0)
+        reasons.push({ type: 'PREDECESSOR_NOT_DONE' });
+    if (checklistGroups.length > 0)
+        reasons.push({ type: 'CHECKLIST_NOT_MET', checklistGroups });
+    if (row.status === STATUS_AWAITING_ACCEPTANCE)
+        reasons.push({ type: 'NOT_ACCEPTED', ...(row.waitingHours === null ? {} : { waitHours: Number(row.waitingHours) }) });
+    if (row.status === STATUS_UNASSIGNED)
+        reasons.push({ type: 'NOT_ASSIGNED' });
+    if (row.status === STATUS_REWORK_REQUIRED)
+        reasons.push({ type: 'REWORK', reworkCount: row.reworkCount, criterion: row.latestFailCriterion });
+    if (row.isStale)
+        reasons.push({ type: 'STALE' });
+    const reasonRelevant = row.progressLabel !== 'ON_TRACK' || row.needsAttention;
+    if (reasonRelevant && reasons.length === 0)
+        reasons.push({ type: 'UNKNOWN' });
+    const [reason, ...otherReasons] = reasonRelevant ? reasons : [];
+    return {
+        taskId: Number(row.taskId),
+        code: row.code,
+        name: row.name,
+        status: row.status,
+        areaId: Number(row.areaId),
+        areaCode: row.areaCode,
+        areaName: row.areaName,
+        sectionId: Number(row.sectionId),
+        sectionCode: row.sectionCode,
+        sectionName: row.sectionName,
+        workTypeId: Number(row.workTypeId),
+        workTypeCode: row.workTypeCode,
+        workTypeName: row.workTypeName,
+        crewId: row.crewId === null ? null : Number(row.crewId),
+        crewName: row.crewName,
+        plannedStartDate: pgDate(row.plannedStartDate),
+        dueDate: pgDate(row.dueDate),
+        effectiveDueDate: pgDate(row.effectiveDueDate),
+        actualPercent: row.actualPercent === null ? null : Number(row.actualPercent),
+        plannedPercent: row.plannedPercent === null ? null : Number(row.plannedPercent),
+        progressLabel: row.progressLabel,
+        lateStart: row.lateStart,
+        isStale: row.isStale,
+        reworkCount: row.reworkCount,
+        needsAttention: row.needsAttention,
+        behindSince: null,
+        reason: reason ?? null,
+        otherReasons,
+        preInspectionPendingCount: row.preInspectionPendingCount,
+        predecessorPendingCount: row.predecessorPendingCount,
+        checklistGroups,
+        exceptionPending: row.exceptionPending,
+        waitingHours: row.waitingHours === null ? null : Number(row.waitingHours),
+        latestFailCriterion: row.latestFailCriterion,
+        lastProgressAt: row.lastProgressAt === null ? null : pgDateTime(row.lastProgressAt),
+        isOverdue: row.isOverdue,
+        isDueSoon: row.isDueSoon,
+        consecutiveFailReached: row.consecutiveFailReached,
+        acceptanceOverdue: row.acceptanceOverdue,
+        requestPending: row.requestPending,
+        progressStep: row.progressStep,
+        cumulativeQuantity: Number(row.cumulativeQuantity),
+        plannedQuantity: row.plannedQuantity === null ? null : Number(row.plannedQuantity),
+        unit: row.unit,
+        filter: { ...base, ids: String(row.taskId) },
+    };
+}
+function makeActionCandidateQuery(role, channel, accountId, params, areaIds) {
+    const projectId = String(params.projectId);
+    const account = String(accountId);
+    const scoped = taskScope(params, areaIds);
+    const candidates = [];
+    if (role === 'PROJECT_MANAGER') {
+        candidates.push(sql `
+      SELECT 'EXCEPTION_PENDING' AS type, 'exception' AS "objectType", exception.id::text AS "objectId",
+             task.id::text AS "taskId", task.code, task.name,
+             round(extract(epoch FROM now() - exception.requested_at) / 3600, 1) AS "waitingHours",
+             false AS "overThreshold"
+        FROM start_exception exception JOIN task ON task.id = exception.task_id
+       WHERE task.project_id = ${projectId} AND exception.status = ${EXCEPTION_STATUSES[0]} ${scoped}
+      UNION ALL
+      SELECT 'PROJECT_ISSUE', 'issue', issue.id::text, task.id::text, task.code, task.name,
+             round(extract(epoch FROM now() - issue.handler_since) / 3600, 1),
+             issue.handler_since < now() - make_interval(hours => threshold.issue_resolve_hours)
+        FROM issue JOIN task ON task.id = issue.task_id
+        JOIN project_threshold threshold ON threshold.project_id = task.project_id
+       WHERE task.project_id = ${projectId} AND issue.level = ${ISSUE_LEVELS[2]}
+         AND issue.status IN (${sql.join(ISSUE_STATUSES.slice(0, 2).map((status) => sql.val(status)))})
+         AND issue.handler_id = ${account} ${scoped}
+      UNION ALL
+      SELECT 'ISSUE_TO_CONFIRM', 'issue', issue.id::text, task.id::text, task.code, task.name,
+             round(extract(epoch FROM now() - issue.resolved_at) / 3600, 1), false
+        FROM issue JOIN task ON task.id = issue.task_id
+       WHERE task.project_id = ${projectId} AND issue.status = ${ISSUE_STATUSES[2]}
+         AND issue.reporter_id = ${account} ${scoped}
+      UNION ALL
+      SELECT 'CONSECUTIVE_FAIL', 'task', task.id::text, task.id::text, task.code, task.name,
+             round(extract(epoch FROM now() - (SELECT max(inspection.recorded_at) FROM inspection
+               WHERE inspection.task_id = task.id AND inspection.conclusion = ${CONCLUSIONS[1]}
+                 AND inspection.apply_status <> ${APPLY_STATUSES[2]})) / 3600, 1), true
+        FROM task JOIN v_task_tracking tracking ON tracking.task_id = task.id
+       WHERE task.project_id = ${projectId} AND tracking.consecutive_fail_reached ${scoped}
+      UNION ALL
+      SELECT 'CATALOG_TO_ISSUE', 'catalogVersion', version.id::text, NULL::text, work_type.code,
+             work_type.name || ' – Phiên bản ' || version.version_no::text,
+             round(extract(epoch FROM now() - coalesce(version.submitted_at, version.created_at)) / 3600, 1), false
+        FROM catalog_version version JOIN work_type ON work_type.id = version.work_type_id
+       WHERE work_type.project_id = ${projectId} AND version.status = ${CATALOG_STATUSES[1]}
+         AND ${channel === 'WEB'}
+    `);
+    }
+    if (role === 'COORDINATOR') {
+        candidates.push(sql `
+      SELECT 'TO_CONFIRM_COMPLETE' AS type, 'task' AS "objectType", task.id::text AS "objectId",
+             task.id::text AS "taskId", task.code, task.name,
+             round(extract(epoch FROM now() - (SELECT max(history.changed_at) FROM task_status_history history
+               WHERE history.task_id = task.id AND history.to_status = ${CREW_REPORTED_TASK_STATUS})) / 3600, 1) AS "waitingHours",
+             false AS "overThreshold"
+        FROM task WHERE task.project_id = ${projectId} AND task.status = ${CREW_REPORTED_TASK_STATUS} ${scoped}
+      UNION ALL
+      SELECT 'REVIEW_PENDING', 'reviewRequest', request.id::text, task.id::text, task.code, task.name,
+             round(extract(epoch FROM now() - request.requested_at) / 3600, 1),
+             request.requested_at < now() - make_interval(hours => threshold.review_wait_hours)
+        FROM review_request request JOIN task ON task.id = request.task_id
+        JOIN project_threshold threshold ON threshold.project_id = task.project_id
+       WHERE task.project_id = ${projectId} AND request.status = ${REVIEW_STATUSES[0]} ${scoped}
+      UNION ALL
+      SELECT 'COORD_ISSUE', 'issue', issue.id::text, task.id::text, task.code, task.name,
+             round(extract(epoch FROM now() - issue.handler_since) / 3600, 1),
+             issue.handler_since < now() - make_interval(hours => threshold.issue_resolve_hours)
+        FROM issue JOIN task ON task.id = issue.task_id
+        JOIN project_threshold threshold ON threshold.project_id = task.project_id
+       WHERE task.project_id = ${projectId} AND issue.level = ${ISSUE_LEVELS[1]}
+         AND issue.status IN (${sql.join(ISSUE_STATUSES.slice(0, 2).map((status) => sql.val(status)))})
+         AND issue.handler_id = ${account} ${scoped}
+      UNION ALL
+      SELECT 'ISSUE_TO_CONFIRM', 'issue', issue.id::text, task.id::text, task.code, task.name,
+             round(extract(epoch FROM now() - issue.resolved_at) / 3600, 1), false
+        FROM issue JOIN task ON task.id = issue.task_id
+       WHERE task.project_id = ${projectId} AND issue.status = ${ISSUE_STATUSES[2]}
+         AND issue.reporter_id = ${account} ${scoped}
+      UNION ALL
+      SELECT 'ACCEPTANCE_OVERDUE', 'task', task.id::text, task.id::text, task.code, task.name,
+             round(extract(epoch FROM now() - assignment.assigned_at) / 3600, 1), true
+        FROM task JOIN crew_assignment assignment ON assignment.task_id = task.id AND assignment.revoked_at IS NULL
+        JOIN project_threshold threshold ON threshold.project_id = task.project_id
+       WHERE task.project_id = ${projectId} AND task.status = ${STATUS_AWAITING_ACCEPTANCE}
+         AND assignment.assigned_at < now() - make_interval(hours => threshold.acceptance_wait_hours) ${scoped}
+      UNION ALL
+      SELECT 'CONSECUTIVE_FAIL', 'task', task.id::text, task.id::text, task.code, task.name,
+             round(extract(epoch FROM now() - (SELECT max(inspection.recorded_at) FROM inspection
+               WHERE inspection.task_id = task.id AND inspection.conclusion = ${CONCLUSIONS[1]}
+                 AND inspection.apply_status <> ${APPLY_STATUSES[2]})) / 3600, 1), true
+        FROM task JOIN v_task_tracking tracking ON tracking.task_id = task.id
+       WHERE task.project_id = ${projectId} AND tracking.consecutive_fail_reached ${scoped}
+      UNION ALL
+      SELECT 'REPORT_ON_BEHALF', 'task', task.id::text, task.id::text, task.code, task.name,
+             round(extract(epoch FROM now() - (SELECT max(history.changed_at) FROM task_status_history history
+               WHERE history.task_id = task.id AND history.to_status = ${STATUS_PASSED})) / 3600, 1), false
+        FROM task
+       WHERE task.project_id = ${projectId} AND task.status = ${STATUS_PASSED} ${scoped}
+         AND EXISTS (SELECT 1 FROM crew_assignment assignment
+                      JOIN project_crew membership ON membership.crew_id = assignment.crew_id
+                     WHERE assignment.task_id = task.id AND assignment.revoked_at IS NOT NULL
+                       AND membership.project_id = task.project_id AND membership.left_on IS NOT NULL)
+         AND NOT EXISTS (SELECT 1 FROM crew_assignment active_assignment
+                          WHERE active_assignment.task_id = task.id AND active_assignment.revoked_at IS NULL)
+    `);
+    }
+    if (role === 'QC' && channel === 'MOBILE') {
+        candidates.push(sql `
+      SELECT CASE request.request_type WHEN ${INSPECTION_REQUEST_TYPES[0]} THEN 'INSPECTION_PRE'
+                                      WHEN ${INSPECTION_REQUEST_TYPES[1]} THEN 'INSPECTION_POST' ELSE 'INSPECTION_RECHECK' END AS type,
+             'inspectionRequest' AS "objectType", request.id::text AS "objectId",
+             task.id::text AS "taskId", task.code, task.name,
+             round(extract(epoch FROM now() - request.queued_at) / 3600, 1) AS "waitingHours",
+             request.queued_at < now() - make_interval(hours => threshold.inspection_wait_hours) AS "overThreshold"
+        FROM inspection_request request JOIN task ON task.id = request.task_id
+        JOIN project_threshold threshold ON threshold.project_id = task.project_id
+       WHERE task.project_id = ${projectId} AND request.status = ${INSPECTION_REQUEST_STATUSES[0]}
+      UNION ALL
+      SELECT 'ISSUE_TO_CONFIRM', 'issue', issue.id::text, task.id::text, task.code, task.name,
+             round(extract(epoch FROM now() - issue.resolved_at) / 3600, 1), false
+        FROM issue JOIN task ON task.id = issue.task_id
+       WHERE task.project_id = ${projectId} AND issue.status = ${ISSUE_STATUSES[2]}
+         AND issue.reporter_id = ${account}
+    `);
+    }
+    if (candidates.length === 0)
+        return sql `SELECT NULL::text AS type, NULL::text AS "objectType", NULL::text AS "objectId", NULL::text AS "taskId", NULL::text AS code, NULL::text AS name, NULL::numeric AS "waitingHours", false AS "overThreshold" WHERE false`.execute(db);
+    return sql `SELECT * FROM (${sql.join(candidates, sql ` UNION ALL `)}) action_items
+    ORDER BY action_items.type, action_items."waitingHours" DESC NULLS LAST, action_items."objectId"`.execute(db);
+}
+function taskScope(params, areaIds, taskAlias = 'task') {
+    const conditions = [];
+    if (params.sectionId !== undefined)
+        conditions.push(sql `${sql.ref(`${taskAlias}.area_id`)} IN (SELECT area.id FROM area WHERE area.section_id = ${String(params.sectionId)})`);
+    if (params.areaId !== undefined)
+        conditions.push(sql `${sql.ref(`${taskAlias}.area_id`)} = ${String(params.areaId)}`);
+    if (areaIds !== null)
+        conditions.push(areaIds.length === 0 ? sql `false` : sql `${sql.ref(`${taskAlias}.area_id`)} IN (${sql.join(areaIds.map((id) => sql.val(String(id))))})`);
+    return conditions.length === 0 ? sql `` : sql `AND ${sql.join(conditions, sql ` AND `)}`;
+}
+function groupActions(rows, projectId) {
+    const groups = new Map();
+    for (const row of rows)
+        groups.set(row.type, [...(groups.get(row.type) ?? []), row]);
+    return [...groups.entries()].map(([type, items]) => {
+        const oldest = items[0];
+        const filter = { projectId };
+        const objectIds = items.map((item) => Number(item.objectId));
+        const taskIds = items.flatMap((item) => item.taskId === null ? [] : [Number(item.taskId)]);
+        if (oldest.objectType === 'issue')
+            filter.ids = objectIds.join(',');
+        else if (oldest.objectType === 'inspectionRequest')
+            filter.requestIds = objectIds.join(',');
+        else if (oldest.objectType === 'reviewRequest' || oldest.objectType === 'exception')
+            filter.ids = objectIds.join(',');
+        else if (oldest.objectType === 'catalogVersion')
+            filter.catalogVersionIds = objectIds;
+        if (taskIds.length > 0 && oldest.objectType === 'task')
+            filter.ids = taskIds.join(',');
+        return {
+            type,
+            count: items.length,
+            oldest: oldest.taskId === null ? null : {
+                taskId: Number(oldest.taskId),
+                code: oldest.code,
+                name: oldest.name,
+                waitHours: oldest.waitingHours === null ? null : Number(oldest.waitingHours),
+            },
+            overThreshold: items.some((item) => item.overThreshold),
+            filter,
+        };
+    }).sort((left, right) => Number(right.overThreshold) - Number(left.overThreshold)
+        || Number(right.oldest?.waitHours ?? 0)
+            - Number(left.oldest?.waitHours ?? 0));
+}
+function makeTaskAction(type, tasks, projectId) {
+    const orderedTasks = [...tasks].sort(compareTaskSeverity);
+    const oldest = orderedTasks[0];
+    const waitHours = oldest.progressLabel === 'OVERDUE'
+        ? Math.max(0, dayDifference(oldest.effectiveDueDate, getVietnameseToday()) * 24)
+        : oldest.lateStart ? Math.max(0, dayDifference(oldest.plannedStartDate, getVietnameseToday()) * 24) : null;
+    return {
+        type,
+        count: tasks.length,
+        oldest: { taskId: oldest.taskId, code: oldest.code, name: oldest.name, waitHours },
+        overThreshold: false,
+        filter: { projectId, ids: tasks.map((task) => task.taskId).join(',') },
+    };
+}
+function getUpcomingMissing(task) {
+    const missing = [];
+    if (task.status === STATUS_UNASSIGNED)
+        missing.push('NOT_ASSIGNED');
+    if (task.status === STATUS_AWAITING_ACCEPTANCE)
+        missing.push('NOT_ACCEPTED');
+    if (task.checklistGroups.length > 0)
+        missing.push('CHECKLIST_NOT_MET');
+    if (task.preInspectionPendingCount > 0)
+        missing.push('PRE_INSPECTION_PENDING');
+    if (task.predecessorPendingCount > 0)
+        missing.push('PREDECESSOR_NOT_DONE');
+    return missing;
+}
+function buildAreaGrid(areas, tasks, projectId) {
+    const columnsByType = new Map();
+    for (const task of tasks) {
+        const current = columnsByType.get(task.workTypeId);
+        if (!current || task.plannedStartDate < current.firstStart) {
+            columnsByType.set(task.workTypeId, { workTypeId: task.workTypeId, code: task.workTypeCode, name: task.workTypeName, firstStart: task.plannedStartDate });
+        }
+    }
+    const columns = [...columnsByType.values()].sort((left, right) => left.firstStart.localeCompare(right.firstStart) || left.code.localeCompare(right.code));
+    const rows = areas.map((area) => {
+        const areaId = Number(area.areaId);
+        const areaTasks = tasks.filter((task) => task.areaId === areaId);
+        return {
+            areaId,
+            areaCode: area.areaCode,
+            areaName: area.areaName,
+            sectionId: Number(area.sectionId),
+            sectionCode: area.sectionCode,
+            sectionName: area.sectionName,
+            done: {
+                constructed: areaTasks.filter((task) => CONSTRUCTED_STATUSES.includes(task.status)).length,
+                passed: areaTasks.filter((task) => PASSED_STATUSES.includes(task.status)).length,
+                completed: areaTasks.filter((task) => task.status === STATUS_COMPLETED).length,
+                total: areaTasks.length,
+            },
+            cells: columns.map((column) => {
+                const cellTasks = areaTasks.filter((task) => task.workTypeId === column.workTypeId);
+                const ordered = [...cellTasks].sort(compareTaskSeverity);
+                return {
+                    workTypeId: column.workTypeId,
+                    taskCount: cellTasks.length,
+                    tasks: cellTasks.map((task) => ({ taskId: task.taskId, code: task.code, name: task.name, status: task.status, progressLabel: task.progressLabel })),
+                    heaviest: ordered[0] ? { taskId: ordered[0].taskId, code: ordered[0].code, name: ordered[0].name, status: ordered[0].status, progressLabel: ordered[0].progressLabel } : null,
+                    filter: { projectId, areaId, workTypeId: column.workTypeId, ids: cellTasks.map((task) => task.taskId).join(',') },
+                };
+            }),
+        };
+    });
+    return { columns, rows };
+}
+function compareTaskSeverity(left, right) {
+    const priority = (task) => task.progressLabel === 'OVERDUE' ? 0
+        : task.progressLabel === 'BEHIND' ? 1
+            : task.status === STATUS_REWORK_REQUIRED ? 2
+                : task.status === STATUS_COMPLETED ? 4 : 3;
+    const order = priority(left) - priority(right);
+    if (order !== 0)
+        return order;
+    if (left.progressLabel === 'OVERDUE' && right.progressLabel === 'OVERDUE') {
+        return dayDifference(right.effectiveDueDate, getVietnameseToday()) - dayDifference(left.effectiveDueDate, getVietnameseToday());
+    }
+    const leftGap = Number(left.plannedPercent ?? 0) - Number(left.actualPercent ?? 0);
+    const rightGap = Number(right.plannedPercent ?? 0) - Number(right.actualPercent ?? 0);
+    return rightGap - leftGap || left.dueDate.localeCompare(right.dueDate);
+}
+function buildQuantities(tasks, projectId) {
+    const groups = new Map();
+    for (const task of tasks) {
+        const key = `${task.workTypeId}:${task.unit ?? ''}`;
+        groups.set(key, [...(groups.get(key) ?? []), task]);
+    }
+    return [...groups.values()].map((items) => {
+        const first = items[0];
+        return {
+            workTypeId: first.workTypeId,
+            workTypeCode: first.workTypeCode,
+            workTypeName: first.workTypeName,
+            unit: first.unit,
+            cumulativeQuantity: items.reduce((sum, task) => sum + task.cumulativeQuantity, 0),
+            plannedQuantity: items.reduce((sum, task) => sum + (task.plannedQuantity ?? 0), 0),
+            reportedTasks: items.filter((task) => task.cumulativeQuantity > 0).length,
+            plannedTasks: items.filter((task) => task.plannedQuantity !== null).length,
+            taskIds: items.map((task) => task.taskId),
+            filter: { projectId, workTypeId: first.workTypeId, ids: items.map((task) => task.taskId).join(',') },
+        };
+    }).sort((left, right) => left.workTypeCode.localeCompare(right.workTypeCode) || String(left.unit ?? '').localeCompare(String(right.unit ?? '')));
+}
 function makeAreaQuery(params, areaIds, cancelledStatus, completedStatus) {
     let query = db.selectFrom('area as area')
         .innerJoin('project_section as section', 'section.id', 'area.section_id')
@@ -183,7 +821,8 @@ function makeAreaQuery(params, areaIds, cancelledStatus, completedStatus) {
         query = query.where('area.id', '=', String(params.areaId));
     if (areaIds !== null)
         query = query.where('area.id', 'in', areaIds.map(String));
-    return query.groupBy(['area.id', 'area.section_id', 'area.code', 'area.name', 'section.code', 'section.name']).orderBy('area.id');
+    return query.groupBy(['area.id', 'area.section_id', 'area.code', 'area.name', 'section.code', 'section.name'])
+        .orderBy('area.section_id').orderBy('area.id');
 }
 function makeOverdueTaskQuery(params, areaIds) {
     let query = db.selectFrom('v_task_tracking as tracking')
@@ -330,7 +969,7 @@ function createFilters(base, issueIdsByLevel, overdueIssueIds, queueRequestIds, 
         firstPassThisWeek: { ...base, ids: firstPassTaskIds.join(',') },
     };
 }
-function emptyOverview(base, generatedAt, week) {
+function emptyOverview(base, generatedAt, week, role) {
     const tasksByStatus = Object.fromEntries(TASK_STATUSES.map((status) => [status, 0]));
     const openIssuesByLevel = Object.fromEntries(ISSUE_LEVELS.map((level) => [level, 0]));
     const issueIdsByLevel = Object.fromEntries(ISSUE_LEVELS.map((level) => [level, []]));
@@ -356,6 +995,24 @@ function emptyOverview(base, generatedAt, week) {
         queueRequestIds: [],
         queueTaskIds: [],
         firstPassRateThisWeek: { rate: null, passedCount: 0, totalCount: 0, taskIds: [], weekStart: week.start, weekEnd: week.end },
+        strip: {
+            inProgress: { count: 0, taskIds: [], filter: { ...base, ids: '' } },
+            behind: { count: 0, lateStartCount: 0, taskIds: [], filter: { ...base, ids: '' } },
+            overdue: { count: 0, taskIds: [], filter: { ...base, warning: 'OVERDUE' } },
+            blockingIssues: { count: 0, overdueIssues: 0, issueIds: [], taskIds: [], filter: { projectId: base.projectId, ids: '' } },
+            inspectionQueue: { count: 0, longestWaitHours: null, requestIds: [], taskIds: [], filter: { projectId: base.projectId, requestIds: '' } },
+            suspended: { count: 0, taskIds: [], filter: { ...base, status: taskStatusForLabel('Tạm dừng'), ids: '' } },
+        },
+        actions: [],
+        ...(role === 'QC' ? { readyForInspection: [] } : { behindTasks: [] }),
+        upcoming: [],
+        ...(role === 'PROJECT_MANAGER' || role === 'COORDINATOR' ? { areaGrid: { columns: [], rows: [] }, quantities: [], crews: [] } : {}),
+        quality: {
+            firstPassRateThisWeek: { rate: null, passedCount: 0, totalCount: 0, taskIds: [], weekStart: week.start, weekEnd: week.end },
+            failsThisWeek: 0,
+            consecutiveFailTasks: [],
+            ...(role === 'QC' ? { recentFails: [], crewWithMostFails: null } : {}),
+        },
         filters: createFilters(base, issueIdsByLevel, [], [], [], []),
     };
 }
@@ -378,16 +1035,28 @@ function toNumbersFromSingleRows(rows, key) {
     return rows.map((row) => Number(row[key])).filter(Number.isFinite);
 }
 function getVietnameseWeek() {
-    const localDate = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Ho_Chi_Minh',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    }).format(new Date());
+    const localDate = getVietnameseToday();
     const [year, month, day] = localDate.split('-').map(Number);
     const start = new Date(Date.UTC(year, month - 1, day));
     start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
     const end = new Date(start);
     end.setUTCDate(end.getUTCDate() + 6);
     return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+}
+function getVietnameseToday() {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
+}
+function dayDifference(from, to) {
+    return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+function pgDate(value) {
+    return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
+}
+function pgDateTime(value) {
+    return value instanceof Date ? value.toISOString() : value;
 }

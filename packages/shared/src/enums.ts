@@ -110,6 +110,9 @@ export type TaskTransitionAction = (typeof TASK_TRANSITION_ACTIONS)[number];
 
 export const PROGRESS_STEPS = ['P25', 'P50', 'P75', 'NEAR_DONE'] as const;
 export type ProgressStep = (typeof PROGRESS_STEPS)[number];
+export const PROGRESS_STEP_PERCENT = { P25: 25, P50: 50, P75: 75, NEAR_DONE: 90 } as const satisfies Record<ProgressStep, number>;
+export const BEHIND_THRESHOLD = 25;
+export const UPCOMING_DAYS = 3;
 
 /** Loại lý do mở lại (FR-43); lưu ở task_status_history.reason dạng "loại: mô tả" */
 export const REOPEN_REASON_TYPES = ['LATE_DEFECT', 'LAB_FAILED', 'OTHER'] as const;
@@ -190,6 +193,7 @@ export const THRESHOLD_KEYS = [
   'reviewWaitHours',
   'inspectionWaitHours',
   'consecutiveFailLimit',
+  'staleProgressDays',
 ] as const;
 export type ThresholdKey = (typeof THRESHOLD_KEYS)[number];
 
@@ -200,4 +204,5 @@ export const DEFAULT_THRESHOLDS: Record<ThresholdKey, number> = {
   reviewWaitHours: 24,
   inspectionWaitHours: 24,
   consecutiveFailLimit: 3,
+  staleProgressDays: 2,
 };

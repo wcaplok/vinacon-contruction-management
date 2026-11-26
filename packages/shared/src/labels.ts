@@ -292,6 +292,7 @@ export const THRESHOLD_LABEL: Record<ThresholdKey, string> = {
   reviewWaitHours: 'Thời gian chờ xét yêu cầu xem xét (giờ)',
   inspectionWaitHours: 'Thời gian chờ QC kiểm (giờ)',
   consecutiveFailLimit: 'Số lần Không đạt liên tiếp để cảnh báo',
+  staleProgressDays: 'Số ngày không cập nhật tiến độ trước khi đánh dấu Lâu chưa cập nhật',
 };
 
 /** Nhãn cảnh báo TP-08 */

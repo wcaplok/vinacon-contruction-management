@@ -1,6 +1,65 @@
 import { z } from 'zod';
 
 const idList = z.array(z.number());
+const drilldownFilter = z.record(z.unknown());
+const healthReasonSchema = z.object({
+  type: z.string(),
+  category: z.string().optional(),
+  content: z.string().optional(),
+  openDays: z.number().optional(),
+  handlerName: z.string().nullable().optional(),
+  waitHours: z.number().optional(),
+  checklistGroups: z.array(z.string()).optional(),
+  reworkCount: z.number().optional(),
+  criterion: z.string().nullable().optional(),
+});
+const healthTaskSchema = z.object({
+  taskId: z.number(),
+  code: z.string(),
+  name: z.string(),
+  status: z.string(),
+  areaId: z.number(),
+  areaCode: z.string(),
+  areaName: z.string(),
+  sectionId: z.number(),
+  sectionCode: z.string(),
+  sectionName: z.string(),
+  workTypeId: z.number(),
+  workTypeCode: z.string(),
+  workTypeName: z.string(),
+  crewId: z.number().nullable(),
+  crewName: z.string().nullable(),
+  plannedStartDate: z.string(),
+  dueDate: z.string(),
+  effectiveDueDate: z.string(),
+  actualPercent: z.number().nullable(),
+  plannedPercent: z.number().nullable(),
+  progressLabel: z.enum(['OVERDUE', 'BEHIND', 'DUE_SOON', 'ON_TRACK']),
+  lateStart: z.boolean(),
+  isStale: z.boolean(),
+  reworkCount: z.number(),
+  needsAttention: z.boolean(),
+  behindSince: z.string().nullable(),
+  reason: healthReasonSchema.nullable(),
+  otherReasons: z.array(healthReasonSchema),
+  preInspectionPendingCount: z.number(),
+  predecessorPendingCount: z.number(),
+  checklistGroups: z.array(z.string()),
+  exceptionPending: z.boolean(),
+  waitingHours: z.number().nullable(),
+  latestFailCriterion: z.string().nullable(),
+  lastProgressAt: z.string().nullable(),
+  isOverdue: z.boolean(),
+  isDueSoon: z.boolean(),
+  consecutiveFailReached: z.boolean(),
+  acceptanceOverdue: z.boolean(),
+  requestPending: z.boolean(),
+  progressStep: z.string().nullable(),
+  cumulativeQuantity: z.number(),
+  plannedQuantity: z.number().nullable(),
+  unit: z.string().nullable(),
+  filter: drilldownFilter,
+});
 
 export const overviewSchema = z.object({
   generatedAt: z.string(),
@@ -45,6 +104,52 @@ export const overviewSchema = z.object({
     weekStart: z.string(),
     weekEnd: z.string(),
   }),
+  strip: z.object({
+    inProgress: z.object({ count: z.number(), taskIds: idList, filter: drilldownFilter }),
+    behind: z.object({ count: z.number(), lateStartCount: z.number(), taskIds: idList, filter: drilldownFilter }),
+    overdue: z.object({ count: z.number(), taskIds: idList, filter: drilldownFilter }),
+    blockingIssues: z.object({ count: z.number(), overdueIssues: z.number(), issueIds: idList, taskIds: idList, filter: drilldownFilter }),
+    inspectionQueue: z.object({ count: z.number(), longestWaitHours: z.number().nullable(), requestIds: idList, taskIds: idList, filter: drilldownFilter }),
+    suspended: z.object({ count: z.number(), taskIds: idList, filter: drilldownFilter }),
+  }).optional(),
+  actions: z.array(z.object({
+    type: z.string(),
+    count: z.number(),
+    oldest: z.object({ taskId: z.number(), code: z.string().nullable(), name: z.string().nullable(), waitHours: z.number().nullable() }).nullable(),
+    overThreshold: z.boolean(),
+    filter: drilldownFilter,
+  })).optional(),
+  behindTasks: z.array(healthTaskSchema).optional(),
+  readyForInspection: z.array(healthTaskSchema).optional(),
+  upcoming: z.array(healthTaskSchema.extend({ missing: z.array(z.string()) })).optional(),
+  areaGrid: z.object({
+    columns: z.array(z.object({ workTypeId: z.number(), code: z.string(), name: z.string(), firstStart: z.string() })),
+    rows: z.array(z.object({
+      areaId: z.number(), areaCode: z.string(), areaName: z.string(), sectionId: z.number(), sectionCode: z.string(), sectionName: z.string(),
+      done: z.object({ constructed: z.number(), passed: z.number(), completed: z.number(), total: z.number() }),
+      cells: z.array(z.object({
+        workTypeId: z.number(), taskCount: z.number(),
+        tasks: z.array(z.object({ taskId: z.number(), code: z.string(), name: z.string(), status: z.string(), progressLabel: z.string() })),
+        heaviest: z.object({ taskId: z.number(), code: z.string(), name: z.string(), status: z.string(), progressLabel: z.string() }).nullable(),
+        filter: drilldownFilter,
+      })),
+    })),
+  }).optional(),
+  quantities: z.array(z.object({
+    workTypeId: z.number(), workTypeCode: z.string(), workTypeName: z.string(), unit: z.string().nullable(),
+    cumulativeQuantity: z.number(), plannedQuantity: z.number(), reportedTasks: z.number(), plannedTasks: z.number(), taskIds: idList, filter: drilldownFilter,
+  })).optional(),
+  crews: z.array(z.object({
+    crewId: z.number(), crewCode: z.string(), crewName: z.string(), holding: z.number(), inProgress: z.number(),
+    behindOrOverdue: z.number(), openIssues: z.number(), failsLast7Days: z.number(), lastProgressAt: z.string().nullable(), taskIds: idList, filter: drilldownFilter,
+  })).optional(),
+  quality: z.object({
+    firstPassRateThisWeek: z.object({ rate: z.number().nullable(), passedCount: z.number(), totalCount: z.number(), taskIds: idList, weekStart: z.string(), weekEnd: z.string() }),
+    failsThisWeek: z.number(),
+    consecutiveFailTasks: idList,
+    recentFails: z.array(z.object({ taskId: z.number(), code: z.string(), name: z.string(), crewId: z.number().nullable(), crewName: z.string().nullable(), criterion: z.string().nullable(), inspectionId: z.number(), recordedAt: z.string(), filter: drilldownFilter })).optional(),
+    crewWithMostFails: z.object({ crewId: z.number(), crewName: z.string(), count: z.number() }).nullable().optional(),
+  }).optional(),
 });
 
 export type OverviewData = z.infer<typeof overviewSchema>;

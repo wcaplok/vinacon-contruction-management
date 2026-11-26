@@ -68,6 +68,13 @@ export const TASK_TRACKING: QueryHandler<'TASK_TRACKING'> = async (ctx, params) 
       'tracking.acceptance_overdue as acceptanceOverdue',
       'tracking.inspection_wait_overdue as inspectionWaitOverdue',
       'tracking.consecutive_fail_reached as consecutiveFailReached',
+      'health.actual_percent as healthActualPercent',
+      'health.planned_percent as healthPlannedPercent',
+      'health.progress_label as progressLabel',
+      'health.late_start as lateStart',
+      'health.is_stale as isStale',
+      'health.rework_count as reworkCount',
+      'health.behind_since as behindSince',
     ])
     .limit(params.pageSize)
     .offset((params.page - 1) * params.pageSize)
@@ -154,6 +161,15 @@ export const TASK_TRACKING: QueryHandler<'TASK_TRACKING'> = async (ctx, params) 
           ? { content: row.oldestBlockingContent ?? '', daysOpen: Number(row.oldestBlockingDays ?? 0) }
           : null,
         attention,
+      },
+      health: {
+        actualPercent: row.healthActualPercent === null ? null : Number(row.healthActualPercent),
+        plannedPercent: row.healthPlannedPercent === null ? null : Number(row.healthPlannedPercent),
+        progressLabel: row.progressLabel,
+        lateStart: row.lateStart,
+        isStale: row.isStale,
+        reworkCount: Number(row.reworkCount),
+        behindSince: row.behindSince === null ? null : formatDate(row.behindSince),
       },
       firstDefect: status === 'REWORK_REQUIRED' ? defectByTask.get(taskId) ?? null : null,
       suspendReason: status === 'SUSPENDED' ? suspendReasonByTask.get(taskId) ?? null : null,
@@ -256,6 +272,7 @@ function makeFilteredQuery(params: QueryParsed<'TASK_TRACKING'>, coordinatorArea
   let query = db
     .selectFrom('v_task_tracking as tracking')
     .innerJoin('task as task', 'task.id', 'tracking.task_id')
+    .innerJoin(sql<{ task_id: string; actual_percent: number | null; planned_percent: string | number | null; progress_label: 'OVERDUE' | 'BEHIND' | 'DUE_SOON' | 'ON_TRACK'; late_start: boolean; is_stale: boolean; rework_count: number; behind_since: Date | string | null }>`v_task_health`.as('health'), 'health.task_id', 'task.id')
     .innerJoin('area as area', 'area.id', 'task.area_id')
     .leftJoin('crew as crew', 'crew.id', 'tracking.crew_id')
     .where('tracking.project_id', '=', String(params.projectId));

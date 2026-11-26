@@ -60,7 +60,7 @@ services:
 volumes: { dbdata: {} }
 ```
 
-`db/reset.sh`: xóa và tạo lại CSDL kiểm thử, chạy lần lượt các migration trong `db/migrations/` (001 → 004), `seed.sql`, `comments.sql` bằng `psql -v ON_ERROR_STOP=1`, rồi tạo vai trò đăng nhập `vinacon_api` (docs/02 mục 7). `db/test.sh`: `cat db/test.sql db/test_002.sql | psql …` (một phiên) và báo số ĐẠT, KHÔNG ĐẠT. Không chạy `db:reset` trên production.
+`db/reset.sh`: xóa và tạo lại CSDL kiểm thử, chạy lần lượt các migration trong `db/migrations/` (001 → 005), `seed.sql`, `comments.sql` bằng `psql -v ON_ERROR_STOP=1`, rồi tạo vai trò đăng nhập `vinacon_api` (docs/02 mục 7). `db/test.sh`: `cat db/test.sql db/test_002.sql | psql …` (một phiên) và báo số ĐẠT, KHÔNG ĐẠT. Không chạy `db:reset` trên production.
 
 ## 4. Biến môi trường (`.env.example`)
 

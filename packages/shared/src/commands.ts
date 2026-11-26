@@ -400,6 +400,7 @@ export const COMMANDS = {
       reviewWaitHours: positiveInt,
       inspectionWaitHours: positiveInt,
       consecutiveFailLimit: positiveInt,
+      staleProgressDays: positiveInt,
     }),
     dbActions: ['THRESHOLD_UPDATE'],
     events: [],

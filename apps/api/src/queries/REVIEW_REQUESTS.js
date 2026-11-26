@@ -1,7 +1,11 @@
-import { LIST_VIEWS, REVIEW_STATUSES } from '@vinacon/shared';
 import { sql } from 'kysely';
+import { LIST_VIEWS, REVIEW_STATUSES } from '@vinacon/shared';
 import { db } from '../db/kysely';
+import { parseIdList } from './parse-id-list';
 export const REVIEW_REQUESTS = async (ctx, params) => {
+    const requestIds = parseIdList(params.ids);
+    if (requestIds?.length === 0)
+        return [];
     const project = ctx.projects.get(params.projectId);
     const role = ctx.actingRole;
     if (!project || (role !== 'COORDINATOR' && role !== 'CREW_LEADER'))
@@ -42,6 +46,8 @@ export const REVIEW_REQUESTS = async (ctx, params) => {
         query = query.where('task.area_id', 'in', areaIds);
     else
         query = query.where('assignment.crew_id', 'in', crewIds);
+    if (requestIds !== null)
+        query = query.where('request.id', 'in', requestIds);
     if (params.status) {
         query = query.where('request.status', '=', params.status);
     }

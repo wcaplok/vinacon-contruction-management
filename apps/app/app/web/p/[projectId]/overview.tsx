@@ -206,9 +206,9 @@ export default function WebProjectOverviewScreen() {
     const ids = typeof filter.ids === 'string' ? filter.ids : '';
     const requestIds = typeof filter.requestIds === 'string' ? filter.requestIds : '';
     if (action.type === 'EXCEPTION_PENDING') {
-      router.push(`/web/p/${projectId}/exceptions` as never);
+      go(`/web/p/${projectId}/exceptions`, ids ? { ids } : {});
     } else if (action.type === 'REVIEW_PENDING') {
-      go(`/web/p/${projectId}/review-requests`, action.oldest ? { taskId: action.oldest.taskId } : {});
+      go(`/web/p/${projectId}/review-requests`, ids ? { ids } : action.oldest ? { taskId: action.oldest.taskId } : {});
     } else if (action.type === 'PROJECT_ISSUE' || action.type === 'COORD_ISSUE' || action.type === 'ISSUE_TO_CONFIRM') {
       if (ids) router.push(`/web/p/${projectId}/issues?ids=${encodeURIComponent(ids)}` as never);
     } else if (action.type.startsWith('INSPECTION_')) {

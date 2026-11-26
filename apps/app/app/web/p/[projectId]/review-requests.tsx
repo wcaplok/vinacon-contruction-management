@@ -40,16 +40,18 @@ const rescheduleDecision = REVIEW_DECISIONS[1];
 const revokeDecision = REVIEW_DECISIONS[2];
 
 export default function ReviewRequestsScreen() {
-  const { projectId: rawProjectId, taskId: rawTaskId } = useLocalSearchParams<{ projectId: string; taskId?: string | string[] }>();
+  const { projectId: rawProjectId, taskId: rawTaskId, ids: rawIds } = useLocalSearchParams<{ projectId: string; taskId?: string | string[]; ids?: string | string[] }>();
   const projectId = Number(rawProjectId);
   const taskIdParam = Array.isArray(rawTaskId) ? rawTaskId[0] : rawTaskId;
+  const idsParam = Array.isArray(rawIds) ? rawIds[0] : rawIds;
+  const ids = idsParam?.trim() || undefined;
   const linkedTaskId = taskIdParam ? Number(taskIdParam) : null;
   const { width } = useWindowDimensions();
   const narrow = width < 1200;
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const canCoordinate = Boolean(project?.roles.includes('COORDINATOR')) && me?.channel === 'WEB';
-  const [view, setView] = useRetainedListView(`vinacon:list-view:review-requests:${projectId}:${me?.accountId ?? 0}:${linkedTaskId ?? 'list'}`, linkedTaskId ? 'ALL' : 'OPEN');
+  const [view, setView] = useRetainedListView(`vinacon:list-view:review-requests:${projectId}:${me?.accountId ?? 0}:${ids ?? linkedTaskId ?? 'list'}`, linkedTaskId ? 'ALL' : 'OPEN');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [decision, setDecision] = useState<ReviewDecision>(keepDecision);
   const [response, setResponse] = useState('');
@@ -59,8 +61,8 @@ export default function ReviewRequestsScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  const requestsQuery = useQ('REVIEW_REQUESTS', { projectId, view }, { enabled: projectId > 0 && canCoordinate });
-  const requestCountsQuery = useQ('REVIEW_REQUESTS', { projectId, view: 'ALL' }, { enabled: projectId > 0 && canCoordinate });
+  const requestsQuery = useQ('REVIEW_REQUESTS', { projectId, view, ...(ids ? { ids } : {}) }, { enabled: projectId > 0 && canCoordinate });
+  const requestCountsQuery = useQ('REVIEW_REQUESTS', { projectId, view: 'ALL', ...(ids ? { ids } : {}) }, { enabled: projectId > 0 && canCoordinate });
   const parsedRows = rowsSchema.safeParse(requestsQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
   const parsedCountRows = rowsSchema.safeParse(requestCountsQuery.data);

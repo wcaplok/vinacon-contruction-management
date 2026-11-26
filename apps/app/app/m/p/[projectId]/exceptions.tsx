@@ -17,19 +17,20 @@ const decisionLabels = TASK_ACTION_RULES.find((action) => action.action === 'EXC
 const viewLabels: Record<ListView, string> = { OPEN: 'Cần xử lý', PROCESSED: 'Đã xử lý', ALL: 'Tất cả' };
 
 export default function MobileExceptionsScreen() {
-  const { projectId: rawProjectId } = useLocalSearchParams<{ projectId: string }>();
+  const { projectId: rawProjectId, ids: rawIds } = useLocalSearchParams<{ projectId: string; ids?: string | string[] }>();
+  const ids = Array.isArray(rawIds) ? rawIds[0] : rawIds;
   const projectId = Number(rawProjectId);
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
   const { me } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const canView = Boolean(project?.roles.some((role) => ['PROJECT_MANAGER', 'COORDINATOR', 'CREW_LEADER'].includes(role))) && me?.channel === 'MOBILE';
   const canDecide = Boolean(project?.roles.includes('PROJECT_MANAGER')) && me?.channel === 'MOBILE';
-  const [view, setView] = useRetainedListView(`vinacon:list-view:exceptions:${projectId}:${me?.accountId ?? 0}`);
+  const [view, setView] = useRetainedListView(`vinacon:list-view:exceptions:${projectId}:${me?.accountId ?? 0}:${ids ?? 'all'}`);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  const exceptionsQuery = useQ('EXCEPTIONS', { projectId, view }, { enabled: validProjectId && canView });
-  const exceptionCountsQuery = useQ('EXCEPTIONS', { projectId, view: 'ALL' }, { enabled: validProjectId && canView });
+  const exceptionsQuery = useQ('EXCEPTIONS', { projectId, view, ...(ids ? { ids } : {}) }, { enabled: validProjectId && canView });
+  const exceptionCountsQuery = useQ('EXCEPTIONS', { projectId, view: 'ALL', ...(ids ? { ids } : {}) }, { enabled: validProjectId && canView });
   const parsedRows = exceptionRowsSchema.safeParse(exceptionsQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
   const parsedCountRows = exceptionRowsSchema.safeParse(exceptionCountsQuery.data);

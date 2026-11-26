@@ -18,8 +18,10 @@ const decisionLabels = TASK_ACTION_RULES.find((action) => action.action === 'EXC
 const viewLabels: Record<ListView, string> = { OPEN: 'Cần xử lý', PROCESSED: 'Đã xử lý', ALL: 'Tất cả' };
 
 export default function WebExceptionsScreen() {
-  const { projectId: rawProjectId } = useLocalSearchParams<{ projectId: string }>();
+  const { projectId: rawProjectId, ids: rawIds } = useLocalSearchParams<{ projectId: string; ids?: string | string[] }>();
   const projectId = Number(rawProjectId);
+  const idsParam = Array.isArray(rawIds) ? rawIds[0] : rawIds;
+  const ids = idsParam?.trim() || undefined;
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
   const { width } = useWindowDimensions();
   const narrow = width < 1200;
@@ -27,13 +29,13 @@ export default function WebExceptionsScreen() {
   const project = me?.projects.find((item) => item.id === projectId);
   const canView = Boolean(project?.roles.some((role) => ['PROJECT_MANAGER', 'COORDINATOR'].includes(role))) && me?.channel === 'WEB';
   const canDecide = Boolean(project?.roles.includes('PROJECT_MANAGER')) && me?.channel === 'WEB';
-  const [view, setView] = useRetainedListView(`vinacon:list-view:exceptions:${projectId}:${me?.accountId ?? 0}`);
+  const [view, setView] = useRetainedListView(`vinacon:list-view:exceptions:${projectId}:${me?.accountId ?? 0}:${ids ?? 'list'}`);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [dialogMode, setDialogMode] = useState<boolean | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  const exceptionsQuery = useQ('EXCEPTIONS', { projectId, view }, { enabled: validProjectId && canView });
-  const exceptionCountsQuery = useQ('EXCEPTIONS', { projectId, view: 'ALL' }, { enabled: validProjectId && canView });
+  const exceptionsQuery = useQ('EXCEPTIONS', { projectId, view, ...(ids ? { ids } : {}) }, { enabled: validProjectId && canView });
+  const exceptionCountsQuery = useQ('EXCEPTIONS', { projectId, view: 'ALL', ...(ids ? { ids } : {}) }, { enabled: validProjectId && canView });
   const parsedRows = exceptionRowsSchema.safeParse(exceptionsQuery.data);
   const rows = parsedRows.success ? parsedRows.data : [];
   const parsedCountRows = exceptionRowsSchema.safeParse(exceptionCountsQuery.data);

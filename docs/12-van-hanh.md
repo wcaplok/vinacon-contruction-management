@@ -103,19 +103,20 @@ pnpm dev:app                            # w: Web; a: Android
 - Android: `eas build -p android --profile preview` ra APK cài nội bộ (DP-03); iOS dựng khi có tài khoản Apple Developer.
 - Expo Push trên Android cần `apps/app/google-services.json` của Firebase Android app `vn.vinacon.app` và khóa tài khoản dịch vụ FCM V1 được lưu trong EAS Credentials. Không lưu khóa tài khoản dịch vụ trong Git.
 
-### Môi trường production hiện hành (12/11/2026)
+### Môi trường production hiện hành (26/11/2026)
 
 - Web (Vercel): https://vinacon-web.vercel.app
-- API (Render): https://vinacon-api.onrender.com; kiểm tra sức khỏe tại `/health`. `WEB_ORIGIN` được đặt theo origin của Web. Gói Render Free có thể cold-start sau thời gian nhàn rỗi.
-- Khi cấu hình service trực tiếp trong Render Dashboard, đặt Start Command là `pnpm --filter @vinacon/api start` như trong `render.yaml`. Lệnh này dùng `tsx` để Node phân giải các import của bản build.
-- CSDL (Render PostgreSQL 16): dịch vụ `vinacon-db`, database `vinacon_db`; ứng dụng kết nối bằng `DATABASE_URL` lưu trong biến môi trường của service API. Không đưa connection string hoặc credential vào GitHub.
+- API (Vercel): https://vinacon-api.vercel.app; `/health` trả `200`. CSDL PostgreSQL 16 `vinacon_db` vẫn ở Render; `DATABASE_URL` được lưu trong biến Production của project API trên Vercel, không đưa connection string hoặc credential vào GitHub.
+- Function Vercel không khởi động `apps/api/src/index.ts`, vì vậy `node-cron` chưa chạy. Nhắc việc, chuyển cấp và gửi thông báo định kỳ cần một tiến trình worker riêng trước khi dùng các tác vụ này trên production.
+- `CLOUDINARY_URL` chưa được cấu hình trên Vercel; ảnh kiểm mới chưa dùng kho Cloudinary production.
+- Web Vercel đã được dựng lại và xác minh `200`; Web và Android dùng API `https://vinacon-api.vercel.app/api/v1`.
 - Trước khi áp migration production, tạo backup PostgreSQL Render và xác minh có thể đọc danh sách nội dung backup; áp dụng migration tăng dần bằng quyền chủ sở hữu, không chạy `db:reset` trên production.
-- Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Phiên bản ứng dụng hiện tại là `1.0.14` (`versionCode` 15). Workflow GitHub Actions dựng APK nội bộ và công bố tại [GitHub Release v1.0.14](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.14).
+- Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Bản đang chuẩn bị là `1.0.15` (`versionCode` 16); APK gần nhất là [GitHub Release v1.0.14](https://github.com/eszxcvfd/vinacon-construction-qc/releases/tag/v1.0.14). Dựng bằng workflow GitHub Actions `Dựng APK Android và tạo GitHub Release`.
 
 ### Lưu ảnh kiểm trên Cloudinary
 
 1. Trong [Cloudinary Console](https://console.cloudinary.com/), chọn đúng Product Environment, mở **Settings → API Keys** và sao chép **API Environment Variable**. Chỉ dùng môi trường Cloudinary riêng dành cho kiểm thử khi chạy thử ngoài production.
-2. Mở service backend trên Render, vào **Environment** và thêm biến `CLOUDINARY_URL`. Nếu Cloudinary sao chép cả dòng `CLOUDINARY_URL=cloudinary://…`, chỉ dán phần giá trị bắt đầu bằng `cloudinary://`. Để chạy cục bộ, đặt dòng đầy đủ trong `.env` ở gốc kho mã. Khóa chỉ lưu phía máy chủ, tránh đưa vào Git hoặc biến `EXPO_PUBLIC_*`.
+2. Mở project API trên Vercel, vào **Settings → Environment Variables** và thêm `CLOUDINARY_URL` cho Production. Nếu Cloudinary sao chép cả dòng `CLOUDINARY_URL=cloudinary://…`, chỉ dán phần giá trị bắt đầu bằng `cloudinary://`. Để chạy cục bộ, đặt dòng đầy đủ trong `.env` ở gốc kho mã. Khóa chỉ lưu phía máy chủ, tránh đưa vào Git hoặc biến `EXPO_PUBLIC_*`.
 3. Triển khai commit hỗ trợ Cloudinary rồi kiểm tra log `[storage] Ảnh kiểm mới được lưu trên Cloudinary`. Log này xác nhận đã chọn Cloudinary. Nếu service tạo thủ công và chạy bản dựng `dist`, dùng lệnh khởi động `node --import tsx apps/api/dist/index.js` và cài gói bằng `pnpm install --frozen-lockfile --prod=false` trước khi build. Trên môi trường kiểm thử, QC ghi một kết quả có ảnh, khởi động lại backend và xác nhận vẫn mở được ảnh và xuất được phiếu PDF có ảnh. Trong Media Library, ảnh phải có Delivery Type là `authenticated`.
 
 Ảnh mới dùng khóa `inspections/cloudinary/<clientUuid>.<đuôi>`. API đọc ảnh trên Cloudinary sau khi kiểm quyền. Ảnh cũ vẫn được đọc từ `STORAGE_DIR` khi tệp gốc còn ở đó. Nếu lần kiểm cũ chỉ còn bản ghi trong CSDL, khôi phục tệp từ bản sao lưu về đường dẫn cũ. Giữ `CLOUDINARY_URL` trên backend để tiếp tục đọc các ảnh đã lưu ở Cloudinary.

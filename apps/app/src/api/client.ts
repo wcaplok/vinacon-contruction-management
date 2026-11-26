@@ -13,7 +13,7 @@ import {
 import { getStoredToken } from '../session-storage';
 import { File as ExpoFile } from 'expo-file-system';
 
-const productionApiRoot = 'https://vinacon-api.onrender.com/api/v1';
+const productionApiRoot = 'https://vinacon-api.vercel.app/api/v1';
 const apiRoot = (process.env.EXPO_PUBLIC_API_URL ?? defaultApiRoot()).replace(/\/$/, '');
 type SessionInvalidCode = 'SESSION_EXPIRED' | 'UNAUTHENTICATED';
 let sessionInvalidHandler: ((code: SessionInvalidCode, token: string) => void) | null = null;

@@ -74,6 +74,7 @@ export default function TaskTrackingScreen() {
     from: fromParam,
     to: toParam,
     q: queryParam,
+    myAreasOnly: myAreasOnlyParam,
       ids: idsParam,
   } = useLocalSearchParams<{
     projectId: string;
@@ -86,6 +87,7 @@ export default function TaskTrackingScreen() {
     from?: SearchParam;
     to?: SearchParam;
     q?: SearchParam;
+    myAreasOnly?: SearchParam;
       ids?: SearchParam;
   }>();
   const projectId = Number(projectIdParam);
@@ -173,11 +175,12 @@ export default function TaskTrackingScreen() {
     const warning = firstParam(warningParam);
     const from = firstParam(fromParam);
     const to = firstParam(toParam);
+    const myAreasOnly = firstParam(myAreasOnlyParam);
     setFilters({
       ...initialFilters,
       sectionId: positiveIdParam(sectionId),
       areaId,
-      myAreasOnly: !areaId,
+      myAreasOnly: myAreasOnly === 'false' ? false : myAreasOnly === 'true' ? true : !areaId,
       workTypeId: positiveIdParam(workTypeId),
       crewId: positiveIdParam(crewId),
       status: TASK_STATUSES.find((value) => value === status) ?? '',
@@ -187,7 +190,7 @@ export default function TaskTrackingScreen() {
       q: firstParam(queryParam) ?? '',
     });
     setPage(1);
-  }, [projectId, sectionIdParam, areaIdParam, workTypeIdParam, crewIdParam, statusParam, warningParam, fromParam, toParam, queryParam]);
+  }, [projectId, sectionIdParam, areaIdParam, workTypeIdParam, crewIdParam, statusParam, warningParam, fromParam, toParam, queryParam, myAreasOnlyParam]);
 
   function updateFilter(key: keyof Filters, value: string | boolean) {
     setFilters((current) => ({ ...current, [key]: value }));

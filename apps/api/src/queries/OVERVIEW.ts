@@ -23,6 +23,7 @@ import {
   type ChecklistGroup,
   type ProgressStep,
   type IssueLevel,
+  type Role,
   type TaskStatus,
 } from '@vinacon/shared';
 import { sql, type RawBuilder } from 'kysely';
@@ -107,6 +108,7 @@ type ActionCandidateRow = {
   waitingHours: string | number | null;
   overThreshold: boolean;
 };
+type RoleActionCandidateRow = ActionCandidateRow & { role: Role };
 type BlockingIssueRow = { issueId: string; taskId: string };
 type CrewMetricRow = {
   crewId: string;
@@ -150,8 +152,19 @@ export const OVERVIEW = (async (ctx, params) => {
     .executeTakeFirst();
   if (!project) throw new ApiError('NOT_FOUND', 'Không tìm thấy dự án');
 
-  const coordinatorScoped = ctx.actingRole === 'COORDINATOR' && params.myAreasOnly !== false;
+  const projectRoles = ctx.projects.get(params.projectId)?.roles ?? new Set<Role>();
+  const overviewRoles = [...projectRoles].filter((role): role is Extract<Role, 'PROJECT_MANAGER' | 'COORDINATOR' | 'QC'> =>
+    role === 'PROJECT_MANAGER' || role === 'COORDINATOR' || role === 'QC');
+  if (overviewRoles.length === 0 && ctx.actingRole && ['PROJECT_MANAGER', 'COORDINATOR', 'QC'].includes(ctx.actingRole)) {
+    overviewRoles.push(ctx.actingRole as Extract<Role, 'PROJECT_MANAGER' | 'COORDINATOR' | 'QC'>);
+  }
+  const isManager = overviewRoles.includes('PROJECT_MANAGER');
+  const hasCoordinator = overviewRoles.includes('COORDINATOR');
+  const coordinatorScoped = hasCoordinator && !isManager && params.myAreasOnly !== false;
   const coordinatorAreaIds = coordinatorScoped
+    ? [...(ctx.projects.get(params.projectId)?.areaIds ?? [])]
+    : null;
+  const coordinatorActionAreaIds = hasCoordinator
     ? [...(ctx.projects.get(params.projectId)?.areaIds ?? [])]
     : null;
   const baseTaskFilter: TaskFilter = {
@@ -187,13 +200,17 @@ export const OVERVIEW = (async (ctx, params) => {
     makeFirstPassQuery(params, coordinatorAreaIds, passedConclusion).executeTakeFirstOrThrow(),
     makeTaskHealthQuery(params, coordinatorAreaIds),
     makeBlockingIssueQuery(params, coordinatorAreaIds),
-    makeActionCandidateQuery(ctx.actingRole, ctx.channel, ctx.accountId, params, coordinatorAreaIds),
+    Promise.all(overviewRoles.map(async (role) => {
+      const roleAreaIds = role === 'COORDINATOR' ? coordinatorActionAreaIds : null;
+      const result = await makeActionCandidateQuery(role, ctx.channel, ctx.accountId, params, roleAreaIds);
+      return result.rows.map((row): RoleActionCandidateRow => ({ ...row, role }));
+    })),
     makeCrewMetricQuery(params, coordinatorAreaIds),
     makeQualityQuery(params, coordinatorAreaIds, week),
   ]);
   const healthRows = healthResult.rows;
   const blockingIssueRows = blockingIssueResult.rows;
-  const actionRows = actionResult.rows;
+  const actionRows = actionResult.flat();
   const crewRows = crewResult.rows;
   const qualityRows = qualityResult.rows;
   const healthTasks = healthRows.map((row) => makeHealthTask(row, baseTaskFilter));
@@ -276,9 +293,10 @@ export const OVERVIEW = (async (ctx, params) => {
   const inProgressTasks = healthTasks.filter((task) => IN_PROGRESS_STATUSES.includes(task.status as TaskStatus));
   const suspendedTasks = healthTasks.filter((task) => task.status === STATUS_SUSPENDED);
   const actions = groupActions(actionRows, params.projectId);
-  if (ctx.actingRole === 'COORDINATOR') {
-    const unknownRows = healthTasks.filter((task) => task.reason?.type === 'UNKNOWN');
-    if (unknownRows.length > 0) actions.push(makeTaskAction('UNKNOWN_REASON', unknownRows, params.projectId));
+  if (hasCoordinator) {
+    const unknownRows = healthTasks.filter((task) => task.reason?.type === 'UNKNOWN'
+      && (coordinatorActionAreaIds === null || coordinatorActionAreaIds.includes(task.areaId)));
+    if (unknownRows.length > 0) actions.push(makeTaskAction('UNKNOWN_REASON', unknownRows, params.projectId, 'COORDINATOR'));
   }
   const activeDays = getVietnameseToday();
   const upcomingTasks = healthTasks.filter((task) => {
@@ -753,7 +771,7 @@ function makeActionCandidateQuery(role: string | undefined, channel: Channel, ac
                           WHERE active_assignment.task_id = task.id AND active_assignment.revoked_at IS NULL)
     `);
   }
-  if (role === 'QC' && channel === 'MOBILE') {
+  if (role === 'QC') {
     candidates.push(sql<ActionCandidateRow>`
       SELECT CASE request.request_type WHEN ${INSPECTION_REQUEST_TYPES[0]} THEN 'INSPECTION_PRE'
                                       WHEN ${INSPECTION_REQUEST_TYPES[1]} THEN 'INSPECTION_POST' ELSE 'INSPECTION_RECHECK' END AS type,
@@ -763,14 +781,17 @@ function makeActionCandidateQuery(role: string | undefined, channel: Channel, ac
              request.queued_at < now() - make_interval(hours => threshold.inspection_wait_hours) AS "overThreshold"
         FROM inspection_request request JOIN task ON task.id = request.task_id
         JOIN project_threshold threshold ON threshold.project_id = task.project_id
-       WHERE task.project_id = ${projectId} AND request.status = ${INSPECTION_REQUEST_STATUSES[0]}
-      UNION ALL
-      SELECT 'ISSUE_TO_CONFIRM', 'issue', issue.id::text, task.id::text, task.code, task.name,
-             round(extract(epoch FROM now() - issue.resolved_at) / 3600, 1), false
-        FROM issue JOIN task ON task.id = issue.task_id
-       WHERE task.project_id = ${projectId} AND issue.status = ${ISSUE_STATUSES[2]}
-         AND issue.reporter_id = ${account}
+       WHERE task.project_id = ${projectId} AND request.status = ${INSPECTION_REQUEST_STATUSES[0]} ${scoped}
     `);
+    if (channel === 'MOBILE') {
+      candidates.push(sql<ActionCandidateRow>`
+        SELECT 'ISSUE_TO_CONFIRM', 'issue', issue.id::text, task.id::text, task.code, task.name,
+               round(extract(epoch FROM now() - issue.resolved_at) / 3600, 1), false
+          FROM issue JOIN task ON task.id = issue.task_id
+         WHERE task.project_id = ${projectId} AND issue.status = ${ISSUE_STATUSES[2]}
+           AND issue.reporter_id = ${account}
+      `);
+    }
   }
   if (candidates.length === 0) return sql<ActionCandidateRow>`SELECT NULL::text AS type, NULL::text AS "objectType", NULL::text AS "objectId", NULL::text AS "taskId", NULL::text AS code, NULL::text AS name, NULL::numeric AS "waitingHours", false AS "overThreshold" WHERE false`.execute(db);
   return sql<ActionCandidateRow>`SELECT * FROM (${sql.join(candidates, sql` UNION ALL `)}) action_items
@@ -785,11 +806,15 @@ function taskScope(params: QueryParsed<'OVERVIEW'>, areaIds: number[] | null, ta
   return conditions.length === 0 ? sql`` : sql`AND ${sql.join(conditions, sql` AND `)}`;
 }
 
-function groupActions(rows: ActionCandidateRow[], projectId: number) {
-  const groups = new Map<string, ActionCandidateRow[]>();
-  for (const row of rows) groups.set(row.type, [...(groups.get(row.type) ?? []), row]);
-  return [...groups.entries()].map(([type, items]) => {
+function groupActions(rows: RoleActionCandidateRow[], projectId: number) {
+  const groups = new Map<string, RoleActionCandidateRow[]>();
+  for (const row of rows) {
+    const key = `${row.role}:${row.type}`;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups.entries()].map(([, items]) => {
     const oldest = items[0]!;
+    const type = oldest.type;
     const filter: Record<string, unknown> = { projectId };
     const objectIds = items.map((item) => Number(item.objectId));
     const taskIds = items.flatMap((item) => item.taskId === null ? [] : [Number(item.taskId)]);
@@ -799,6 +824,7 @@ function groupActions(rows: ActionCandidateRow[], projectId: number) {
     else if (oldest.objectType === 'catalogVersion') filter.catalogVersionIds = objectIds;
     if (taskIds.length > 0 && oldest.objectType === 'task') filter.ids = taskIds.join(',');
     return {
+      role: oldest.role,
       type,
       count: items.length,
       oldest: oldest.taskId === null ? null : {
@@ -815,13 +841,14 @@ function groupActions(rows: ActionCandidateRow[], projectId: number) {
       - Number((left.oldest as { waitHours: number | null } | null)?.waitHours ?? 0));
 }
 
-function makeTaskAction(type: string, tasks: ReturnType<typeof makeHealthTask>[], projectId: number) {
+function makeTaskAction(type: string, tasks: ReturnType<typeof makeHealthTask>[], projectId: number, role: Role) {
   const orderedTasks = [...tasks].sort(compareTaskSeverity);
   const oldest = orderedTasks[0]!;
   const waitHours = oldest.progressLabel === 'OVERDUE'
     ? Math.max(0, dayDifference(oldest.effectiveDueDate, getVietnameseToday()) * 24)
     : oldest.lateStart ? Math.max(0, dayDifference(oldest.plannedStartDate, getVietnameseToday()) * 24) : null;
   return {
+    role,
     type,
     count: tasks.length,
     oldest: { taskId: oldest.taskId, code: oldest.code, name: oldest.name, waitHours },
@@ -875,8 +902,8 @@ function buildAreaGrid(
         return {
           workTypeId: column.workTypeId,
           taskCount: cellTasks.length,
-          tasks: cellTasks.map((task) => ({ taskId: task.taskId, code: task.code, name: task.name, status: task.status, progressLabel: task.progressLabel })),
-          heaviest: ordered[0] ? { taskId: ordered[0].taskId, code: ordered[0].code, name: ordered[0].name, status: ordered[0].status, progressLabel: ordered[0].progressLabel } : null,
+          tasks: cellTasks.map((task) => ({ taskId: task.taskId, code: task.code, name: task.name, status: task.status, progressLabel: task.progressLabel, actualPercent: task.actualPercent })),
+          heaviest: ordered[0] ? { taskId: ordered[0].taskId, code: ordered[0].code, name: ordered[0].name, status: ordered[0].status, progressLabel: ordered[0].progressLabel, actualPercent: ordered[0].actualPercent } : null,
           filter: { projectId, areaId, workTypeId: column.workTypeId, ids: cellTasks.map((task) => task.taskId).join(',') },
         };
       }),

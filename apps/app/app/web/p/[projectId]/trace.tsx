@@ -99,6 +99,7 @@ export default function TraceTaskScreen() {
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
   const { width } = useWindowDimensions();
   const compact = width < 1080;
+  const reportCompact = width < 1360;
   const { me, token } = useSession();
   const project = me?.projects.find((item) => item.id === projectId);
   const canView = Boolean(project?.roles.some((role) => ['PROJECT_MANAGER', 'COORDINATOR', 'QC'].includes(role))) && me?.channel === 'WEB';
@@ -197,10 +198,9 @@ export default function TraceTaskScreen() {
     <ScrollView contentContainerStyle={styles.page}>
       <View style={[styles.heading, reportMode && styles.headingReport, compact && styles.headingCompact]}>
         <Text style={styles.title}>{reportMode ? `${reportTitle} (${fmtNumber(trackingTotal)})` : 'Truy vết Công việc'}</Text>
-        <View style={styles.headingActions}>
-          {reportMode ? null : <Button kind="secondary" size="compact" label="Mở chi tiết Công việc" disabled={!task} onPress={openTaskDetail} />}
-          <Button kind="secondary" size="compact" label="Xuất Excel" disabled />
-        </View>
+        {!reportMode ? <View style={styles.headingActions}>
+          <Button kind="secondary" size="compact" label="Mở chi tiết Công việc" disabled={!task} onPress={openTaskDetail} />
+        </View> : null}
       </View>
 
       {reportSubtitle ? <Text style={styles.reportSubtitle}>{reportSubtitle}</Text> : null}
@@ -226,8 +226,8 @@ export default function TraceTaskScreen() {
 
       {selectedTaskId !== null && taskQuery.isLoading && !task ? <View style={styles.loading}><ActivityIndicator color={color.primary} /><Text style={styles.meta}>Đang tải hồ sơ truy vết…</Text></View> : null}
       {reportMode ? (
-          <View style={[styles.reportColumns, compact && styles.contentColumnsCompact]}>
-            <View style={[styles.reportTaskList, compact && styles.reportTaskListCompact]}>
+          <View style={[styles.reportColumns, reportCompact && styles.contentColumnsCompact]}>
+            <View style={[styles.reportTaskList, reportCompact && styles.reportTaskListCompact]}>
               {trackingQuery.isLoading && tasks.length === 0
                 ? <View style={styles.panelLoading}><ActivityIndicator color={color.primary} /><Text style={styles.meta}>Đang tải danh sách Công việc…</Text></View>
                 : <DataTable
@@ -253,7 +253,7 @@ export default function TraceTaskScreen() {
                 </Pressable>
               </View>
             </View>
-            <View style={[styles.panel, styles.reportTimelinePanel, compact && styles.panelCompact]}>
+            <View style={[styles.panel, styles.reportTimelinePanel, reportCompact && styles.panelCompact]}>
               <Text style={styles.panelTitle}>{`Dòng thời gian${task ? ` · ${task.code}` : ''}`}</Text>
               {task ? <>
                 {timelineQuery.isLoading ? <View style={styles.panelLoading}><ActivityIndicator color={color.primary} /><Text style={styles.meta}>Đang tải hoạt động…</Text></View> : null}
@@ -617,10 +617,10 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12 },
   headingReport: { minHeight: 36 },
   reportSubtitle: { color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
-  reportColumns: { width: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
+  reportColumns: { width: '100%', flexDirection: 'row', alignItems: 'stretch', gap: 24 },
   reportTaskList: { width: 600, flexGrow: 0, flexShrink: 0, overflow: 'hidden', borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF' },
   reportTaskListCompact: { width: '100%', flexShrink: 1 },
-  reportTimelinePanel: { width: 528, minHeight: 400, flexGrow: 0, flexShrink: 1 },
+  reportTimelinePanel: { flex: 1, minWidth: 0, minHeight: 400 },
   reportCellText: { color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   pagination: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 16, paddingHorizontal: 12, borderTopWidth: 1, borderColor: '#D4D4D4' },
   paginationText: { color: '#5C5C5C', fontFamily: font.family, fontSize: 13, lineHeight: 20 },

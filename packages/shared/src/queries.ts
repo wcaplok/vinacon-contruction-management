@@ -225,7 +225,7 @@ export const QUERIES = {
     path: '/projects/:projectId/overview',
     actors: STAFF,
     params: z.object({ projectId: id, sectionId: z.coerce.number().int().optional(), areaId: z.coerce.number().int().optional(), myAreasOnly: z.coerce.boolean().optional() }),
-      returns: 'Các số liệu cũ kèm strip, actions, behindTasks/readyForInspection, upcoming, areaGrid, quantities, crews, quality; mọi số liệu có bộ lọc drill-down (GD-10, #140)',
+      returns: 'Các số liệu cũ kèm strip, actions[{role, type, count, oldest, overThreshold, filter}], behindTasks/readyForInspection, upcoming, areaGrid, quantities, crews, quality; actions gộp theo từng vai trò đang có; mọi số liệu có bộ lọc drill-down (GD-10, #140, #141)',
   }),
   REPORT_PROGRESS: def({ title: 'Báo cáo tiến độ', fr: ['FR-45'], path: '/projects/:projectId/reports/progress', actors: [{ ...PM, channels: W }, CO_W], params: z.object({ ...reportFilters, period: z.enum(['DAY', 'WEEK', 'MONTH']) }), returns: 'DAY: hoạt động trong ngày; WEEK/MONTH: số theo trạng thái, đúng hạn, trễ hạn, PPC từng tuần (ppc())' }),
   REPORT_QUALITY: def({ title: 'Báo cáo chất lượng', fr: ['FR-46'], path: '/projects/:projectId/reports/quality', actors: [{ ...PM, channels: W }, CO_W, QC_W], params: z.object({ ...reportFilters, timing: z.enum(POINT_TIMINGS).optional() }), returns: '{ byCrew[], byWorkType[], waitHours: { avg, max }, failures[{ inspectionId, taskCode, pointName, criterion, defect, crewCode, externalCause }], weekly[] }' }),

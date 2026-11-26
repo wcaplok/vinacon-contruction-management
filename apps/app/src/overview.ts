@@ -113,6 +113,7 @@ export const overviewSchema = z.object({
     suspended: z.object({ count: z.number(), taskIds: idList, filter: drilldownFilter }),
   }).optional(),
   actions: z.array(z.object({
+    role: z.enum(['PROJECT_MANAGER', 'COORDINATOR', 'QC']).optional(),
     type: z.string(),
     count: z.number(),
     oldest: z.object({ taskId: z.number(), code: z.string().nullable(), name: z.string().nullable(), waitHours: z.number().nullable() }).nullable(),
@@ -129,8 +130,8 @@ export const overviewSchema = z.object({
       done: z.object({ constructed: z.number(), passed: z.number(), completed: z.number(), total: z.number() }),
       cells: z.array(z.object({
         workTypeId: z.number(), taskCount: z.number(),
-        tasks: z.array(z.object({ taskId: z.number(), code: z.string(), name: z.string(), status: z.string(), progressLabel: z.string() })),
-        heaviest: z.object({ taskId: z.number(), code: z.string(), name: z.string(), status: z.string(), progressLabel: z.string() }).nullable(),
+        tasks: z.array(z.object({ taskId: z.number(), code: z.string(), name: z.string(), status: z.string(), progressLabel: z.string(), actualPercent: z.number().nullable().optional() })),
+        heaviest: z.object({ taskId: z.number(), code: z.string(), name: z.string(), status: z.string(), progressLabel: z.string(), actualPercent: z.number().nullable().optional() }).nullable(),
         filter: drilldownFilter,
       })),
     })),

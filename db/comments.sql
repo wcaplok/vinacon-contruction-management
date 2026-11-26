@@ -175,6 +175,7 @@ COMMENT ON COLUMN inspection.conclusion IS 'Kết luận: PASS Đạt, FAIL Khô
 COMMENT ON COLUMN inspection.remark IS 'Nhận xét';
 COMMENT ON COLUMN inspection.previous_inspection_id IS 'Lần kiểm trước của cùng mốc trong cùng Công việc; hệ thống tự gắn';
 COMMENT ON COLUMN inspection.apply_status IS 'Cách áp dụng vào trạng thái Công việc khi máy chủ nhận: APPLIED áp dụng ngay, HELD giữ để áp dụng khi Tiếp tục, NOT_APPLIED không áp dụng được (FR-53). Không đổi sau khi ghi; HELD đã áp dụng nhận biết qua task_status_history.inspection_id';
+COMMENT ON COLUMN project_threshold.stale_progress_days IS 'Số ngày không có cập nhật tiến độ đã áp dụng trước khi đánh dấu Lâu chưa cập nhật (issue #140).';
 COMMENT ON COLUMN inspection.client_uuid IS 'Mã gửi từ máy, duy nhất; máy chủ dùng để không tạo bản trùng khi gửi lại (FR-53)';
 
 COMMENT ON TABLE inspection_criterion IS 'Tiêu chí kiểm (DATA-14, kho D4). Tiêu chí QC chấm ở một mốc.';

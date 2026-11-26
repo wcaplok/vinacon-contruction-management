@@ -6,7 +6,7 @@
 |---|---|---|
 | `db/migrations/001_schema.sql` | Thiết kế CSDL gốc: 32 thực thể (DATA-01–DATA-32) thành 33 bảng, trigger, hàm, khung nhìn, quyền | Không |
 | `db/migrations/002_truoc_lap_trinh.sql` | 19 điểm sửa trước khi lập trình (M00–M19), xem mục 2 | Không (sửa tiếp thì viết migration mới) |
-| `db/migrations/003_*.sql`, `004_quan_ly_danh_muc_nghe.sql` | Migration tăng dần sau thiết kế gốc | Có, chỉ thêm thay đổi; áp dụng bằng tài khoản chủ sở hữu |
+| `db/migrations/003_*.sql`–`005_tong_quan_tien_do.sql` | Migration tăng dần sau thiết kế gốc | Có, chỉ thêm thay đổi; áp dụng bằng tài khoản chủ sở hữu |
 | `db/seed.sql` | Dữ liệu mẫu dự án NXA (đặc tả giao diện 9.3); mật khẩu mọi tài khoản `Vinacon2026` | Thêm dữ liệu thử được |
 | `db/comments.sql` | Chú thích từng bảng, cột | Cập nhật khi có migration mới |
 | `db/test.sql`, `db/test_002.sql` | 77 tình huống kiểm chứng luật và quyền ở CSDL; phải đạt 77/77 | Thêm tình huống được |
@@ -356,4 +356,4 @@ CREATE ROLE vinacon_api LOGIN PASSWORD '<mật khẩu>' IN ROLE vinacon_app;
 ALTER ROLE vinacon_api SET search_path = vinacon;
 ```
 
-Chạy migration bằng tài khoản chủ sở hữu CSDL, không bằng `vinacon_api`. Migration `004_quan_ly_danh_muc_nghe.sql` cấp riêng quyền `DELETE` trên `trade`; quyền quản lý danh mục vẫn bị giới hạn ở các lệnh API dành cho Quản trị viên trên Web.
+Chạy migration bằng tài khoản chủ sở hữu CSDL, không bằng `vinacon_api`. Migration `004_quan_ly_danh_muc_nghe.sql` cấp riêng quyền `DELETE` trên `trade`; quyền quản lý danh mục vẫn bị giới hạn ở các lệnh API dành cho Quản trị viên trên Web. Migration `005_tong_quan_tien_do.sql` thêm ngưỡng `stale_progress_days` và view `v_task_health` dùng chung cho Tổng quan và Theo dõi Công việc.

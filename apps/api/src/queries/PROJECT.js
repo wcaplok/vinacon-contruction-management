@@ -1,5 +1,6 @@
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
+import { sql } from 'kysely';
 export const PROJECT = async (ctx, params) => {
     const project = await db.selectFrom('project').selectAll().where('id', '=', String(params.projectId)).executeTakeFirst();
     if (!project)
@@ -7,6 +8,13 @@ export const PROJECT = async (ctx, params) => {
     const thresholds = await db.selectFrom('project_threshold').selectAll().where('project_id', '=', project.id).executeTakeFirst();
     if (!thresholds)
         throw new ApiError('NOT_FOUND', 'Không tìm thấy ngưỡng của dự án');
+    const staleSettings = await sql `
+    SELECT stale_progress_days AS "staleProgressDays"
+      FROM project_threshold WHERE project_id = ${String(project.id)}
+  `.execute(db);
+    const staleProgressDays = staleSettings.rows[0]?.staleProgressDays;
+    if (staleProgressDays === undefined)
+        throw new ApiError('NOT_FOUND', 'Không tìm thấy ngưỡng cập nhật tiến độ của dự án');
     const managers = await db
         .selectFrom('project_member as member')
         .innerJoin('account as account', 'account.id', 'member.account_id')
@@ -59,6 +67,7 @@ export const PROJECT = async (ctx, params) => {
             reviewWaitHours: thresholds.review_wait_hours,
             inspectionWaitHours: thresholds.inspection_wait_hours,
             consecutiveFailLimit: thresholds.consecutive_fail_limit,
+            staleProgressDays,
             updatedAt: thresholds.updated_at.toISOString(),
         },
         allowedProjectActions,

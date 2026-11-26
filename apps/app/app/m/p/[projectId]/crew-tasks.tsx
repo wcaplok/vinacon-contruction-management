@@ -4,9 +4,10 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { CREW_TASK_GROUP_LABEL, CREW_TASK_GROUP_STATUSES, CREW_TASK_GROUPS, PROCESSED_TASK_STATUSES, SCREENS, TASK_LIST_VIEW_LABEL, TASK_STATUSES, TASK_STATUS_LABEL, blockerSchema, listViewCountsSchema, taskCardSchema, taskDetailSchema, type Blocker, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
+import { CREW_TASK_GROUP_LABEL, CREW_TASK_GROUP_STATUSES, CREW_TASK_GROUPS, PROCESSED_TASK_STATUSES, SCREENS, TASK_LIST_VIEW_LABEL, TASK_STATUSES, TASK_STATUS_LABEL, WARNING_LABEL, blockerSchema, listViewCountsSchema, taskCardSchema, taskDetailSchema, type Blocker, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
 import { ApiClientError } from '../../../../src/api/client';
 import { buildQueryOptions, useCmd, useQ } from '../../../../src/api/hooks';
+import { fmtNumber } from '../../../../src/format';
 import { hasRequestableExceptionItem, noEligibleExceptionMessage } from '../../../../src/exception-eligibility';
 import { useSession } from '../../../../src/session';
 import { queueTaskReportDone } from '../../../../src/offline/task-report-done';
@@ -23,6 +24,7 @@ import { useRetainedListView } from '../../../../src/api/use-retained-list-view'
 const SCREEN = SCREENS.find((screen) => screen.code === 'MH-M01');
 const crewTaskGroups = CREW_TASK_GROUPS.map((group) => ({ group, statuses: CREW_TASK_GROUP_STATUSES[group] }));
 const crewTaskListSchema = z.object({ items: taskCardSchema.array(), total: z.number(), viewCounts: listViewCountsSchema });
+type UrgentFilter = TaskStatus | 'DUE_SOON';
 
 export default function CrewTasksScreen() {
   const { projectId: rawProjectId } = useLocalSearchParams<{ projectId: string }>();
@@ -30,6 +32,7 @@ export default function CrewTasksScreen() {
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
   const { me, token } = useSession();
   const [selectedStatus, setSelectedStatus] = useState<TaskStatus | null>(null);
+  const [urgentFilter, setUrgentFilter] = useState<UrgentFilter | null>(null);
   const [view, setView] = useRetainedListView(`vinacon:list-view:crew-tasks:${projectId}:${me?.accountId ?? 0}`);
   const [selectedTask, setSelectedTask] = useState<TaskCardDto | null>(null);
   const [reportTask, setReportTask] = useState<TaskCardDto | null>(null);
@@ -41,14 +44,51 @@ export default function CrewTasksScreen() {
   const netInfo = useNetInfo();
   const queryClient = useQueryClient();
   const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
-  const params = { projectId, view, ...(selectedStatus ? { status: selectedStatus } : {}) };
+  const params = { projectId, view: 'ALL' as const };
   const tasksQuery = useQ('MY_CREW_TASKS', params, { enabled: validProjectId });
   const accept = useCmd('TASK_ACCEPT', { invalidate: ['MY_CREW_TASKS', 'TASK'] });
   const start = useCmd('TASK_START', { invalidate: ['MY_CREW_TASKS', 'TASK', 'TASK_START_BLOCKERS'] });
   const withdrawDone = useCmd('TASK_WITHDRAW_DONE', { invalidate: ['MY_CREW_TASKS', 'TASK'] });
   const parsedTasks = crewTaskListSchema.safeParse(tasksQuery.data);
-  const tasks = parsedTasks.success ? parsedTasks.data.items : [];
+  const allTasks = parsedTasks.success ? parsedTasks.data.items : [];
   const viewCounts = parsedTasks.success ? parsedTasks.data.viewCounts : { open: 0, processed: 0, total: 0 };
+  const summaryTaskStatuses = {
+    rework: CREW_TASK_GROUP_STATUSES.NEEDS_FIX[0],
+    awaitingAcceptance: CREW_TASK_GROUP_STATUSES.NEEDS_ACCEPTANCE[0],
+    needsCrewReport: CREW_TASK_GROUP_STATUSES.NEEDS_REPORT[0],
+  };
+  const urgentTasks = allTasks.filter((task) => !PROCESSED_TASK_STATUSES.some((status) => status === task.status));
+  const summaryItems: Array<{ key: UrgentFilter; label: string; count: number }> = [
+    {
+      key: summaryTaskStatuses.rework,
+      label: TASK_STATUS_LABEL[summaryTaskStatuses.rework],
+      count: urgentTasks.filter((task) => task.status === summaryTaskStatuses.rework).length,
+    },
+    {
+      key: 'DUE_SOON',
+      label: WARNING_LABEL.DUE_SOON,
+      count: urgentTasks.filter((task) => task.warnings.dueSoon).length,
+    },
+    {
+      key: summaryTaskStatuses.awaitingAcceptance,
+      label: 'Chờ tiếp nhận',
+      count: urgentTasks.filter((task) => task.status === summaryTaskStatuses.awaitingAcceptance).length,
+    },
+    {
+      key: summaryTaskStatuses.needsCrewReport,
+      label: 'Cần gửi báo cáo cấp Tổ',
+      count: urgentTasks.filter((task) => task.status === summaryTaskStatuses.needsCrewReport).length,
+    },
+  ];
+  const hasUrgentTasks = summaryItems.some((item) => item.count > 0);
+  const tasksInView = allTasks.filter((task) => view === 'ALL'
+    || (view === 'PROCESSED' && PROCESSED_TASK_STATUSES.some((status) => status === task.status))
+    || (view === 'OPEN' && !PROCESSED_TASK_STATUSES.some((status) => status === task.status)));
+  const tasks = tasksInView.filter((task) => urgentFilter === 'DUE_SOON'
+    ? task.warnings.dueSoon
+    : urgentFilter !== null
+      ? task.status === urgentFilter
+      : selectedStatus === null || task.status === selectedStatus);
   const processedTasks = tasks.filter((task) => PROCESSED_TASK_STATUSES.some((status) => status === task.status));
   const renderedGroups = view === 'PROCESSED'
     ? (processedTasks.length ? [{ key: 'PROCESSED', title: TASK_LIST_VIEW_LABEL.PROCESSED, rows: processedTasks, muted: true }] : [])
@@ -63,6 +103,13 @@ export default function CrewTasksScreen() {
         key: 'PROCESSED', title: TASK_LIST_VIEW_LABEL.PROCESSED, rows: processedTasks, muted: true,
       }] : []),
     ];
+
+  function toggleUrgentFilter(filter: UrgentFilter) {
+    const next = urgentFilter === filter ? null : filter;
+    setUrgentFilter(next);
+    setSelectedStatus(null);
+    if (next !== null) setView('OPEN');
+  }
 
   async function confirmAcceptance() {
     if (!selectedTask) return;
@@ -211,15 +258,29 @@ export default function CrewTasksScreen() {
     <View style={styles.page}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{SCREEN.name}</Text>
-        <RetainedListTabs value={view} counts={viewCounts} onChange={setView} taskLabels />
+        {hasUrgentTasks ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.urgentSummary}>
+          {summaryItems.filter((item) => item.count > 0).map((item) => (
+            <Pressable
+              key={item.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: urgentFilter === item.key }}
+              onPress={() => toggleUrgentFilter(item.key)}
+              style={[styles.urgentCard, urgentFilter === item.key && styles.urgentCardActive]}
+            >
+              <Text style={[styles.urgentCount, urgentFilter === item.key && styles.urgentTextActive]}>{fmtNumber(item.count)}</Text>
+              <Text style={[styles.urgentLabel, urgentFilter === item.key && styles.urgentTextActive]}>{item.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView> : parsedTasks.success ? <Text style={styles.noUrgent}>Tổ không có việc gấp</Text> : null}
+        <RetainedListTabs value={view} counts={viewCounts} onChange={(next) => { setView(next); setUrgentFilter(null); setSelectedStatus(null); }} taskLabels />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-          <FilterChip label="Tất cả" active={selectedStatus === null} onPress={() => setSelectedStatus(null)} />
+          <FilterChip label="Tất cả" active={selectedStatus === null && urgentFilter === null} onPress={() => { setSelectedStatus(null); setUrgentFilter(null); }} />
           {TASK_STATUSES.filter((status) => status !== 'UNASSIGNED').map((status) => (
             <FilterChip
               key={status}
               label={TASK_STATUS_LABEL[status]}
-              active={selectedStatus === status}
-              onPress={() => setSelectedStatus(status)}
+              active={selectedStatus === status && urgentFilter === null}
+              onPress={() => { setUrgentFilter(null); setSelectedStatus(status); }}
             />
           ))}
         </ScrollView>
@@ -365,6 +426,13 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.bgMuted },
   content: { gap: 16, padding: 16, paddingBottom: 28 },
   title: { color: color.text, fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '700' },
+  urgentSummary: { gap: 8, paddingRight: 16 },
+  urgentCard: { width: 140, minHeight: 72, justifyContent: 'center', gap: 2, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: color.border, borderRadius: 12, backgroundColor: color.bg },
+  urgentCardActive: { borderColor: color.primary, backgroundColor: color.primaryLight },
+  urgentCount: { color: color.primary, fontFamily: font.family, fontSize: 20, lineHeight: 26, fontWeight: '700' },
+  urgentLabel: { color: color.textMuted, fontFamily: font.family, fontSize: 16, lineHeight: 22 },
+  urgentTextActive: { color: color.primary },
+  noUrgent: { color: '#166534', fontFamily: font.family, fontSize: 16, lineHeight: 24, padding: 12, borderRadius: 10, backgroundColor: '#DCFCE7' },
   filters: { gap: 8, paddingRight: 16 },
   filter: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: color.border, borderRadius: 24, backgroundColor: color.bg },
   filterActive: { borderColor: color.primary, backgroundColor: color.primaryLight },

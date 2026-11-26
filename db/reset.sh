@@ -21,7 +21,7 @@ else
   psql_owner() { docker compose exec -T db psql -U "$OWNER_USER" -d "$DB" -v ON_ERROR_STOP=1 -q "$@"; }
 fi
 
-for f in migrations/001_schema.sql migrations/002_truoc_lap_trinh.sql migrations/003_nguong_sap_den_han_theo_cong_viec.sql migrations/004_quan_ly_danh_muc_nghe.sql migrations/005_tong_quan_tien_do.sql seed.sql comments.sql; do
+for f in migrations/001_schema.sql migrations/002_truoc_lap_trinh.sql migrations/003_nguong_sap_den_han_theo_cong_viec.sql migrations/004_quan_ly_danh_muc_nghe.sql migrations/005_tong_quan_tien_do.sql migrations/006_quyen_doc_v_task_health.sql seed.sql comments.sql; do
   echo "→ $f"
   if command -v psql >/dev/null 2>&1; then
     psql_owner -o /dev/null -f "$f"

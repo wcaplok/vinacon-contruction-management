@@ -2,28 +2,32 @@
 import { useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
-  PROGRESS_STEP_LABEL,
   PROCESSED_TASK_STATUSES,
   SCREENS,
   TASK_STATUS_LABEL,
   TASK_STATUSES,
+  TASK_TRACKING_REASON_FILTERS,
+  TASK_TRACKING_REASON_FILTER_LABEL,
   listViewCountsSchema,
   WARNING_LABEL,
   taskCardSchema,
   type TaskCardDto,
   type TaskStatus,
+  type TaskTrackingReasonFilter,
 } from '@vinacon/shared';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
 import { useQ } from '../../../../../src/api/hooks';
 import { useSession } from '../../../../../src/session';
-import { fmtDate, fmtDue, fmtQty } from '../../../../../src/format';
+import { fmtDate, fmtDue, fmtNumber } from '../../../../../src/format';
+import { formatTaskHealthReason } from '../../../../../src/task-health';
 import { Button } from '../../../../../src/ui/Button';
 import { DataTable, type DataColumn } from '../../../../../src/ui/DataTable';
 import { DateField } from '../../../../../src/ui/DateField';
 import { SelectField, type SelectOption } from '../../../../../src/ui/SelectField';
 import { TaskStatusChip } from '../../../../../src/ui/TaskStatusChip';
 import { WarningChips } from '../../../../../src/ui/WarningChips';
+import { TaskProgress } from '../../../../../src/ui/TaskProgress';
 import { RetainedListTabs, ProcessedTaskSearchHint } from '../../../../../src/ui/RetainedListTabs';
 import { useRetainedListView } from '../../../../../src/api/use-retained-list-view';
 import { useBrowserTaskSort } from '../../../../../src/ui/use-browser-task-sort';
@@ -50,6 +54,7 @@ type Filters = {
   crewId: string;
   status: TaskStatus | '';
   warning: WarningFilter | '';
+  reason: TaskTrackingReasonFilter | '';
   from: string;
   to: string;
   q: string;
@@ -57,7 +62,7 @@ type Filters = {
 };
 
 const initialFilters: Filters = {
-  sectionId: '', areaId: '', workTypeId: '', crewId: '', status: '', warning: '', from: '', to: '', q: '', myAreasOnly: true,
+  sectionId: '', areaId: '', workTypeId: '', crewId: '', status: '', warning: '', reason: '', from: '', to: '', q: '', myAreasOnly: true,
 };
 const pageSize = 20;
 const assignedAreasOption = { value: 'ASSIGNED_AREAS', label: 'Khu vực phụ trách' };
@@ -71,6 +76,7 @@ export default function TaskTrackingScreen() {
     crewId: crewIdParam,
     status: statusParam,
     warning: warningParam,
+    reason: reasonParam,
     from: fromParam,
     to: toParam,
     q: queryParam,
@@ -84,6 +90,7 @@ export default function TaskTrackingScreen() {
     crewId?: SearchParam;
     status?: SearchParam;
     warning?: SearchParam;
+    reason?: SearchParam;
     from?: SearchParam;
     to?: SearchParam;
     q?: SearchParam;
@@ -113,6 +120,7 @@ export default function TaskTrackingScreen() {
     ...(filters.crewId ? { crewId: Number(filters.crewId) } : {}),
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.warning ? { warning: filters.warning } : {}),
+    ...(filters.reason ? { reason: filters.reason } : {}),
     ...(filters.from ? { from: filters.from } : {}),
     ...(filters.to ? { to: filters.to } : {}),
     ...(filters.q.trim() ? { q: filters.q.trim() } : {}),
@@ -165,6 +173,10 @@ export default function TaskTrackingScreen() {
     { value: '', label: 'Tất cả cảnh báo' },
     ...warningFilters.map((warning) => ({ value: warning, label: WARNING_LABEL[warning] })),
   ];
+  const reasonOptions: SelectOption[] = [
+    { value: '', label: 'Tất cả lý do' },
+    ...TASK_TRACKING_REASON_FILTERS.map((reason) => ({ value: reason, label: TASK_TRACKING_REASON_FILTER_LABEL[reason] })),
+  ];
 
   useEffect(() => {
     const sectionId = firstParam(sectionIdParam);
@@ -173,6 +185,7 @@ export default function TaskTrackingScreen() {
     const crewId = firstParam(crewIdParam);
     const status = firstParam(statusParam);
     const warning = firstParam(warningParam);
+    const reason = firstParam(reasonParam);
     const from = firstParam(fromParam);
     const to = firstParam(toParam);
     const myAreasOnly = firstParam(myAreasOnlyParam);
@@ -185,12 +198,13 @@ export default function TaskTrackingScreen() {
       crewId: positiveIdParam(crewId),
       status: TASK_STATUSES.find((value) => value === status) ?? '',
       warning: warningFilters.find((value) => value === warning) ?? '',
+      reason: TASK_TRACKING_REASON_FILTERS.find((value) => value === reason) ?? '',
       from: isoDateParam(from),
       to: isoDateParam(to),
       q: firstParam(queryParam) ?? '',
     });
     setPage(1);
-  }, [projectId, sectionIdParam, areaIdParam, workTypeIdParam, crewIdParam, statusParam, warningParam, fromParam, toParam, queryParam, myAreasOnlyParam]);
+  }, [projectId, sectionIdParam, areaIdParam, workTypeIdParam, crewIdParam, statusParam, warningParam, reasonParam, fromParam, toParam, queryParam, myAreasOnlyParam]);
 
   function updateFilter(key: keyof Filters, value: string | boolean) {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -218,14 +232,27 @@ export default function TaskTrackingScreen() {
     { key: 'status', label: 'Trạng thái', width: 250, sortValue: (row) => TASK_STATUSES.indexOf(row.status), render: (row) => <TaskStatusChip status={row.status} /> },
     { key: 'startDate', label: 'Ngày bắt đầu', width: 110, sortValue: (row) => row.plannedStartDate, render: (row) => <Text style={styles.cell}>{fmtDate(row.plannedStartDate)}</Text> },
     { key: 'due', label: 'Hạn', width: 110, sortValue: (row) => row.effectiveDueDate, render: (row) => <Text style={styles.cell}>{fmtDue(row)}</Text> },
-    { key: 'progress', label: 'Tiến độ', width: 140, render: (row) => <Text style={styles.cell}>{row.progressStep ? PROGRESS_STEP_LABEL[row.progressStep] : 'Chưa cập nhật'}{row.plannedQuantity !== null && row.unit ? ` · ${fmtQty(row.cumulativeQuantity, row.plannedQuantity, row.unit)}` : ''}</Text> },
+    { key: 'progress', label: 'Tiến độ', width: 240, render: (row) => <TaskProgress actualPercent={row.actualPercent ?? row.health?.actualPercent ?? null} plannedPercent={row.plannedPercent ?? row.health?.plannedPercent ?? null} progressLabel={row.progressLabel ?? row.health?.progressLabel} cumulativeQuantity={row.cumulativeQuantity} plannedQuantity={row.plannedQuantity} unit={row.unit} /> },
     {
-      key: 'warning', label: 'Cảnh báo', width: 182,
-      render: (row) => <WarningChips warnings={row.warnings} webLayout />,
+      key: 'warning', label: 'Cảnh báo và lý do', width: 280,
+      render: (row) => {
+        const reason = formatTaskHealthReason({
+          actualPercent: row.actualPercent ?? row.health?.actualPercent ?? null,
+          plannedPercent: row.plannedPercent ?? row.health?.plannedPercent ?? null,
+          progressLabel: row.progressLabel ?? row.health?.progressLabel ?? 'ON_TRACK',
+          reason: row.reason,
+          otherReasons: row.otherReasons,
+        });
+        return <View style={styles.warningCell}>
+          <WarningChips warnings={row.warnings} progressLabel={row.progressLabel ?? row.health?.progressLabel} lateStart={row.lateStart ?? row.health?.lateStart} webLayout />
+          {reason ? <Text numberOfLines={2} style={styles.reasonText}>{reason}</Text> : null}
+          {row.otherReasons && row.otherReasons.length > 0 ? <Text style={styles.otherReasons}>+{fmtNumber(row.otherReasons.length)} lý do khác</Text> : null}
+        </View>;
+      },
     },
   ];
 
-  const hasFilters = Boolean(filters.sectionId || filters.areaId || filters.workTypeId || filters.crewId || filters.status || filters.warning || filters.from || filters.to || filters.q.trim() || firstParam(idsParam));
+  const hasFilters = Boolean(filters.sectionId || filters.areaId || filters.workTypeId || filters.crewId || filters.status || filters.warning || filters.reason || filters.from || filters.to || filters.q.trim() || firstParam(idsParam));
   const error = trackingQuery.error ?? structureQuery.error ?? workTypesQuery.error ?? crewsQuery.error;
 
   return (
@@ -261,6 +288,7 @@ export default function TaskTrackingScreen() {
         </View>
         <View style={[styles.filterRow, narrow && styles.filterRowNarrow]}>
           <SelectField label="Cảnh báo" value={filters.warning} options={warningOptions} allOptionValue="" onChange={(value) => updateFilter('warning', value as WarningFilter | '')} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
+          <SelectField label="Lý do" value={filters.reason} options={reasonOptions} allOptionValue="" onChange={(value) => updateFilter('reason', value as TaskTrackingReasonFilter | '')} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
           <DateField label="Từ ngày" value={filters.from} onChangeText={(value) => updateFilter('from', value)} size="compact" style={[styles.dateControl, narrow && styles.dateControlNarrow]} />
           <DateField label="Đến ngày" value={filters.to} onChangeText={(value) => updateFilter('to', value)} size="compact" style={[styles.dateControl, narrow && styles.dateControlNarrow]} />
           <View style={[styles.searchGroup, narrow && styles.searchGroupNarrow]}>
@@ -278,7 +306,7 @@ export default function TaskTrackingScreen() {
             rows={rows}
             sorting={{ value: sort, onChange: (next) => { setSort(next); setPage(1); } }}
             serverSorted
-            tableWidth={1152}
+            tableWidth={1470}
             getRowKey={(row) => row.id}
             getRowOpacity={(row) => PROCESSED_TASK_STATUSES.some((status) => status === row.status) ? 0.55 : 1}
             onRowPress={(row) => router.push(`/web/p/${projectId}/tasks/${row.id}` as never)}
@@ -328,6 +356,9 @@ const styles = StyleSheet.create({
   tablePanel: { flex: 1, minWidth: 0, gap: 12 },
   cell: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   cellStrong: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  warningCell: { alignItems: 'flex-start', gap: 4 },
+  reasonText: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 16 },
+  otherReasons: { color: color.textMuted, fontFamily: font.family, fontSize: 12, lineHeight: 16 },
   pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 16, paddingVertical: 8 },
   pageSummary: { color: color.textMuted, fontFamily: font.family, fontSize: 14, lineHeight: 20 },
   pageControls: { flexDirection: 'row', alignItems: 'center', gap: 16 },

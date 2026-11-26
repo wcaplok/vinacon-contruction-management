@@ -19,8 +19,11 @@ import {
   POINT_TIMINGS,
   TASK_STATUSES,
   TASK_STATUS_LABEL,
+  type TaskHealthReasonType,
+  type TaskTrackingReasonFilter,
   type Channel,
   type ChecklistGroup,
+  type IssueCategory,
   type ProgressStep,
   type IssueLevel,
   type Role,
@@ -44,8 +47,8 @@ type TaskFilter = {
 type IssueFilter = { projectId: number; level?: IssueLevel; ids: string };
 type QueueFilter = { projectId: number; areaId?: number; requestIds: string };
 type HealthReason = {
-  type: string;
-  category?: string;
+  type: TaskHealthReasonType;
+  category?: IssueCategory;
   content?: string;
   openDays?: number;
   handlerName?: string | null;
@@ -84,7 +87,7 @@ type TaskHealthRow = {
   isStale: boolean;
   reworkCount: number;
   needsAttention: boolean;
-  blocker: { category: string; content: string; openDays: number; handlerName: string | null } | null;
+  blocker: { category: IssueCategory; content: string; openDays: number; handlerName: string | null } | null;
   exceptionPending: boolean;
   preInspectionPendingCount: number;
   predecessorPendingCount: number;
@@ -96,6 +99,7 @@ type TaskHealthRow = {
   isDueSoon: boolean;
   acceptanceOverdue: boolean;
   consecutiveFailReached: boolean;
+  inspectionWaitOverdue: boolean;
   requestPending: boolean;
 };
 type ActionCandidateRow = {
@@ -422,13 +426,16 @@ export const OVERVIEW = (async (ctx, params) => {
   }
 }) satisfies QueryHandler<'OVERVIEW'>;
 
-function makeTaskHealthQuery(params: QueryParsed<'OVERVIEW'>, areaIds: number[] | null) {
+function makeTaskHealthQuery(params: { projectId: number; sectionId?: number; areaId?: number }, areaIds: number[] | null, taskIds?: readonly string[]) {
   const conditions = [
     sql`health.project_id = ${String(params.projectId)}`,
     sql`health.status <> ${STATUS_CANCELLED}`,
   ];
   if (params.sectionId !== undefined) conditions.push(sql`area.section_id = ${String(params.sectionId)}`);
   if (params.areaId !== undefined) conditions.push(sql`health.area_id = ${String(params.areaId)}`);
+  if (taskIds !== undefined) conditions.push(taskIds.length === 0
+    ? sql`false`
+    : sql`health.task_id in (${sql.join(taskIds.map((id) => sql.val(id)))})`);
   if (areaIds !== null) conditions.push(areaIds.length === 0
     ? sql`false`
     : sql`health.area_id in (${sql.join(areaIds.map((id) => sql.val(String(id))))})`);
@@ -467,6 +474,7 @@ function makeTaskHealthQuery(params: QueryParsed<'OVERVIEW'>, areaIds: number[] 
            health.is_due_soon AS "isDueSoon",
            health.consecutive_fail_reached AS "consecutiveFailReached",
            health.acceptance_overdue AS "acceptanceOverdue",
+           tracking.inspection_wait_overdue AS "inspectionWaitOverdue",
            EXISTS (SELECT 1 FROM inspection_request request
                     JOIN inspection_point point ON point.id = request.inspection_point_id
                    WHERE request.task_id = health.task_id AND point.timing = ${POINT_TIMINGS[0]}
@@ -505,6 +513,7 @@ function makeTaskHealthQuery(params: QueryParsed<'OVERVIEW'>, areaIds: number[] 
            (SELECT max(p_update.recorded_at) FROM progress_update p_update
              WHERE p_update.task_id = health.task_id AND p_update.is_applied) AS "lastProgressAt"
       FROM v_task_health health
+      JOIN v_task_tracking tracking ON tracking.task_id = health.task_id
       JOIN area ON area.id = health.area_id
       JOIN project_section section ON section.id = area.section_id
       JOIN work_type ON work_type.id = health.work_type_id
@@ -659,6 +668,7 @@ function makeHealthTask(row: TaskHealthRow, base: TaskFilter) {
     isOverdue: row.isOverdue,
     isDueSoon: row.isDueSoon,
     consecutiveFailReached: row.consecutiveFailReached,
+    inspectionWaitOverdue: row.inspectionWaitOverdue,
     acceptanceOverdue: row.acceptanceOverdue,
     requestPending: row.requestPending,
     progressStep: row.progressStep,
@@ -667,6 +677,26 @@ function makeHealthTask(row: TaskHealthRow, base: TaskFilter) {
     unit: row.unit,
     filter: { ...base, ids: String(row.taskId) },
   };
+}
+
+/** Trả về cùng dữ liệu tiến độ và lý do mà MH-W21/MH-M16 dùng. */
+export async function loadTaskHealthForTracking(projectId: number, taskIds: readonly string[]) {
+  if (taskIds.length === 0) return new Map<string, ReturnType<typeof makeHealthTask>>();
+  const healthById = new Map<string, ReturnType<typeof makeHealthTask>>();
+  for (let offset = 0; offset < taskIds.length; offset += 500) {
+    const batch = taskIds.slice(offset, offset + 500);
+    const result = await makeTaskHealthQuery({ projectId }, null, batch);
+    for (const row of result.rows) healthById.set(row.taskId, makeHealthTask(row, { projectId }));
+  }
+  return healthById;
+}
+
+export function matchesTaskHealthReasonFilter(task: ReturnType<typeof makeHealthTask>, filter: TaskTrackingReasonFilter): boolean {
+  const reasonTypes = [task.reason?.type, ...task.otherReasons.map((reason) => reason.type)];
+  if (filter === 'START_CONDITION') {
+    return reasonTypes.some((type) => type === 'PRE_INSPECTION_PENDING' || type === 'PREDECESSOR_NOT_DONE' || type === 'CHECKLIST_NOT_MET');
+  }
+  return reasonTypes.some((type) => type === filter);
 }
 
 function makeActionCandidateQuery(role: string | undefined, channel: Channel, accountId: number, params: QueryParsed<'OVERVIEW'>, areaIds: number[] | null) {
@@ -853,7 +883,11 @@ function makeTaskAction(type: string, tasks: ReturnType<typeof makeHealthTask>[]
     count: tasks.length,
     oldest: { taskId: oldest.taskId, code: oldest.code, name: oldest.name, waitHours },
     overThreshold: false,
-    filter: { projectId, ids: tasks.map((task) => task.taskId).join(',') },
+    filter: {
+      projectId,
+      ids: tasks.map((task) => task.taskId).join(','),
+      ...(type === 'UNKNOWN_REASON' ? { reason: 'UNKNOWN' } : {}),
+    },
   };
 }
 

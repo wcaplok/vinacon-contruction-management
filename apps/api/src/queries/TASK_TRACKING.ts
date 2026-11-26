@@ -1,8 +1,9 @@
-import { CREW_CARD_NOTE, CREW_REPORTED_TASK_STATUS, PROCESSED_TASK_STATUSES, TASK_STATUS_LIFECYCLE_ORDER, type Channel, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
+import { CREW_CARD_NOTE, PROCESSED_TASK_STATUSES, TASK_STATUS_LIFECYCLE_ORDER, type TaskCardDto, type TaskStatus } from '@vinacon/shared';
 import { sql } from 'kysely';
 import { ApiError } from '../db/errors';
 import { db } from '../db/kysely';
 import { parseIdList } from './parse-id-list';
+import { loadTaskHealthForTracking, matchesTaskHealthReasonFilter } from './OVERVIEW';
 import type { QueryHandler, QueryParsed } from './types';
 
 type TaskTrackingQuery = ReturnType<typeof makeFilteredQuery>;
@@ -23,22 +24,44 @@ export const TASK_TRACKING: QueryHandler<'TASK_TRACKING'> = async (ctx, params) 
   const requestedTaskIds = parseIdList(params.ids);
   if (requestedTaskIds?.length === 0) return emptyResult;
 
-  const filtered = makeFilteredQuery(params, coordinatorAreaIds, requestedTaskIds);
-  const processedStatusValues = sql.join(PROCESSED_TASK_STATUSES.map((status) => sql.val(status)));
-  const count = await filtered.select([
-    sql<number>`count(*) filter (where ${sql.ref('task.status')} not in (${processedStatusValues}))::int`.as('open'),
-    sql<number>`count(*) filter (where ${sql.ref('task.status')} in (${processedStatusValues}))::int`.as('processed'),
-    sql<number>`count(*)::int`.as('total'),
-  ]).executeTakeFirstOrThrow();
-  const viewCounts = { open: Number(count.open), processed: Number(count.processed), total: Number(count.total) };
   const view = params.view ?? 'ALL';
+  let effectiveTaskIds = requestedTaskIds;
+  let viewCounts: { open: number; processed: number; total: number };
+  let healthByTaskId: Awaited<ReturnType<typeof loadTaskHealthForTracking>> | null = null;
+  if (params.reason !== undefined) {
+    const candidates = await makeFilteredQuery(params, coordinatorAreaIds, requestedTaskIds)
+      .select(['task.id as id', 'task.status as status'])
+      .execute();
+    const candidateIds = candidates.map((row) => String(row.id));
+    healthByTaskId = await loadTaskHealthForTracking(params.projectId, candidateIds);
+    const matchingCandidates = candidates.filter((row) => {
+      const health = healthByTaskId?.get(String(row.id));
+      return health ? matchesTaskHealthReasonFilter(health, params.reason!) : false;
+    });
+    effectiveTaskIds = matchingCandidates.map((row) => String(row.id));
+    const processedStatuses = new Set<string>(PROCESSED_TASK_STATUSES);
+    const open = matchingCandidates.filter((row) => !processedStatuses.has(row.status)).length;
+    const processed = matchingCandidates.length - open;
+    viewCounts = { open, processed, total: matchingCandidates.length };
+  } else {
+    const filtered = makeFilteredQuery(params, coordinatorAreaIds, requestedTaskIds);
+    const processedStatusValues = sql.join(PROCESSED_TASK_STATUSES.map((status) => sql.val(status)));
+    const count = await filtered.select([
+      sql<number>`count(*) filter (where ${sql.ref('task.status')} not in (${processedStatusValues}))::int`.as('open'),
+      sql<number>`count(*) filter (where ${sql.ref('task.status')} in (${processedStatusValues}))::int`.as('processed'),
+      sql<number>`count(*)::int`.as('total'),
+    ]).executeTakeFirstOrThrow();
+    viewCounts = { open: Number(count.open), processed: Number(count.processed), total: Number(count.total) };
+  }
   const total = view === 'OPEN' ? viewCounts.open
     : view === 'PROCESSED' ? viewCounts.processed : viewCounts.total;
 
-  let rowsQuery = makeFilteredQuery(params, coordinatorAreaIds, requestedTaskIds);
+  if (params.reason !== undefined && effectiveTaskIds?.length === 0) return { items: [], total: 0, viewCounts };
+
+  let rowsQuery = makeFilteredQuery(params, coordinatorAreaIds, effectiveTaskIds);
   if (view === 'OPEN') rowsQuery = rowsQuery.where('task.status', 'not in', [...PROCESSED_TASK_STATUSES]);
   if (view === 'PROCESSED') rowsQuery = rowsQuery.where('task.status', 'in', [...PROCESSED_TASK_STATUSES]);
-  rowsQuery = applyOrdering(rowsQuery, params, view, ctx.channel);
+  rowsQuery = applyOrdering(rowsQuery, params, view);
   const rows = await rowsQuery
     .select([
       'task.id as id',
@@ -82,6 +105,7 @@ export const TASK_TRACKING: QueryHandler<'TASK_TRACKING'> = async (ctx, params) 
 
   if (rows.length === 0) return { items: [], total, viewCounts };
   const taskIds = rows.map((row) => String(row.id));
+  healthByTaskId ??= await loadTaskHealthForTracking(params.projectId, taskIds);
   const [defects, suspensions] = await Promise.all([
     db
       .selectFrom('inspection as inspection')
@@ -171,6 +195,13 @@ export const TASK_TRACKING: QueryHandler<'TASK_TRACKING'> = async (ctx, params) 
         reworkCount: Number(row.reworkCount),
         behindSince: row.behindSince === null ? null : formatDate(row.behindSince),
       },
+      actualPercent: healthByTaskId?.get(taskId)?.actualPercent ?? null,
+      plannedPercent: healthByTaskId?.get(taskId)?.plannedPercent ?? null,
+      progressLabel: healthByTaskId?.get(taskId)?.progressLabel,
+      lateStart: healthByTaskId?.get(taskId)?.lateStart,
+      isStale: healthByTaskId?.get(taskId)?.isStale,
+      reason: healthByTaskId?.get(taskId)?.reason ?? null,
+      otherReasons: healthByTaskId?.get(taskId)?.otherReasons ?? [],
       firstDefect: status === 'REWORK_REQUIRED' ? defectByTask.get(taskId) ?? null : null,
       suspendReason: status === 'SUSPENDED' ? suspendReasonByTask.get(taskId) ?? null : null,
       cardNote: CREW_CARD_NOTE[status] ?? null,
@@ -184,12 +215,7 @@ function applyOrdering(
   query: TaskTrackingQuery,
   params: QueryParsed<'TASK_TRACKING'>,
   view: 'OPEN' | 'PROCESSED' | 'ALL',
-  channel: Channel,
 ): TaskTrackingQuery {
-  if (params.view === undefined && params.sortBy === undefined) {
-    if (channel === 'WEB') return query.orderBy('task.created_at', 'desc').orderBy('task.id', 'desc');
-    return query.orderBy('task.code', 'asc').orderBy('task.id', 'asc');
-  }
   const isProcessed = sql<boolean>`${sql.ref('task.status')} in (${sql.join(PROCESSED_TASK_STATUSES.map((status) => sql.val(status)))})`;
   const completedAt = sql<Date>`coalesce((
     select max(history.changed_at)
@@ -209,40 +235,27 @@ function applyOrdering(
     query = query.orderBy(sql<Date | null>`case when ${isProcessed} then ${completedAt} end`, 'desc');
     if (params.sortBy) query = applyCustomSort(query, params.sortBy, params.sortDirection);
     else {
-      if (params.warningsFirst) query = query.orderBy(sql<number>`case
-        when not ${isProcessed} and (
-          ${sql.ref('tracking.is_overdue')}
-          or coalesce(${sql.ref('tracking.open_blocking_issues')}, 0) > 0
-          or ${sql.ref('tracking.acceptance_overdue')}
-          or ${sql.ref('tracking.inspection_wait_overdue')}
-          or ${sql.ref('tracking.consecutive_fail_reached')}
-        ) then 0
-        when not ${isProcessed} and ${sql.ref('task.status')} = ${sql.val(CREW_REPORTED_TASK_STATUS)} then 1
-        when not ${isProcessed} and ${sql.ref('tracking.is_due_soon')} then 2
-        when not ${isProcessed} then 3
-        else 4 end`, 'asc');
-      query = query.orderBy(sql<Date | null>`case when not ${isProcessed} then ${sql.ref('tracking.effective_due_date')} end`, 'asc')
+      query = query.orderBy(progressPriority(true), 'asc')
+        .orderBy(sql<Date | null>`case when not ${isProcessed} then ${sql.ref('tracking.effective_due_date')} end`, 'asc')
         .orderBy(sql<Date | null>`case when not ${isProcessed} then ${sql.ref('task.code')} end`, 'asc');
     }
     return query.orderBy('task.code', 'asc').orderBy('task.id', 'asc');
   }
 
   if (params.sortBy) query = applyCustomSort(query, params.sortBy, params.sortDirection);
-  else if (params.warningsFirst) {
-    query = query.orderBy(sql<number>`case
-      when ${sql.ref('tracking.is_overdue')}
-        or coalesce(${sql.ref('tracking.open_blocking_issues')}, 0) > 0
-        or ${sql.ref('tracking.acceptance_overdue')}
-        or ${sql.ref('tracking.inspection_wait_overdue')}
-        or ${sql.ref('tracking.consecutive_fail_reached')} then 0
-      when ${sql.ref('task.status')} = ${sql.val(CREW_REPORTED_TASK_STATUS)} then 1
-      when ${sql.ref('tracking.is_due_soon')} then 2
-      else 3 end`, 'asc');
-    query = query.orderBy('tracking.effective_due_date', 'asc');
-  } else {
-    query = query.orderBy('tracking.effective_due_date', 'asc');
-  }
+  else query = query.orderBy(progressPriority(false), 'asc').orderBy('tracking.effective_due_date', 'asc');
   return query.orderBy('task.code', 'asc').orderBy('task.id', 'asc');
+}
+
+function progressPriority(processedLast: boolean) {
+  const openRank = sql<number>`case ${sql.ref('health.progress_label')}
+    when 'OVERDUE' then 0
+    when 'BEHIND' then 1
+    when 'DUE_SOON' then 2
+    else 3 end`;
+  if (!processedLast) return openRank;
+  const isProcessed = sql<boolean>`${sql.ref('task.status')} in (${sql.join(PROCESSED_TASK_STATUSES.map((status) => sql.val(status)))})`;
+  return sql<number>`case when ${isProcessed} then 4 else ${openRank} end`;
 }
 
 function applyCustomSort(

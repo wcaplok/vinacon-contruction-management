@@ -72,6 +72,19 @@ export const CREW_REPORTED_TASK_STATUS = 'CREW_REPORTED' as const satisfies Task
 export const TASK_TRACKING_SORT_FIELDS = ['CODE', 'NAME', 'AREA', 'CREW', 'STATUS', 'START_DATE', 'DUE_DATE'] as const;
 export type TaskTrackingSortField = (typeof TASK_TRACKING_SORT_FIELDS)[number];
 
+/** Bộ lọc lý do suy ra từ dữ liệu sức khỏe Công việc; không lưu trong CSDL. */
+export const TASK_TRACKING_REASON_FILTERS = [
+  'BLOCKING_ISSUE', 'EXCEPTION_PENDING', 'START_CONDITION', 'NOT_ACCEPTED', 'NOT_ASSIGNED', 'REWORK', 'STALE', 'UNKNOWN',
+] as const;
+export type TaskTrackingReasonFilter = (typeof TASK_TRACKING_REASON_FILTERS)[number];
+
+/** Các nguyên nhân chi tiết do truy vấn sức khỏe suy ra; không phải trạng thái Công việc. */
+export const TASK_HEALTH_REASON_TYPES = [
+  'BLOCKING_ISSUE', 'EXCEPTION_PENDING', 'PRE_INSPECTION_PENDING', 'PREDECESSOR_NOT_DONE', 'CHECKLIST_NOT_MET',
+  'NOT_ACCEPTED', 'NOT_ASSIGNED', 'REWORK', 'STALE', 'UNKNOWN',
+] as const;
+export type TaskHealthReasonType = (typeof TASK_HEALTH_REASON_TYPES)[number];
+
 export const CREW_TASK_GROUPS = [
   'NEEDS_FIX', 'NEEDS_ACCEPTANCE', 'NEEDS_REPORT', 'PREPARE_START', 'IN_PROGRESS', 'WAITING', 'SUSPENDED',
 ] as const;

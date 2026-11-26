@@ -1,18 +1,9 @@
 import { z } from 'zod';
+import { taskHealthReasonSchema } from '@vinacon/shared';
 
 const idList = z.array(z.number());
 const drilldownFilter = z.record(z.unknown());
-const healthReasonSchema = z.object({
-  type: z.string(),
-  category: z.string().optional(),
-  content: z.string().optional(),
-  openDays: z.number().optional(),
-  handlerName: z.string().nullable().optional(),
-  waitHours: z.number().optional(),
-  checklistGroups: z.array(z.string()).optional(),
-  reworkCount: z.number().optional(),
-  criterion: z.string().nullable().optional(),
-});
+const healthReasonSchema = taskHealthReasonSchema;
 const healthTaskSchema = z.object({
   taskId: z.number(),
   code: z.string(),
@@ -52,6 +43,7 @@ const healthTaskSchema = z.object({
   isOverdue: z.boolean(),
   isDueSoon: z.boolean(),
   consecutiveFailReached: z.boolean(),
+  inspectionWaitOverdue: z.boolean(),
   acceptanceOverdue: z.boolean(),
   requestPending: z.boolean(),
   progressStep: z.string().nullable(),

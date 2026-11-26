@@ -5,10 +5,13 @@ import {
   SCREENS,
   TASK_STATUS_LABEL,
   TASK_STATUSES,
+  TASK_TRACKING_REASON_FILTERS,
+  TASK_TRACKING_REASON_FILTER_LABEL,
   WARNING_LABEL,
   listViewCountsSchema,
   taskCardSchema,
   type TaskStatus,
+  type TaskTrackingReasonFilter,
 } from '@vinacon/shared';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { z } from 'zod';
@@ -46,6 +49,7 @@ type Filters = {
   areaId: string;
   status: TaskStatus | '';
   warning: WarningFilter | '';
+  reason: TaskTrackingReasonFilter | '';
   q: string;
   myAreasOnly: boolean;
 };
@@ -59,6 +63,7 @@ export default function MobileTaskTrackingScreen() {
     areaId: areaIdParam,
     status: statusParam,
     warning: warningParam,
+    reason: reasonParam,
       ids: idsParam,
   } = useLocalSearchParams<{
     projectId: string;
@@ -66,6 +71,7 @@ export default function MobileTaskTrackingScreen() {
     areaId?: SearchParam;
     status?: SearchParam;
     warning?: SearchParam;
+    reason?: SearchParam;
       ids?: SearchParam;
   }>();
   const projectId = Number(projectIdParam);
@@ -81,6 +87,7 @@ export default function MobileTaskTrackingScreen() {
     areaId: positiveId(firstParam(areaIdParam)),
     status: parseStatus(firstParam(statusParam)),
     warning: parseWarning(firstParam(warningParam)),
+    reason: parseReason(firstParam(reasonParam)),
     q: '',
     myAreasOnly: true,
   }));
@@ -92,9 +99,10 @@ export default function MobileTaskTrackingScreen() {
       areaId: positiveId(firstParam(areaIdParam)),
       status: parseStatus(firstParam(statusParam)),
       warning: parseWarning(firstParam(warningParam)),
+      reason: parseReason(firstParam(reasonParam)),
       myAreasOnly: canCoordinate ? current.myAreasOnly : false,
     }));
-  }, [sectionIdParam, areaIdParam, statusParam, warningParam, canCoordinate]);
+  }, [sectionIdParam, areaIdParam, statusParam, warningParam, reasonParam, canCoordinate]);
 
   const trackingParams = useMemo(() => ({
     projectId,
@@ -106,7 +114,8 @@ export default function MobileTaskTrackingScreen() {
     ...(filters.areaId ? { areaId: Number(filters.areaId) } : {}),
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.warning ? { warning: filters.warning } : {}),
-      ...(firstParam(idsParam) ? { ids: firstParam(idsParam) } : {}),
+    ...(filters.reason ? { reason: filters.reason } : {}),
+    ...(firstParam(idsParam) ? { ids: firstParam(idsParam) } : {}),
     ...(filters.q.trim() ? { q: filters.q.trim() } : {}),
     ...(canCoordinate ? { myAreasOnly: filters.myAreasOnly } : {}),
     }), [projectId, filters, canCoordinate, idsParam, view]);
@@ -136,6 +145,10 @@ export default function MobileTaskTrackingScreen() {
     value: status,
     label: TASK_STATUS_LABEL[status],
   }));
+  const reasonOptions: SelectOption[] = [
+    { value: '', label: 'Tất cả lý do' },
+    ...TASK_TRACKING_REASON_FILTERS.map((reason) => ({ value: reason, label: TASK_TRACKING_REASON_FILTER_LABEL[reason] })),
+  ];
 
   function selectLocation(value: string) {
     if (value.startsWith('section:')) {
@@ -197,6 +210,14 @@ export default function MobileTaskTrackingScreen() {
           </ScrollView>
         </View>
         <SelectField
+          label="Lý do"
+          value={filters.reason}
+          options={reasonOptions}
+          placeholder="Tất cả lý do"
+          onChange={(value) => setFilters((current) => ({ ...current, reason: parseReason(value) }))}
+          style={styles.select}
+        />
+        <SelectField
           label="Trạng thái"
           value={filters.status}
           options={statusOptions}
@@ -229,7 +250,7 @@ export default function MobileTaskTrackingScreen() {
       {trackingQuery.isLoading ? <Text style={styles.muted}>Đang tải danh sách Công việc…</Text> : null}
       {!trackingQuery.isLoading && !error && tasks.length === 0 ? (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyTitle}>{filters.warning || filters.status || filters.sectionId || filters.areaId || filters.q.trim()
+          <Text style={styles.emptyTitle}>{filters.warning || filters.reason || filters.status || filters.sectionId || filters.areaId || filters.q.trim()
             ? 'Chưa có Công việc phù hợp với bộ lọc.'
             : 'Dự án chưa có Công việc nào.'}</Text>
         </View>
@@ -280,6 +301,10 @@ function parseStatus(value: string | undefined): TaskStatus | '' {
 
 function parseWarning(value: string | undefined): WarningFilter | '' {
   return warningFilters.find((warning) => warning === value) ?? '';
+}
+
+function parseReason(value: string | undefined): TaskTrackingReasonFilter | '' {
+  return TASK_TRACKING_REASON_FILTERS.find((reason) => reason === value) ?? '';
 }
 
 const styles = StyleSheet.create({

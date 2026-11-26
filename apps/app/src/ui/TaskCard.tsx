@@ -1,10 +1,12 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { EXCEPTION_CARD_STATUS_LABEL, EXCEPTION_STATUSES, PROGRESS_STEP_LABEL, type TaskCardDto } from '@vinacon/shared';
-import { fmtDue, fmtQty } from '../format';
+import { EXCEPTION_CARD_STATUS_LABEL, EXCEPTION_STATUSES, PROGRESS_STEP_LABEL, TASK_PLAN_LABEL_SHORT, type TaskCardDto } from '@vinacon/shared';
+import { fmtDue, fmtQty, fmtNumber } from '../format';
+import { formatTaskHealthReason } from '../task-health';
 import { Button } from './Button';
 import { TaskStatusChip } from './TaskStatusChip';
 import { StatusChip } from './StatusChip';
 import { WarningChips } from './WarningChips';
+import { TaskProgress } from './TaskProgress';
 import { color, font } from './theme';
 
 export function TaskCard({ task, onAction, onActionMenu, onPress, startRequiresConnection = false, showCrew = false, showProgress = false, trackingLayout = false }: {
@@ -37,7 +39,13 @@ export function TaskCard({ task, onAction, onActionMenu, onPress, startRequiresC
   const showExceptionBadge = Boolean(exceptionBadgeLabel)
     && (task.exceptionStatus !== EXCEPTION_STATUSES[1] || task.status === 'AWAITING_ACCEPTANCE' || task.status === 'ACCEPTED');
   const exceptionBadgeColor = task.exceptionStatus === EXCEPTION_STATUSES[0] ? 'orange' : task.exceptionStatus === EXCEPTION_STATUSES[1] ? 'green' : 'red';
-      const progressSummary = `${task.progressStep ? `Tiến độ ${PROGRESS_STEP_LABEL[task.progressStep]}` : 'Chưa cập nhật tiến độ'}${quantitySummary ? ` · ${quantitySummary}` : ''}`;
+      const healthReason = formatTaskHealthReason({
+        actualPercent: task.actualPercent ?? task.health?.actualPercent ?? null,
+        plannedPercent: task.plannedPercent ?? task.health?.plannedPercent ?? null,
+        progressLabel: task.progressLabel ?? task.health?.progressLabel ?? 'ON_TRACK',
+        reason: task.reason,
+        otherReasons: task.otherReasons,
+      });
     return (
       <View style={[styles.card, trackingLayout && styles.trackingCard]}>
       <Pressable
@@ -49,9 +57,20 @@ export function TaskCard({ task, onAction, onActionMenu, onPress, startRequiresC
       >
           {trackingLayout ? <>
             <Text style={styles.trackingTitle}><Text style={styles.trackingCode}>{task.code}</Text> {task.name}</Text>
-              <View style={styles.trackingChips}><TaskStatusChip status={task.status} numberOfLines={1} /><WarningChips warnings={task.warnings} trackingLayout /></View>
+              <View style={styles.trackingChips}><TaskStatusChip status={task.status} numberOfLines={1} /><WarningChips warnings={task.warnings} progressLabel={task.progressLabel ?? task.health?.progressLabel} lateStart={task.lateStart ?? task.health?.lateStart} trackingLayout /></View>
               <Text style={styles.trackingMeta}>{trackingLocationSummary}</Text>
-            {showProgress ? <Text style={styles.trackingMeta}>{progressSummary}</Text> : null}
+            {showProgress ? <TaskProgress
+              actualPercent={task.actualPercent ?? task.health?.actualPercent ?? null}
+              plannedPercent={task.plannedPercent ?? task.health?.plannedPercent ?? null}
+              progressLabel={task.progressLabel ?? task.health?.progressLabel}
+              cumulativeQuantity={task.cumulativeQuantity}
+              plannedQuantity={task.plannedQuantity}
+              unit={task.unit}
+              planLabel={TASK_PLAN_LABEL_SHORT}
+              compact
+            /> : null}
+            {healthReason ? <Text style={styles.trackingMeta}>{healthReason}</Text> : null}
+            {task.otherReasons && task.otherReasons.length > 0 ? <Text style={styles.trackingMeta}>+{fmtNumber(task.otherReasons.length)} lý do khác</Text> : null}
           </> : <>
             <View style={styles.head}><Text style={styles.code}>{task.code}</Text><TaskStatusChip status={task.status} numberOfLines={1} /></View>
             <Text style={styles.title}>{task.name}</Text>

@@ -21,11 +21,11 @@ Thông tin Công việc, Tổ phụ trách, lịch sử thi công, kết quả k
 |---|---|
 | Ngôn ngữ | TypeScript |
 | Web và ứng dụng di động | Expo, React Native, Expo Router |
-| API | Node.js 22, Hono, Zod, Kysely |
+| API | Hono, Zod, Kysely; Cloudflare Workers (tương thích Node.js) trên production, Node.js 22 khi phát triển cục bộ |
 | Cơ sở dữ liệu | PostgreSQL 16 |
 | Mã dùng chung | Monorepo pnpm, gói `packages/shared` |
 | Kiểm thử | Vitest; Docker Compose cho PostgreSQL phát triển |
-| Triển khai hiện tại | Web trên Vercel, API và PostgreSQL trên Render |
+| Triển khai hiện tại | Web trên Vercel; API trên Cloudflare Workers; PostgreSQL 16 trên Render qua Hyperdrive |
 | Dịch vụ tùy chọn | Cloudinary lưu ảnh kiểm; Expo Push gửi thông báo đẩy |
 
 ## Cấu trúc repository
@@ -141,8 +141,10 @@ Phân công dưới đây được tóm tắt từ báo cáo đồ án trong rep
 ## Môi trường đang chạy
 
 - Web: [vinacon-web.vercel.app](https://vinacon-web.vercel.app)
-- API: [vinacon-api.onrender.com](https://vinacon-api.onrender.com); trạng thái dịch vụ tại [/health](https://vinacon-api.onrender.com/health)
-- CSDL production được quản lý riêng trên Render; không commit connection string hoặc thông tin đăng nhập vào repository.
+- API: [vinacon-api.eszxcvfd.workers.dev](https://vinacon-api.eszxcvfd.workers.dev); kiểm tra trạng thái tại [/health](https://vinacon-api.eszxcvfd.workers.dev/health)
+- Cron Triggers trên Cloudflare gửi thông báo đẩy mỗi phút và chạy tác vụ nhắc/chuyển cấp mỗi 5 phút.
+- PostgreSQL production vẫn ở Render; Cloudflare Hyperdrive kết nối Worker tới CSDL. Render chỉ lưu CSDL, API không chạy trên Render.
+- Ảnh kiểm production lưu trên Cloudinary. Không commit connection string hoặc thông tin đăng nhập vào repository.
 
 ## Tài liệu thêm
 

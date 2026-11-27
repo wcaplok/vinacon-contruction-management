@@ -122,8 +122,8 @@ export const overviewSchema = z.object({
       done: z.object({ constructed: z.number(), passed: z.number(), completed: z.number(), total: z.number() }),
       cells: z.array(z.object({
         workTypeId: z.number(), taskCount: z.number(),
-        tasks: z.array(z.object({ taskId: z.number(), code: z.string(), name: z.string(), status: z.string(), progressLabel: z.string(), actualPercent: z.number().nullable().optional() })),
-        heaviest: z.object({ taskId: z.number(), code: z.string(), name: z.string(), status: z.string(), progressLabel: z.string(), actualPercent: z.number().nullable().optional() }).nullable(),
+        tasks: z.array(z.object({ taskId: z.number(), code: z.string(), name: z.string(), status: z.string(), progressLabel: z.enum(['OVERDUE', 'BEHIND', 'DUE_SOON', 'ON_TRACK']), lateStart: z.boolean(), actualPercent: z.number().nullable().optional() })),
+        heaviest: z.object({ taskId: z.number(), code: z.string(), name: z.string(), status: z.string(), progressLabel: z.enum(['OVERDUE', 'BEHIND', 'DUE_SOON', 'ON_TRACK']), lateStart: z.boolean(), actualPercent: z.number().nullable().optional() }).nullable(),
         filter: drilldownFilter,
       })),
     })),

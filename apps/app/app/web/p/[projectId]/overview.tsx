@@ -11,13 +11,13 @@ import {
   type ProjectStatus,
   type TaskStatus,
 } from '@vinacon/shared';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { z } from 'zod';
 import { downloadExcelExport } from '../../../../src/api/client';
 import { useQ } from '../../../../src/api/hooks';
 import { fmtDate, fmtDateTime, fmtNumber, fmtQty } from '../../../../src/format';
 import { overviewSchema, projectSummarySchema, type OverviewData } from '../../../../src/overview';
-import { formatTaskHealthReason, taskHealthWarningLabels } from '../../../../src/task-health';
+import { formatTaskHealthReason, overviewProgressBadge } from '../../../../src/task-health';
 import { useSession } from '../../../../src/session';
 import { ExcelExportDialog } from '../../../../src/ui/ExcelExportDialog';
 import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
@@ -51,17 +51,19 @@ const ROLE_LABEL: Record<Extract<Role, 'PROJECT_MANAGER' | 'COORDINATOR' | 'QC'>
   QC: 'QC',
 };
 
+const COMPLETED_TASK_STATUS = TASK_STATUSES.find((status) => TASK_STATUS_LABEL[status] === TASK_STATUS_LABEL.COMPLETED);
+
 const ACTION_LABEL: Record<string, string> = {
   EXCEPTION_PENDING: 'Ngoại lệ cần xử lý',
-  PROJECT_ISSUE: 'Vướng mắc cần xử lý',
-  ISSUE_TO_CONFIRM: 'Vướng mắc cần xác nhận',
-  CONSECUTIVE_FAIL: 'Công việc kiểm không đạt liên tiếp',
+  PROJECT_ISSUE: 'Vướng mắc cấp Dự án',
+  ISSUE_TO_CONFIRM: 'Vướng mắc chờ xác nhận đóng',
+  CONSECUTIVE_FAIL: 'Công việc Không đạt liên tiếp',
   CATALOG_TO_ISSUE: 'Danh mục chờ ban hành',
   TO_CONFIRM_COMPLETE: 'Xác nhận Hoàn tất',
   REVIEW_PENDING: 'Yêu cầu xem xét',
-  COORD_ISSUE: 'Vướng mắc cần xử lý',
-  ACCEPTANCE_OVERDUE: 'Tiếp nhận quá hạn',
-  REPORT_ON_BEHALF: 'Báo cáo cấp Tổ cần xác nhận',
+  COORD_ISSUE: 'Vướng mắc đang giữ',
+  ACCEPTANCE_OVERDUE: 'Chờ Tổ trưởng tiếp nhận quá ngưỡng',
+  REPORT_ON_BEHALF: 'Gửi báo cáo cấp Tổ thay',
   UNKNOWN_REASON: 'Công việc chậm chưa rõ lý do',
   INSPECTION_PRE: 'Hàng chờ kiểm trước thi công',
   INSPECTION_POST: 'Hàng chờ kiểm sau thi công',
@@ -112,7 +114,7 @@ export default function WebProjectOverviewScreen() {
   const structure = structureSchema.safeParse(structureQuery.data);
   const allSections = structure.success ? structure.data.sections.filter((section) => section.isActive) : [];
   const sections = isCoordinatorOnly
-    ? allSections.filter((section) => section.areas.some((area) => assignedAreaIds.has(area.id)))
+    ? allSections.filter((section) => section.areas.some((area) => area.isActive && assignedAreaIds.has(area.id)))
     : allSections;
   const selectedSection = sections.find((section) => String(section.id) === sectionId);
   const areas = (selectedSection?.areas ?? sections.flatMap((section) => section.areas))
@@ -136,14 +138,23 @@ export default function WebProjectOverviewScreen() {
   const assignedAreaNames = areas.map((area) => `${area.code} ${area.name}`).join(' · ') || 'Chưa có khu vực được phân công';
   const isRefreshing = overviewQuery.isFetching || structureQuery.isFetching || projectQuery.isFetching;
   const sectionsInGrid = useMemo(() => {
-    const groups = new Map<number, { sectionId: number; sectionCode: string; sectionName: string; rows: AreaGridRow[] }>();
-    for (const row of data?.areaGrid?.rows ?? []) {
-      const group = groups.get(row.sectionId) ?? { sectionId: row.sectionId, sectionCode: row.sectionCode, sectionName: row.sectionName, rows: [] };
-      group.rows.push(row);
-      groups.set(row.sectionId, group);
-    }
-    return [...groups.values()];
-  }, [data?.areaGrid?.rows]);
+    const rows = data?.areaGrid?.rows ?? [];
+    const selectedArea = areas.find((area) => String(area.id) === areaId);
+    return sections
+      .filter((section) => !sectionId || String(section.id) === sectionId)
+      .filter((section) => !selectedArea || section.areas.some((area) => area.id === selectedArea.id))
+      .map((section) => {
+        const activeAreaIds = new Set(section.areas.filter((area) => area.isActive).map((area) => area.id));
+        return {
+          sectionId: section.id,
+          sectionCode: section.code,
+          sectionName: section.name,
+          rows: rows.filter((row) => row.sectionId === section.id && activeAreaIds.has(row.areaId))
+            .sort((left, right) => left.areaCode.localeCompare(right.areaCode, 'vi', { numeric: true })),
+        };
+      })
+      .sort((left, right) => left.sectionCode.localeCompare(right.sectionCode, 'vi', { numeric: true }));
+  }, [areas, areaId, data?.areaGrid?.rows, sectionId, sections]);
 
   function go(path: string, params: Record<string, unknown>) {
     const query = new URLSearchParams();
@@ -267,7 +278,7 @@ export default function WebProjectOverviewScreen() {
     },
     {
       key: 'behind', label: 'Chậm', value: strip.behind.count,
-      note: strip.behind.count === 0 ? 'Không có việc chậm' : `gồm ${fmtNumber(strip.behind.lateStartCount)} Bắt đầu trễ`,
+      note: strip.behind.count === 0 ? 'Không có việc chậm' : strip.behind.lateStartCount > 0 ? `gồm ${fmtNumber(strip.behind.lateStartCount)} Bắt đầu trễ` : undefined,
       tone: strip.behind.count > 0 ? 'warning' as const : undefined,
       onPress: strip.behind.count > 0 ? () => openTasks({ ids: strip.behind.taskIds.join(',') }, 'Công việc chậm') : undefined,
     },
@@ -280,7 +291,6 @@ export default function WebProjectOverviewScreen() {
     {
       key: 'blockingIssues', label: 'Vướng mắc chặn', value: strip.blockingIssues.count,
       note: strip.blockingIssues.count === 0 ? 'Không có vướng mắc chặn' : `${fmtNumber(strip.blockingIssues.overdueIssues)} vướng mắc quá thời gian xử lý`,
-      tone: strip.blockingIssues.count > 0 ? 'warning' as const : undefined,
       onPress: strip.blockingIssues.count > 0 ? () => isQcOnly
         ? openTasks({ ids: strip.blockingIssues.taskIds.join(',') }, 'Vướng mắc chặn')
         : openIssues(strip.blockingIssues.issueIds) : undefined,
@@ -362,66 +372,89 @@ export default function WebProjectOverviewScreen() {
 
         <View style={styles.panel}>
           <SectionHeading title={isQcOnly ? 'Hàng chờ kiểm' : 'Cần anh xử lý'} detail="Nhóm cần ưu tiên theo thời gian chờ và hạn xử lý" />
-          {qcQueueAction ? <ActionRow action={qcQueueAction} onPress={() => openQueue(strip.inspectionQueue.requestIds)} /> : null}
-          {actions.length === 0 && !qcQueueAction
-            ? <Text style={styles.emptyText}>{isQcOnly ? 'Hàng chờ trống' : 'Bạn không có việc nào đang chờ.'}</Text>
-            : actions.map((action, index) => <ActionRow key={`${action.role ?? 'ROLE'}-${action.type}-${index}`} action={action} onPress={() => openAction(action)} />)}
+          <ScrollView style={styles.actionList} nestedScrollEnabled>
+            {qcQueueAction ? <ActionRow action={qcQueueAction} onPress={() => openQueue(strip.inspectionQueue.requestIds)} /> : null}
+            {actions.length === 0 && !qcQueueAction
+              ? <Text style={styles.emptyText}>{isQcOnly ? 'Hàng chờ trống' : 'Bạn không có việc nào đang chờ.'}</Text>
+              : actions.map((action, index) => <ActionRow key={`${action.role ?? 'ROLE'}-${action.type}-${index}`} action={action} onPress={() => openAction(action)} />)}
+          </ScrollView>
         </View>
 
-        <View style={[styles.dualPanelRow, compact && styles.dualPanelRowCompact]}>
+        <View style={[styles.dualPanelRow, compact && styles.dualPanelRowCompact, slowPanelTasks.length > 0 && upcomingTasks.length > 0 && styles.dualPanelRowStretch]}>
           <View style={[styles.panel, styles.flexPanel]}>
             <SectionHeading title={slowTitle} detail={isQcOnly ? 'Các Công việc đã sẵn sàng để gọi kiểm' : 'Tối đa 5 Công việc cần chú ý'} />
-            {slowPanelTasks.length === 0
-              ? <Text style={styles.emptyText}>Mọi việc đang kịp kế hoạch.</Text>
-              : slowPanelTasks.map((task) => <HealthTaskRow key={task.taskId} task={task} onPress={() => openTask(task.taskId)} />)}
+            <ScrollView style={styles.taskListScroll} nestedScrollEnabled>
+              {slowPanelTasks.length === 0
+                ? <Text style={styles.emptyText}>{isQcOnly ? 'Chưa có Công việc sẵn sàng để gọi kiểm.' : 'Mọi việc đang kịp kế hoạch.'}</Text>
+                : slowPanelTasks.map((task) => <HealthTaskRow key={task.taskId} task={task} onPress={() => openTask(task.taskId)} />)}
+            </ScrollView>
+            <Pressable accessibilityRole="link" onPress={() => isQcOnly
+              ? openQueue(strip.inspectionQueue.requestIds)
+              : openTasks({ ids: (data.behindTasks ?? []).map((task) => task.taskId).join(',') }, 'Công việc cần theo dõi')}>
+              <Text style={styles.linkText}>{isQcOnly ? 'Xem tất cả trong Hàng chờ kiểm ›' : 'Xem tất cả trong Theo dõi Công việc ›'}</Text>
+            </Pressable>
           </View>
           <View style={[styles.panel, styles.flexPanel]}>
             <SectionHeading title={isQcOnly ? 'Mốc trước thi công sắp cần kiểm' : 'Sắp tới'} detail="Trong 3 ngày tới" />
-            {upcomingTasks.length === 0
-              ? <Text style={styles.emptyText}>{isQcOnly ? 'Các mốc trước thi công đã sẵn sàng.' : 'Các việc 3 ngày tới đã sẵn sàng.'}</Text>
-              : upcomingTasks.map((task) => <UpcomingTaskRow key={task.taskId} task={task} onPress={() => openTask(task.taskId)} />)}
+            <ScrollView style={styles.taskListScroll} nestedScrollEnabled>
+              {upcomingTasks.length === 0
+                ? <Text style={styles.emptyText}>{isQcOnly ? 'Các mốc trước thi công đã sẵn sàng.' : 'Các việc 3 ngày tới đã sẵn sàng.'}</Text>
+                : upcomingTasks.map((task) => <UpcomingTaskRow key={task.taskId} task={task} onPress={() => openTask(task.taskId)} />)}
+            </ScrollView>
+            <Pressable accessibilityRole="link" onPress={() => isQcOnly
+              ? openQueue(strip.inspectionQueue.requestIds)
+              : openTasks({ ids: (data.upcoming ?? []).map((task) => task.taskId).join(',') }, 'Công việc sắp tới')}>
+              <Text style={styles.linkText}>{isQcOnly ? 'Xem tất cả trong Hàng chờ kiểm ›' : 'Xem tất cả Công việc sắp tới ›'}</Text>
+            </Pressable>
           </View>
         </View>
 
         {!isQcOnly && data.areaGrid ? <View style={styles.panel}>
           <SectionHeading title="Tiến độ theo khu vực" detail="Khu vực × Loại công việc" />
-          {data.areaGrid.rows.length === 0
-            ? <Text style={styles.emptyText}>Chưa có Công việc trong phạm vi lọc.</Text>
-            : <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.matrixScroll}>
-              <View style={{ minWidth: 220 + data.areaGrid.columns.length * 220 + 280 }}>
-                <View style={styles.matrixRow}>
-                  <View style={[styles.matrixHeaderCell, styles.areaColumn]}><Text style={styles.matrixHeaderText}>Khu vực</Text></View>
-                  {data.areaGrid.columns.map((column) => <View key={column.workTypeId} style={styles.matrixHeaderCell}>
-                    <Text style={styles.matrixHeaderText}>{column.code} · {column.name}</Text>
-                  </View>)}
-                  <View style={[styles.matrixHeaderCell, styles.doneColumn]}><Text style={styles.matrixHeaderText}>Đã xong</Text></View>
+          {sectionsInGrid.length === 0
+            ? <Text style={styles.emptyText}>Chưa có Hạng mục trong phạm vi lọc.</Text>
+            : <View style={styles.matrixViewport}>
+              <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.matrixScroll}>
+                <View style={{ minWidth: 220 + data.areaGrid.columns.length * 220 + 280, width: '100%' }}>
+                  <ScrollView style={styles.matrixVerticalScroll} stickyHeaderIndices={[0]} nestedScrollEnabled>
+                    <View style={styles.matrixRow}>
+                      <View style={[styles.matrixHeaderCell, styles.areaColumn, styles.stickyAreaColumn, styles.stickyHeaderArea]}><Text style={styles.matrixHeaderText}>Khu vực</Text></View>
+                      {data.areaGrid.columns.map((column) => <View key={column.workTypeId} style={styles.matrixHeaderCell}>
+                        <Text style={styles.matrixHeaderText}>{column.name}</Text>
+                      </View>)}
+                      <View style={[styles.matrixHeaderCell, styles.doneColumn]}><Text style={styles.matrixHeaderText}>Đã xong</Text></View>
+                    </View>
+                    {sectionsInGrid.map((group) => {
+                      const taskCount = group.rows.reduce((sum, row) => sum + row.cells.reduce((cellSum, cell) => cellSum + cell.taskCount, 0), 0);
+                      const isCollapsed = !sectionId && !expandedSections.has(group.sectionId);
+                      return <View key={group.sectionId}>
+                        {!sectionId ? <Pressable accessibilityRole="button" onPress={() => toggleSection(group.sectionId)} style={styles.groupSummary}>
+                          <Text style={[styles.groupSummaryText, styles.stickyGroupLabel]}>{group.sectionCode} {group.sectionName} · {fmtNumber(taskCount)} Công việc</Text>
+                          <Text style={styles.groupToggleText}>{isCollapsed ? '⌄ Mở' : '⌃ Thu gọn'}</Text>
+                        </Pressable> : null}
+                        {!isCollapsed && group.rows.length === 0
+                          ? <Text style={styles.emptyText}>Chưa có khu vực đang hoạt động trong Hạng mục này.</Text>
+                          : null}
+                        {!isCollapsed ? group.rows.map((row) => <View key={row.areaId} style={styles.matrixRow}>
+                          <View style={[styles.matrixCell, styles.areaColumn, styles.stickyAreaColumn, styles.stickyAreaCell]}>
+                            <Text style={styles.areaName}>{row.areaCode} {row.areaName}</Text>
+                          </View>
+                          {data.areaGrid!.columns.map((column) => {
+                            const cell = row.cells.find((candidate) => candidate.workTypeId === column.workTypeId);
+                            return <MatrixCell key={`${row.areaId}-${column.workTypeId}`} cell={cell} onTask={openTask} onList={(ids) => openTasks({ sectionId: row.sectionId, areaId: row.areaId, workTypeId: column.workTypeId, ids: ids.join(',') }, 'Công việc theo khu vực')} />;
+                          })}
+                          <View style={[styles.matrixCell, styles.doneColumn]}>
+                            <Text style={styles.tableText}>Thi công {fmtNumber(row.done.constructed)}/{fmtNumber(row.done.total)}</Text>
+                            <Text style={styles.tableText}>Đạt {fmtNumber(row.done.passed)}/{fmtNumber(row.done.total)}</Text>
+                            <Text style={styles.tableText}>{COMPLETED_TASK_STATUS ? TASK_STATUS_LABEL[COMPLETED_TASK_STATUS] : ''} {fmtNumber(row.done.completed)}/{fmtNumber(row.done.total)}</Text>
+                          </View>
+                        </View>) : null}
+                      </View>;
+                    })}
+                  </ScrollView>
                 </View>
-                {sectionsInGrid.map((group) => {
-                  const taskCount = group.rows.reduce((sum, row) => sum + row.cells.reduce((cellSum, cell) => cellSum + cell.taskCount, 0), 0);
-                  const isCollapsed = !sectionId && !expandedSections.has(group.sectionId);
-                  return <View key={group.sectionId}>
-                    {!sectionId ? <Pressable accessibilityRole="button" onPress={() => toggleSection(group.sectionId)} style={styles.groupSummary}>
-                      <Text style={styles.groupSummaryText}>{group.sectionCode} {group.sectionName} · {fmtNumber(taskCount)} Công việc · bấm để {isCollapsed ? 'mở' : 'thu gọn'} {isCollapsed ? '›' : '⌄'}</Text>
-                    </Pressable> : null}
-                    {!isCollapsed ? group.rows.map((row) => <View key={row.areaId} style={styles.matrixRow}>
-                      <View style={[styles.matrixCell, styles.areaColumn]}>
-                        <Text style={styles.areaName}>{row.areaCode} {row.areaName}</Text>
-                        <Text style={styles.mutedText}>{row.sectionCode} {row.sectionName}</Text>
-                      </View>
-                      {data.areaGrid!.columns.map((column) => {
-                        const cell = row.cells.find((candidate) => candidate.workTypeId === column.workTypeId);
-                        return <MatrixCell key={`${row.areaId}-${column.workTypeId}`} cell={cell} onTask={openTask} onList={(ids) => openTasks({ sectionId: row.sectionId, areaId: row.areaId, workTypeId: column.workTypeId, ids: ids.join(',') }, 'Công việc theo khu vực')} />;
-                      })}
-                      <View style={[styles.matrixCell, styles.doneColumn]}>
-                        <Text style={styles.tableText}>Thi công {fmtNumber(row.done.constructed)}/{fmtNumber(row.done.total)}</Text>
-                        <Text style={styles.tableText}>Đạt {fmtNumber(row.done.passed)}/{fmtNumber(row.done.total)}</Text>
-                        <Text style={styles.tableText}>Hoàn tất {fmtNumber(row.done.completed)}/{fmtNumber(row.done.total)}</Text>
-                      </View>
-                    </View>) : null}
-                  </View>;
-                })}
-              </View>
-            </ScrollView>}
+              </ScrollView>
+            </View>}
         </View> : null}
 
         {isQcOnly ? <View style={styles.panel}>
@@ -435,39 +468,65 @@ export default function WebProjectOverviewScreen() {
               </View>
               <Text style={styles.mutedText}>{fmtDateTime(item.recordedAt)}</Text>
             </Pressable>)}
-        </View> : <View style={[styles.tierSixRow, compact && styles.tierSixRowCompact]}>
+        </View> : <>
+          <View style={[styles.tierSixRow, compact && styles.tierSixRowCompact]}>
           <View style={[styles.panel, styles.flexPanel]}>
             <SectionHeading title="Khối lượng theo công tác" />
+            <ScrollView style={styles.summaryScroll} nestedScrollEnabled>
             {(data.quantities ?? []).length === 0
               ? <Text style={styles.emptyText}>Chưa có Công việc khai báo khối lượng.</Text>
               : data.quantities?.map((item) => <Pressable key={`${item.workTypeId}-${item.unit ?? ''}`} accessibilityRole="link" onPress={() => openTasks({ ...item.filter }, 'Khối lượng theo công tác')} style={styles.simpleRow}>
-                <Text style={styles.tableText}>{item.workTypeCode} · {item.workTypeName}</Text>
+                <Text style={styles.tableText}>{item.workTypeName}</Text>
                 <Text style={styles.metricDetail}>{fmtQty(item.cumulativeQuantity, item.plannedQuantity, item.unit ?? 'đơn vị')} · {fmtNumber(item.reportedTasks)}/{fmtNumber(item.plannedTasks)} việc có báo khối lượng</Text>
               </Pressable>)}
+            </ScrollView>
           </View>
           <View style={[styles.panel, styles.flexPanel]}>
-            <SectionHeading title="Chất lượng tuần này" detail={`${fmtDate(quality?.firstPassRateThisWeek.weekStart ?? data.firstPassRateThisWeek.weekStart)} – ${fmtDate(quality?.firstPassRateThisWeek.weekEnd ?? data.firstPassRateThisWeek.weekEnd)}`} />
-            <Pressable accessibilityRole="link" onPress={() => router.push(`/web/p/${projectId}/reports/quality` as never)} style={styles.qualitySummary}>
+            <SectionHeading title="Chất lượng tuần này" detail={`Tuần lịch ${fmtDate(quality?.firstPassRateThisWeek.weekStart ?? data.firstPassRateThisWeek.weekStart)} – ${fmtDate(quality?.firstPassRateThisWeek.weekEnd ?? data.firstPassRateThisWeek.weekEnd)}`} />
+            <ScrollView style={styles.summaryScroll} nestedScrollEnabled>
+            <Pressable accessibilityRole="link" disabled={data.firstPassRateThisWeek.taskIds.length === 0} onPress={() => openTasks({ ids: data.firstPassRateThisWeek.taskIds.join(',') }, 'Đạt ở lần kiểm đầu')} style={styles.qualitySummary}>
               <Text style={styles.qualityRate}>{quality?.firstPassRateThisWeek.rate === null || quality?.firstPassRateThisWeek.rate === undefined ? 'Chưa có' : `${fmtNumber(quality.firstPassRateThisWeek.rate)}%`}</Text>
               <Text style={styles.tableText}>Đạt ở lần kiểm đầu</Text>
-              <Text style={styles.metricDetail}>{fmtNumber(quality?.firstPassRateThisWeek.passedCount ?? data.firstPassRateThisWeek.passedCount)}/{fmtNumber(quality?.firstPassRateThisWeek.totalCount ?? data.firstPassRateThisWeek.totalCount)} lần kiểm</Text>
+              <Text style={styles.metricDetail}>{fmtNumber(quality?.firstPassRateThisWeek.passedCount ?? data.firstPassRateThisWeek.passedCount)}/{fmtNumber(quality?.firstPassRateThisWeek.totalCount ?? data.firstPassRateThisWeek.totalCount)} mốc</Text>
             </Pressable>
             <View style={styles.qualitySummaryDetails}>
-              <Text style={styles.tableText}>Không đạt trong tuần: {fmtNumber(quality?.failsThisWeek ?? 0)}</Text>
+              <Text style={styles.tableText}>Không đạt trong tuần lịch: {fmtNumber(quality?.failsThisWeek ?? 0)}</Text>
               <Text style={styles.tableText}>Công việc không đạt liên tiếp: {fmtNumber(quality?.consecutiveFailTasks.length ?? 0)}</Text>
             </View>
+            <Pressable accessibilityRole="link" onPress={() => router.push(`/web/p/${projectId}/reports/quality` as never)}>
+              <Text style={styles.linkText}>Mở Báo cáo chất lượng ›</Text>
+            </Pressable>
+            </ScrollView>
           </View>
-          <View style={[styles.panel, styles.flexPanel]}>
-            <SectionHeading title="Theo Tổ" />
-            {(data.crews ?? []).length === 0
-              ? <Text style={styles.emptyText}>Chưa có số liệu theo Tổ.</Text>
-              : data.crews?.map((crew) => <Pressable key={crew.crewId} accessibilityRole="link" onPress={() => openTasks({ ...crew.filter }, 'Công việc theo Tổ')} style={styles.simpleRow}>
-                <Text style={styles.tableText}>{crew.crewCode} · {crew.crewName}</Text>
-                <Text style={styles.metricDetail}>Đang thực hiện {fmtNumber(crew.inProgress)} · Chậm hoặc quá hạn {fmtNumber(crew.behindOrOverdue)} · Vướng mắc {fmtNumber(crew.openIssues)}</Text>
-                <Text style={styles.metricDetail}>Không đạt trong 7 ngày: {fmtNumber(crew.failsLast7Days)}{crew.lastProgressAt ? ` · Cập nhật ${fmtDateTime(crew.lastProgressAt)}` : ''}</Text>
-              </Pressable>)}
           </View>
-        </View>}
+          <View style={styles.panel}>
+            <SectionHeading title="Theo Tổ" detail="Không đạt trong 7 ngày gần nhất; đã trừ lần kiểm liên quan vướng mắc đã đóng do nguyên nhân ngoài Tổ." />
+            <ScrollView horizontal showsHorizontalScrollIndicator style={styles.crewViewport}>
+              <ScrollView style={styles.crewVerticalScroll} stickyHeaderIndices={[0]} nestedScrollEnabled>
+                <View style={[styles.crewRow, styles.crewHeader]}>
+                  <CrewCell style={styles.crewNameCell} label="Tổ" header />
+                  <CrewCell label="Đang giữ" header />
+                  <CrewCell label="Đang làm" header />
+                  <CrewCell label="Chậm/quá hạn" header />
+                  <CrewCell label="Vướng mắc mở" header />
+                  <CrewCell label="Không đạt 7 ngày" header />
+                  <CrewCell style={styles.crewLastProgressCell} label="Báo tiến độ lần cuối" header />
+                </View>
+                {(data.crews ?? []).length === 0
+                  ? <Text style={styles.emptyText}>Chưa có số liệu theo Tổ.</Text>
+                  : data.crews?.map((crew) => <Pressable key={crew.crewId} accessibilityRole="link" onPress={() => openTasks({ ...crew.filter }, 'Công việc theo Tổ')} style={styles.crewRow}>
+                    <CrewCell style={styles.crewNameCell} value={`${crew.crewCode} · ${crew.crewName}`} />
+                    <CrewCell value={fmtNumber(crew.holding)} />
+                    <CrewCell value={fmtNumber(crew.inProgress)} />
+                    <CrewCell value={fmtNumber(crew.behindOrOverdue)} />
+                    <CrewCell value={fmtNumber(crew.openIssues)} />
+                    <CrewCell value={fmtNumber(crew.failsLast7Days)} />
+                    <CrewCell style={styles.crewLastProgressCell} value={crew.lastProgressAt ? fmtDateTime(crew.lastProgressAt) : 'Chưa báo tiến độ'} />
+                  </Pressable>)}
+              </ScrollView>
+            </ScrollView>
+          </View>
+        </>}
       </> : null}
 
       <ExcelExportDialog
@@ -487,12 +546,12 @@ export default function WebProjectOverviewScreen() {
   );
 }
 
-function MetricCard({ label, value, note, tone, onPress }: { label: string; value: string; note: string; tone?: 'warning' | 'danger'; onPress?: () => void }) {
+function MetricCard({ label, value, note, tone, onPress }: { label: string; value: string; note?: string; tone?: 'warning' | 'danger'; onPress?: () => void }) {
   return <Pressable accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={[styles.metricCard, tone === 'warning' && styles.metricWarning, tone === 'danger' && styles.metricDanger]}>
     <Text style={styles.metricLabel}>{label}</Text>
     <Text style={[styles.metricValue, tone === 'warning' && styles.warningText, tone === 'danger' && styles.dangerText]}>{value}</Text>
     <View style={styles.metricFooter}>
-      <Text style={styles.metricNote}>{note}</Text>
+      {note ? <Text style={styles.metricNote}>{note}</Text> : null}
       {onPress ? <Text style={styles.metricLink}>Mở danh sách ›</Text> : null}
     </View>
   </Pressable>;
@@ -529,23 +588,14 @@ function UpcomingTaskRow({ task, onPress }: { task: UpcomingTask; onPress: () =>
 
 function TaskOverviewRow({ task, onPress, missing }: { task: HealthTask; onPress: () => void; missing?: string[] }) {
   const status = TASK_STATUSES.find((candidate) => candidate === task.status);
-  const reasonTypes = [task.reason?.type, ...task.otherReasons.map((reason) => reason.type)];
-  const alertLabels = taskHealthWarningLabels({
-    progressLabel: task.progressLabel,
-    lateStart: task.lateStart,
-    warnings: {
-      overdue: task.isOverdue,
-      dueSoon: task.isDueSoon,
-      blockingIssue: reasonTypes.includes('BLOCKING_ISSUE'),
-      attention: [
-        ...(task.acceptanceOverdue ? ['ACCEPTANCE_OVERDUE'] : []),
-        ...(task.inspectionWaitOverdue ? ['INSPECTION_WAIT_OVERDUE'] : []),
-        ...(task.consecutiveFailReached ? ['CONSECUTIVE_FAIL'] : []),
-      ],
-    },
-  });
-  const reason = taskReason(task);
+  const progressBadge = overviewProgressBadge(task);
+  const reason = task.reason?.type === 'STALE' && task.isStale && !task.lastProgressAt ? null : taskReason(task);
   const lateDays = task.isOverdue ? daysBetween(task.effectiveDueDate, vietnameseToday()) : 0;
+  const reasonDetails = [
+    reason,
+    task.isStale ? task.lastProgressAt ? `Tổ báo lần cuối ${fmtDateTime(task.lastProgressAt)}` : 'Chưa báo tiến độ lần nào' : null,
+    task.otherReasons.length > 0 ? `+${fmtNumber(task.otherReasons.length)} lý do khác` : null,
+  ].filter((item): item is string => Boolean(item));
   return <Pressable accessibilityRole="link" onPress={onPress} style={styles.taskRow}>
     <View style={styles.taskTopLine}>
       <View style={styles.taskTitleBlock}>
@@ -556,11 +606,9 @@ function TaskOverviewRow({ task, onPress, missing }: { task: HealthTask; onPress
     </View>
     {missing?.length ? <Text style={styles.missingText}>{missing.map((item) => MISSING_LABEL[item] ?? item).join(' · ')}</Text> : null}
     <TaskProgress actualPercent={task.actualPercent} plannedPercent={task.plannedPercent} progressLabel={task.progressLabel} cumulativeQuantity={task.cumulativeQuantity} plannedQuantity={task.plannedQuantity} unit={task.unit} planLabel={TASK_PLAN_LABEL} trackWidth={200} />
-    {alertLabels.length > 0 || reason || task.isStale ? <View style={styles.warningLine}>
-      {alertLabels.map((item) => <Text key={item.label} style={[styles.warningChip, item.colorName === 'red' ? styles.dangerChip : item.colorName === 'green' ? styles.successChip : null]}>{item.label}</Text>)}
-      {reason ? <Text style={styles.reasonText}>{reason}</Text> : null}
-      {task.otherReasons.length > 0 ? <Text style={styles.mutedText}>+{fmtNumber(task.otherReasons.length)}</Text> : null}
-      {task.isStale ? <Text style={styles.mutedText}>· Tổ báo lần cuối {task.lastProgressAt ? fmtDateTime(task.lastProgressAt) : 'chưa có'}</Text> : null}
+    {reasonDetails.length > 0 || progressBadge ? <View style={styles.warningLine}>
+      {progressBadge ? <Text style={[styles.warningChip, progressBadge.colorName === 'red' ? styles.dangerChip : progressBadge.colorName === 'green' ? styles.successChip : null]}>{progressBadge.label}</Text> : null}
+      {reasonDetails.length > 0 ? <Text style={styles.reasonText}>{reasonDetails.join(' · ')}</Text> : null}
     </View> : null}
   </Pressable>;
 }
@@ -571,15 +619,26 @@ function MatrixCell({ cell, onTask, onList }: { cell: AreaGridCell | undefined; 
   }
   const task = cell.heaviest;
   const status = TASK_STATUSES.find((candidate) => candidate === task.status);
-  const warning = cell.tasks.some((item) => item.progressLabel === 'OVERDUE');
-  const behind = !warning && cell.tasks.some((item) => item.progressLabel === 'BEHIND');
+  const completedCount = COMPLETED_TASK_STATUS ? cell.tasks.filter((item) => item.status === COMPLETED_TASK_STATUS).length : 0;
+  const isAllCompleted = completedCount === cell.taskCount;
+  const progressBadge = overviewProgressBadge(task);
+  const showProgressAlert = Boolean(progressBadge);
   const open = () => cell.taskCount === 1 ? onTask(task.taskId) : onList(cell.tasks.map((item) => item.taskId));
-  return <Pressable accessibilityRole="link" onPress={open} style={[styles.matrixCell, warning && styles.matrixDangerCell, behind && styles.matrixWarningCell]}>
-    <Text style={styles.matrixCount}>{fmtNumber(cell.taskCount)} việc</Text>
-    {status ? <TaskStatusChip status={status as TaskStatus} /> : <Text style={styles.tableText}>{task.status}</Text>}
-    {status && TASK_STATUS_LABEL[status] === 'Đang thực hiện' && typeof task.actualPercent === 'number' ? <Text style={styles.progressText}>{fmtNumber(task.actualPercent)}%</Text> : null}
-    <Text style={styles.matrixTask} numberOfLines={2}>{task.code} · {task.name}</Text>
+  const cellTone = task.progressLabel === 'OVERDUE'
+    ? styles.matrixDangerCell
+    : task.progressLabel === 'BEHIND' || task.progressLabel === 'DUE_SOON' ? styles.matrixWarningCell : null;
+  return <Pressable accessibilityRole="link" onPress={open} style={[styles.matrixCell, cellTone]}>
+    <Text style={styles.matrixCount}>{fmtNumber(cell.taskCount)} việc · {fmtNumber(completedCount)}/{fmtNumber(cell.taskCount)} {COMPLETED_TASK_STATUS ? TASK_STATUS_LABEL[COMPLETED_TASK_STATUS] : ''}</Text>
+    {!isAllCompleted ? <Text style={[styles.matrixTask, task.progressLabel === 'OVERDUE' ? styles.dangerText : task.progressLabel === 'BEHIND' ? styles.warningText : null]} numberOfLines={1}>
+      {showProgressAlert && progressBadge ? `${progressBadge.label} · ` : ''}{status ? TASK_STATUS_LABEL[status] : task.status} · {task.code}
+    </Text> : null}
   </Pressable>;
+}
+
+function CrewCell({ label, value, header = false, style }: { label?: string; value?: string; header?: boolean; style?: StyleProp<ViewStyle> }) {
+  return <View style={[styles.crewCell, style, header && styles.crewHeaderCell]}>
+    <Text style={[styles.crewCellText, header && styles.crewHeaderText]}>{header ? label : value}</Text>
+  </View>;
 }
 
 const taskReason = formatTaskHealthReason;
@@ -627,8 +686,11 @@ const styles = StyleSheet.create({
   metricNote: { color: '#64748B', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
   metricLink: { color: '#1D4ED8', fontFamily: font.family, fontSize: 12, lineHeight: 18, fontWeight: '600' },
   panel: { minWidth: 0, gap: 12, padding: 16, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, backgroundColor: '#FFFFFF' },
+  actionList: { maxHeight: 260, flexShrink: 1 },
+  taskListScroll: { maxHeight: 350, flexShrink: 1 },
   dualPanelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
-  dualPanelRowCompact: { flexDirection: 'column' },
+  dualPanelRowStretch: { alignItems: 'stretch' },
+  dualPanelRowCompact: { flexDirection: 'column', alignItems: 'stretch' },
   flexPanel: { flex: 1 },
   sectionHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
   sectionTitle: { color: '#172033', fontFamily: font.family, fontSize: 17, lineHeight: 25, fontWeight: '700' },
@@ -657,28 +719,46 @@ const styles = StyleSheet.create({
   dangerText: { color: '#B91C1C' },
   reasonText: { color: '#475569', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
   missingText: { color: '#92400E', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
-  matrixScroll: { minWidth: '100%' },
+  matrixViewport: { width: '100%', maxHeight: 390 },
+  matrixScroll: { width: '100%', minWidth: '100%' },
+  matrixVerticalScroll: { width: '100%', maxHeight: 390 },
   matrixRow: { flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
   matrixHeaderCell: { width: 220, minHeight: 54, justifyContent: 'center', padding: 10, borderRightWidth: 1, borderRightColor: '#E2E8F0', backgroundColor: '#F8FAFC' },
   matrixHeaderText: { color: '#334155', fontFamily: font.family, fontSize: 12, lineHeight: 18, fontWeight: '700' },
   matrixCell: { width: 220, minHeight: 92, justifyContent: 'center', alignItems: 'flex-start', gap: 5, padding: 10, borderRightWidth: 1, borderRightColor: '#E2E8F0', backgroundColor: '#FFFFFF' },
   areaColumn: { width: 220, alignItems: 'flex-start' },
+  stickyAreaColumn: { position: 'sticky', left: 0, zIndex: 3 } as unknown as ViewStyle,
+  stickyHeaderArea: { zIndex: 5 },
+  stickyAreaCell: { backgroundColor: '#FFFFFF' },
   doneColumn: { width: 280, alignItems: 'flex-start' },
   areaName: { color: '#1E293B', fontFamily: font.family, fontSize: 13, lineHeight: 19, fontWeight: '600' },
   emptyMatrixCell: { backgroundColor: '#F8FAFC' },
-  matrixWarningCell: { borderTopWidth: 2, borderTopColor: '#F97316' },
-  matrixDangerCell: { borderTopWidth: 2, borderTopColor: '#DC2626' },
+  matrixWarningCell: { borderWidth: 2, borderColor: '#F97316' },
+  matrixDangerCell: { borderWidth: 2, borderColor: '#DC2626' },
   matrixCount: { color: '#64748B', fontFamily: font.family, fontSize: 11, lineHeight: 16 },
   matrixTask: { color: '#475569', fontFamily: font.family, fontSize: 11, lineHeight: 16 },
-  groupSummary: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0', backgroundColor: '#F8FAFC' },
-  groupSummaryText: { color: '#334155', fontFamily: font.family, fontSize: 13, lineHeight: 20, fontWeight: '600' },
+  groupSummary: { width: '100%', minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0', backgroundColor: '#F8FAFC' },
+  groupSummaryText: { width: 220, minWidth: 220, color: '#334155', fontFamily: font.family, fontSize: 13, lineHeight: 20, fontWeight: '600' },
+  stickyGroupLabel: { position: 'sticky', left: 0, zIndex: 2, backgroundColor: '#F8FAFC' } as unknown as ViewStyle,
+  groupToggleText: { color: '#1D4ED8', fontFamily: font.family, fontSize: 12, lineHeight: 18, fontWeight: '700' },
   tierSixRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   tierSixRowCompact: { flexDirection: 'column' },
+  summaryScroll: { maxHeight: 230, flexShrink: 1 },
   simpleRow: { gap: 4, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   metricDetail: { color: '#64748B', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
   qualitySummary: { alignItems: 'flex-start', gap: 3, padding: 12, borderRadius: 10, backgroundColor: '#F8FAFC' },
   qualityRate: { color: '#1D4ED8', fontFamily: font.family, fontSize: 28, lineHeight: 36, fontWeight: '700' },
   qualitySummaryDetails: { gap: 6 },
+  crewViewport: { maxHeight: 230, width: '100%' },
+  crewVerticalScroll: { width: '100%', minWidth: 1005, maxHeight: 230 },
+  crewRow: { width: '100%', minWidth: 1005, minHeight: 48, flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  crewHeader: { backgroundColor: '#F8FAFC' },
+  crewCell: { width: 125, flexGrow: 1, minHeight: 48, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 8, borderRightWidth: 1, borderRightColor: '#E2E8F0' },
+  crewNameCell: { width: 190, flexGrow: 1 },
+  crewLastProgressCell: { width: 190, flexGrow: 1 },
+  crewHeaderCell: { backgroundColor: '#F8FAFC' },
+  crewCellText: { color: '#334155', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
+  crewHeaderText: { fontWeight: '700' },
   qualityRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   qualityTitle: { color: '#1E293B', fontFamily: font.family, fontSize: 13, lineHeight: 20, fontWeight: '600' },
   grow: { flex: 1, minWidth: 220, gap: 3 },

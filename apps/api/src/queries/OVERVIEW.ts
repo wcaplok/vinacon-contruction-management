@@ -541,7 +541,7 @@ function makeCrewMetricQuery(params: QueryParsed<'OVERVIEW'>, areaIds: number[] 
   return sql<CrewMetricRow>`
     SELECT crew.id::text AS "crewId", crew.code AS "crewCode", crew.name AS "crewName",
            count(*) FILTER (WHERE task.status <> ${TASK_STATUSES[8]})::int AS holding,
-           count(*) FILTER (WHERE task.status = ${TASK_STATUSES[3]})::int AS "inProgress",
+           count(*) FILTER (WHERE task.status IN (${sql.join(IN_PROGRESS_STATUSES.map((status) => sql.val(status)))}))::int AS "inProgress",
            count(*) FILTER (WHERE health.progress_label IN ('BEHIND', 'OVERDUE'))::int AS "behindOrOverdue",
            (SELECT count(*)::int FROM issue
               JOIN task issue_task ON issue_task.id = issue.task_id
@@ -621,9 +621,9 @@ function makeHealthTask(row: TaskHealthRow, base: TaskFilter) {
   if (row.exceptionPending) reasons.push({ type: 'EXCEPTION_PENDING' });
   if (row.preInspectionPendingCount > 0) reasons.push({ type: 'PRE_INSPECTION_PENDING' });
   if (row.predecessorPendingCount > 0) reasons.push({ type: 'PREDECESSOR_NOT_DONE' });
-  if (checklistGroups.length > 0) reasons.push({ type: 'CHECKLIST_NOT_MET', checklistGroups });
-  if (row.status === STATUS_AWAITING_ACCEPTANCE) reasons.push({ type: 'NOT_ACCEPTED', ...(row.waitingHours === null ? {} : { waitHours: Number(row.waitingHours) }) });
   if (row.status === STATUS_UNASSIGNED) reasons.push({ type: 'NOT_ASSIGNED' });
+  if (row.status === STATUS_AWAITING_ACCEPTANCE) reasons.push({ type: 'NOT_ACCEPTED', ...(row.waitingHours === null ? {} : { waitHours: Number(row.waitingHours) }) });
+  if (row.status === STATUS_ACCEPTED && checklistGroups.length > 0) reasons.push({ type: 'CHECKLIST_NOT_MET', checklistGroups });
   if (row.status === STATUS_REWORK_REQUIRED) reasons.push({ type: 'REWORK', reworkCount: row.reworkCount, criterion: row.latestFailCriterion });
   if (row.isStale) reasons.push({ type: 'STALE' });
   const reasonRelevant = row.progressLabel !== 'ON_TRACK' || row.needsAttention;
@@ -932,26 +932,27 @@ function buildAreaGrid(
       },
       cells: columns.map((column) => {
         const cellTasks = areaTasks.filter((task) => task.workTypeId === column.workTypeId);
-        const ordered = [...cellTasks].sort(compareTaskSeverity);
+        const unfinishedTasks = cellTasks.filter((task) => task.status !== STATUS_COMPLETED);
+        const ordered = [...(unfinishedTasks.length > 0 ? unfinishedTasks : cellTasks)].sort(compareTaskSeverity);
         return {
           workTypeId: column.workTypeId,
           taskCount: cellTasks.length,
-          tasks: cellTasks.map((task) => ({ taskId: task.taskId, code: task.code, name: task.name, status: task.status, progressLabel: task.progressLabel, actualPercent: task.actualPercent })),
-          heaviest: ordered[0] ? { taskId: ordered[0].taskId, code: ordered[0].code, name: ordered[0].name, status: ordered[0].status, progressLabel: ordered[0].progressLabel, actualPercent: ordered[0].actualPercent } : null,
+          tasks: cellTasks.map((task) => ({ taskId: task.taskId, code: task.code, name: task.name, status: task.status, progressLabel: task.progressLabel, lateStart: task.lateStart, actualPercent: task.actualPercent })),
+          heaviest: ordered[0] ? { taskId: ordered[0].taskId, code: ordered[0].code, name: ordered[0].name, status: ordered[0].status, progressLabel: ordered[0].progressLabel, lateStart: ordered[0].lateStart, actualPercent: ordered[0].actualPercent } : null,
           filter: { projectId, areaId, workTypeId: column.workTypeId, ids: cellTasks.map((task) => task.taskId).join(',') },
         };
       }),
     };
-  });
+  }).sort((left, right) => left.areaCode.localeCompare(right.areaCode, 'vi', { numeric: true }));
   return { columns, rows };
 }
 
 function compareTaskSeverity(left: ReturnType<typeof makeHealthTask>, right: ReturnType<typeof makeHealthTask>) {
   const priority = (task: ReturnType<typeof makeHealthTask>) => task.progressLabel === 'OVERDUE' ? 0
     : task.progressLabel === 'BEHIND' ? 1
-    : task.status === STATUS_REWORK_REQUIRED ? 2
-      : task.status === STATUS_COMPLETED ? 4 : 3;
-  const order = priority(left) - priority(right);
+    : task.progressLabel === 'DUE_SOON' ? 2 : 3;
+  const order = priority(left) - priority(right)
+    || Number(right.needsAttention) - Number(left.needsAttention);
   if (order !== 0) return order;
   if (left.progressLabel === 'OVERDUE' && right.progressLabel === 'OVERDUE') {
     return dayDifference(right.effectiveDueDate, getVietnameseToday()) - dayDifference(left.effectiveDueDate, getVietnameseToday());
@@ -964,7 +965,9 @@ function compareTaskSeverity(left: ReturnType<typeof makeHealthTask>, right: Ret
 function buildQuantities(tasks: ReturnType<typeof makeHealthTask>[], projectId: number) {
   const groups = new Map<string, ReturnType<typeof makeHealthTask>[]>();
   for (const task of tasks) {
-    const key = `${task.workTypeId}:${task.unit ?? ''}`;
+    if (task.plannedQuantity === null || task.plannedQuantity <= 0 || task.unit === null) continue;
+    const unit = normalizeQuantityUnit(task.unit);
+    const key = `${task.workTypeId}:${unit}`;
     groups.set(key, [...(groups.get(key) ?? []), task]);
   }
   return [...groups.values()].map((items) => {
@@ -973,7 +976,7 @@ function buildQuantities(tasks: ReturnType<typeof makeHealthTask>[], projectId: 
       workTypeId: first.workTypeId,
       workTypeCode: first.workTypeCode,
       workTypeName: first.workTypeName,
-      unit: first.unit,
+      unit: normalizeQuantityUnit(first.unit),
       cumulativeQuantity: items.reduce((sum, task) => sum + task.cumulativeQuantity, 0),
       plannedQuantity: items.reduce((sum, task) => sum + (task.plannedQuantity ?? 0), 0),
       reportedTasks: items.filter((task) => task.cumulativeQuantity > 0).length,
@@ -982,6 +985,12 @@ function buildQuantities(tasks: ReturnType<typeof makeHealthTask>[], projectId: 
       filter: { projectId, workTypeId: first.workTypeId, ids: items.map((task) => task.taskId).join(',') },
     };
   }).sort((left, right) => left.workTypeCode.localeCompare(right.workTypeCode) || String(left.unit ?? '').localeCompare(String(right.unit ?? '')));
+}
+
+function normalizeQuantityUnit(unit: string | null): string | null {
+  if (unit === 'm3') return 'm³';
+  if (unit === 'm2') return 'm²';
+  return unit;
 }
 
 function makeAreaQuery(
@@ -1011,7 +1020,7 @@ function makeAreaQuery(
   if (params.areaId !== undefined) query = query.where('area.id', '=', String(params.areaId));
   if (areaIds !== null) query = query.where('area.id', 'in', areaIds.map(String));
   return query.groupBy(['area.id', 'area.section_id', 'area.code', 'area.name', 'section.code', 'section.name'])
-    .orderBy('area.section_id').orderBy('area.id');
+    .orderBy('area.section_id').orderBy('area.code');
 }
 
 function makeOverdueTaskQuery(params: QueryParsed<'OVERVIEW'>, areaIds: number[] | null) {

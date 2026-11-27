@@ -36,6 +36,20 @@ export type TaskHealthLike = {
   otherReasons?: TaskHealthReasonLike[];
 };
 
+export function overviewProgressBadge(task: {
+  progressLabel: 'OVERDUE' | 'BEHIND' | 'DUE_SOON' | 'ON_TRACK';
+  lateStart?: boolean;
+}): { label: string; colorName: 'red' | 'orange' | 'green' } | null {
+  if (task.progressLabel === 'ON_TRACK') return null;
+  if (task.progressLabel === 'BEHIND' && task.lateStart) {
+    return { label: TASK_LATE_START_LABEL, colorName: 'orange' };
+  }
+  return {
+    label: TASK_PROGRESS_LABEL[task.progressLabel],
+    colorName: task.progressLabel === 'OVERDUE' ? 'red' : 'orange',
+  };
+}
+
 export function taskHealthWarningLabels(task: {
   progressLabel?: 'OVERDUE' | 'BEHIND' | 'DUE_SOON' | 'ON_TRACK';
   lateStart?: boolean;
@@ -46,13 +60,14 @@ export function taskHealthWarningLabels(task: {
     attention?: readonly string[];
   };
 }): Array<{ label: string; colorName: 'red' | 'orange' | 'green' }> {
+  const progressLabel = task.progressLabel;
+  if (progressLabel !== undefined) {
+    const badge = overviewProgressBadge({ progressLabel, lateStart: task.lateStart });
+    return badge ? [badge] : [];
+  }
+
   const labels: Array<{ label: string; colorName: 'red' | 'orange' | 'green' }> = [];
-  if (task.progressLabel) {
-    labels.push({
-      label: TASK_PROGRESS_LABEL[task.progressLabel],
-      colorName: task.progressLabel === 'OVERDUE' ? 'red' : task.progressLabel === 'ON_TRACK' ? 'green' : 'orange',
-    });
-  } else if (task.warnings?.overdue) labels.push({ label: WARNING_LABEL.OVERDUE, colorName: 'red' });
+  if (task.warnings?.overdue) labels.push({ label: WARNING_LABEL.OVERDUE, colorName: 'red' });
   else if (task.warnings?.dueSoon) labels.push({ label: WARNING_LABEL.DUE_SOON, colorName: 'orange' });
   if (task.lateStart) labels.push({ label: TASK_LATE_START_LABEL, colorName: 'orange' });
   if (task.warnings?.blockingIssue) labels.push({ label: WARNING_LABEL.BLOCKING_ISSUE, colorName: 'orange' });
@@ -74,7 +89,7 @@ export function taskPercentages(
 export function formatTaskHealthReason(task: TaskHealthLike): string | null {
   const reason = task.reason;
   if (!reason || reason.type === 'UNKNOWN') {
-    return task.needsAttention || task.progressLabel === 'BEHIND' || task.isOverdue || task.progressLabel === 'OVERDUE'
+    return task.needsAttention || (task.progressLabel !== undefined && task.progressLabel !== 'ON_TRACK') || task.isOverdue
       ? TASK_UNKNOWN_REASON_LINE_LABEL
       : null;
   }

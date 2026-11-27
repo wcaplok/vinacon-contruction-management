@@ -98,7 +98,7 @@ pnpm dev:app                            # w: Web; a: Android
 
 ## 6. Triển khai
 
-- Production: Web trên Vercel, API trên Cloudflare Workers, PostgreSQL 16 trên Render. Hyperdrive kết nối Worker với PostgreSQL; Cloudflare Cron Triggers chạy tác vụ định kỳ.
+- Production: Web trên Vercel, API trên Cloudflare Workers, PostgreSQL 16 trên Render. Hyperdrive kết nối Worker tới PostgreSQL; Cloudflare Cron Triggers chạy tác vụ định kỳ. Render chỉ lưu CSDL, không chạy API.
 - Docker Compose vẫn dùng cho phát triển cục bộ và kiểm thử PostgreSQL.
 - Ảnh kiểm production lưu trên Cloudinary; `storage/` chỉ dùng khi phát triển bằng Node.js.
 - Android: `eas build -p android --profile preview` ra APK cài nội bộ (DP-03); iOS dựng khi có tài khoản Apple Developer.
@@ -107,14 +107,15 @@ pnpm dev:app                            # w: Web; a: Android
 ### Môi trường production (chuyển API sang Cloudflare, 27/11/2026)
 
 - Web (Vercel): https://vinacon-web.vercel.app
-- API Cloudflare Worker: https://vinacon-api.eszxcvfd.workers.dev. Worker đã kết nối Hyperdrive tới PostgreSQL Render `vinacon_db`; `CLOUDINARY_URL` đã được chuyển từ API Render cũ sang Worker bằng Wrangler; Cron Triggers đã bật mỗi phút và mỗi 5 phút.
-- API Render cũ đang bị tạm ngưng do hết hạn mức. Không deploy hoặc dùng Render API; Render chỉ tiếp tục lưu PostgreSQL.
+- API Cloudflare Worker: https://vinacon-api.eszxcvfd.workers.dev; API v1 ở `/api/v1`, health check ở `/health`. Worker dùng binding Hyperdrive để nối tới PostgreSQL Render `vinacon_db`; `CLOUDINARY_URL` là secret của Worker; Cron Triggers đã bật mỗi phút và mỗi 5 phút.
+- Render chỉ lưu PostgreSQL production. Không triển khai hoặc trỏ ứng dụng vào API Render cũ.
 - Trên Cloudflare, tạo Kysely và `pg.Pool` riêng cho từng invocation HTTP/Cron; không tái sử dụng client/pool PostgreSQL toàn cục qua nhiều request. Hyperdrive quản lý pool kết nối upstream tới Render. Luồng SSE giữ pool đến khi stream đóng.
 - Các truy vấn gọi view/hàm SQL có tham chiếu bảng không ghi schema phải đặt `SET LOCAL search_path TO vinacon` trong cùng transaction. Hyperdrive chạy transaction pooling và reset trạng thái phiên sau truy vấn, nên không dựa vào `SET` phiên hoặc `Pool` startup options.
 - Web Vercel đã cập nhật `EXPO_PUBLIC_API_URL` ở Production/Preview và redeploy production thành công; Web hiện gọi Worker. Mã nguồn app và cấu hình EAS mặc định đã trỏ tới Worker cho bản build tiếp theo; APK đang cài sẽ tiếp tục dùng URL cũ cho đến lần build sau.
-- Không tìm thấy `EXPO_ACCESS_TOKEN` trong biến môi trường production của API Render cũ. Expo Push hiện dùng chế độ không truyền access token; nếu dự án cấp token riêng sau này, đặt bằng Wrangler: `wrangler secret put EXPO_ACCESS_TOKEN --config apps/api/wrangler.jsonc`. Không lưu connection string hoặc secret trong Git.
+- Worker hiện gửi Expo Push không kèm `EXPO_ACCESS_TOKEN`. Nếu dự án cấp token riêng, đặt secret bằng Wrangler: `wrangler secret put EXPO_ACCESS_TOKEN --config apps/api/wrangler.jsonc`. Không lưu connection string hoặc secret trong Git.
 - Worker chạy `PUSH_SENDER` mỗi phút và các tác vụ nhắc/chuyển cấp mỗi 5 phút bằng Cron Triggers. Không bật `node-cron` trong Worker.
-- Smoke check Worker: `/health` trả `200`; `/api/v1/me` với token giả trả `401 UNAUTHENTICATED` và CORS cho phép `https://vinacon-web.vercel.app`. Tệp JS production của Web đã xác nhận dùng URL Worker. Cần tiếp tục xác minh luồng đăng nhập, Công việc, ảnh Cloudinary, Excel/PDF và log Cron bằng phiên người dùng.
+- Triển khai API từ gốc repository bằng `wrangler deploy --config apps/api/wrangler.jsonc`; xem log bằng `wrangler tail vinacon-api --config apps/api/wrangler.jsonc --format pretty`. Sau deploy, `/health` phải trả `200`; `/api/v1/me` với token giả trả `401 UNAUTHENTICATED`; CORS cho phép `https://vinacon-web.vercel.app`.
+- Web Vercel đặt `EXPO_PUBLIC_API_URL=https://vinacon-api.eszxcvfd.workers.dev/api/v1` cho Production và Preview. Mã nguồn ứng dụng và cấu hình EAS cũng dùng Worker; APK cũ chỉ đổi API khi được build lại.
 - Workers Free giới hạn 10 ms CPU cho mỗi HTTP/Cron invocation và 100.000 HTTP request/ngày; Hyperdrive Free giới hạn 100.000 câu SQL/ngày. Theo dõi log Workers và mức sử dụng; tác vụ xuất PDF/Excel hoặc Cron có thể cần gói Workers trả phí nếu vượt CPU limit.
 - Trước khi áp migration production, tạo backup PostgreSQL Render và xác minh có thể đọc danh sách nội dung backup; áp dụng migration tăng dần bằng quyền chủ sở hữu, không chạy `db:reset` trên production.
 - Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Phiên bản trong mã nguồn là `1.0.16` (`versionCode` 17). Dựng APK bằng workflow GitHub Actions `Dựng APK Android và tạo GitHub Release`; thẻ release phải khớp phiên bản và chưa tồn tại.
@@ -122,8 +123,8 @@ pnpm dev:app                            # w: Web; a: Android
 ### Lưu ảnh kiểm trên Cloudinary
 
 1. Trong [Cloudinary Console](https://console.cloudinary.com/), chọn đúng Product Environment, mở **Settings → API Keys** và sao chép **API Environment Variable**. Chỉ dùng môi trường Cloudinary riêng dành cho kiểm thử khi chạy thử ngoài production.
-2. Đặt `CLOUDINARY_URL` làm secret trong môi trường API production (Cloudflare Worker sau khi chuyển đổi). Nếu Cloudinary sao chép cả dòng `CLOUDINARY_URL=cloudinary://…`, chỉ dùng phần giá trị bắt đầu bằng `cloudinary://`. Để chạy cục bộ, đặt dòng đầy đủ trong `.env` ở gốc kho mã. Khóa chỉ lưu phía máy chủ, tránh đưa vào Git hoặc biến `EXPO_PUBLIC_*`.
-3. Triển khai commit hỗ trợ Cloudinary rồi kiểm tra log `[storage] Ảnh kiểm mới được lưu trên Cloudinary`. Log này xác nhận đã chọn Cloudinary. Nếu service tạo thủ công và chạy bản dựng `dist`, dùng lệnh khởi động `node --import tsx apps/api/dist/index.js` và cài gói bằng `pnpm install --frozen-lockfile --prod=false` trước khi build. Trên môi trường kiểm thử, QC ghi một kết quả có ảnh, khởi động lại backend và xác nhận vẫn mở được ảnh và xuất được phiếu PDF có ảnh. Trong Media Library, ảnh phải có Delivery Type là `authenticated`.
+2. Đặt `CLOUDINARY_URL` làm secret trong Cloudflare Worker production. Nếu Cloudinary sao chép cả dòng `CLOUDINARY_URL=cloudinary://…`, chỉ dùng phần giá trị bắt đầu bằng `cloudinary://`. Để chạy cục bộ, đặt dòng đầy đủ trong `.env` ở gốc kho mã. Khóa chỉ lưu phía máy chủ, tránh đưa vào Git hoặc biến `EXPO_PUBLIC_*`.
+3. Triển khai Worker theo mục 6 rồi xem log bằng `wrangler tail vinacon-api --config apps/api/wrangler.jsonc --format pretty`. Log `[storage] Ảnh kiểm mới được lưu trên Cloudinary` xác nhận ảnh mới đã được lưu ở Cloudinary. Trên môi trường kiểm thử, QC ghi một kết quả có ảnh, khởi động lại Worker và xác nhận vẫn mở được ảnh cũng như xuất được phiếu PDF có ảnh. Trong Media Library, ảnh phải có Delivery Type là `authenticated`.
 
 Ảnh mới dùng khóa `inspections/cloudinary/<clientUuid>.<đuôi>`. API đọc ảnh trên Cloudinary sau khi kiểm quyền. Ảnh cũ vẫn được đọc từ `STORAGE_DIR` khi tệp gốc còn ở đó. Nếu lần kiểm cũ chỉ còn bản ghi trong CSDL, khôi phục tệp từ bản sao lưu về đường dẫn cũ. Giữ `CLOUDINARY_URL` trên backend để tiếp tục đọc các ảnh đã lưu ở Cloudinary.
 

@@ -64,7 +64,8 @@ export default function MobileTaskTrackingScreen() {
     status: statusParam,
     warning: warningParam,
     reason: reasonParam,
-      ids: idsParam,
+    myAreasOnly: myAreasOnlyParam,
+    ids: idsParam,
   } = useLocalSearchParams<{
     projectId: string;
     sectionId?: SearchParam;
@@ -72,7 +73,8 @@ export default function MobileTaskTrackingScreen() {
     status?: SearchParam;
     warning?: SearchParam;
     reason?: SearchParam;
-      ids?: SearchParam;
+    myAreasOnly?: SearchParam;
+    ids?: SearchParam;
   }>();
   const projectId = Number(projectIdParam);
   const validProjectId = Number.isSafeInteger(projectId) && projectId > 0;
@@ -89,7 +91,7 @@ export default function MobileTaskTrackingScreen() {
     warning: parseWarning(firstParam(warningParam)),
     reason: parseReason(firstParam(reasonParam)),
     q: '',
-    myAreasOnly: true,
+    myAreasOnly: firstParam(myAreasOnlyParam) === 'false' ? false : true,
   }));
 
   useEffect(() => {
@@ -100,9 +102,12 @@ export default function MobileTaskTrackingScreen() {
       status: parseStatus(firstParam(statusParam)),
       warning: parseWarning(firstParam(warningParam)),
       reason: parseReason(firstParam(reasonParam)),
-      myAreasOnly: canCoordinate ? current.myAreasOnly : false,
+      myAreasOnly: canCoordinate
+        ? firstParam(myAreasOnlyParam) === 'false' ? false
+          : firstParam(myAreasOnlyParam) === 'true' ? true : current.myAreasOnly
+        : false,
     }));
-  }, [sectionIdParam, areaIdParam, statusParam, warningParam, reasonParam, canCoordinate]);
+  }, [sectionIdParam, areaIdParam, statusParam, warningParam, reasonParam, myAreasOnlyParam, canCoordinate]);
 
   const trackingParams = useMemo(() => ({
     projectId,

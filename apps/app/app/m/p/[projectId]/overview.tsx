@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { useQ } from '../../../../src/api/hooks';
 import { fmtDate, fmtDateTime, fmtNumber } from '../../../../src/format';
 import { overviewSchema } from '../../../../src/overview';
-import { formatTaskHealthReason, taskHealthWarningLabels } from '../../../../src/task-health';
+import { formatTaskHealthReason, overviewProgressBadge } from '../../../../src/task-health';
 import { readOverviewCache, writeOverviewCache } from '../../../../src/offline/overview-cache';
 import { useSession } from '../../../../src/session';
 import { SelectField, type SelectOption } from '../../../../src/ui/SelectField';
@@ -52,7 +52,7 @@ const mobileOverviewSchema = overviewSchema.pick({
 type MobileOverviewData = z.infer<typeof mobileOverviewSchema>;
 type HealthTask = NonNullable<MobileOverviewData['behindTasks']>[number];
 type OverviewAction = NonNullable<MobileOverviewData['actions']>[number];
-type MetricCardProps = { label: string; value: number; note: string; tone?: 'warning' | 'danger'; onPress?: () => void };
+type MetricCardProps = { label: string; value: number; note?: string; tone?: 'warning' | 'danger'; onPress?: () => void };
 type StaffRole = Extract<Role, 'PROJECT_MANAGER' | 'COORDINATOR' | 'QC'>;
 
 const ROLE_LABEL: Record<StaffRole, string> = {
@@ -63,14 +63,14 @@ const ROLE_LABEL: Record<StaffRole, string> = {
 
 const ACTION_LABEL: Record<string, string> = {
   EXCEPTION_PENDING: 'Ngoại lệ cần xử lý',
-  PROJECT_ISSUE: 'Vướng mắc cần xử lý',
-  ISSUE_TO_CONFIRM: 'Vướng mắc cần xác nhận',
-  CONSECUTIVE_FAIL: 'Công việc kiểm Không đạt liên tiếp',
+  PROJECT_ISSUE: 'Vướng mắc cấp Dự án',
+  ISSUE_TO_CONFIRM: 'Vướng mắc chờ xác nhận đóng',
+  CONSECUTIVE_FAIL: 'Công việc Không đạt liên tiếp',
   TO_CONFIRM_COMPLETE: 'Xác nhận Hoàn tất',
   REVIEW_PENDING: 'Yêu cầu xem xét',
-  COORD_ISSUE: 'Vướng mắc cần xử lý',
-  ACCEPTANCE_OVERDUE: 'Tiếp nhận quá hạn',
-  REPORT_ON_BEHALF: 'Báo cáo cấp Tổ cần xác nhận',
+  COORD_ISSUE: 'Vướng mắc đang giữ',
+  ACCEPTANCE_OVERDUE: 'Chờ Tổ trưởng tiếp nhận quá ngưỡng',
+  REPORT_ON_BEHALF: 'Gửi báo cáo cấp Tổ thay',
   UNKNOWN_REASON: 'Công việc chậm chưa rõ lý do',
   INSPECTION_PRE: 'Hàng chờ kiểm trước thi công',
   INSPECTION_POST: 'Hàng chờ kiểm sau thi công',
@@ -153,8 +153,9 @@ export default function MobileProjectOverviewScreen() {
   const allAreas = sections.flatMap((section) => section.areas
     .filter((area) => area.isActive && (!isCoordinatorOnly || allowedAreaIds.has(area.id)))
     .map((area) => ({ ...area, sectionId: section.id, sectionCode: section.code, sectionName: section.name })));
+  const assignedAreaNames = allAreas.map((area) => `${area.code} ${area.name}`).join(' · ') || 'Chưa có khu vực được phân công';
   const visibleSections = isCoordinatorOnly
-    ? sections.filter((section) => section.areas.some((area) => allowedAreaIds.has(area.id)))
+    ? sections.filter((section) => section.areas.some((area) => area.isActive && allowedAreaIds.has(area.id)))
     : sections;
   const locationOptions: SelectOption[] = [
     { value: '', label: 'Tất cả' },
@@ -185,7 +186,7 @@ export default function MobileProjectOverviewScreen() {
   const isRefreshing = overviewQuery.isFetching || structureQuery.isFetching;
   const error = overviewQuery.error ?? structureQuery.error;
 
-  function go(path: string, params: Record<string, string | number | undefined> = {}) {
+  function go(path: string, params: Record<string, string | number | boolean | undefined> = {}) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined && value !== '') query.set(key, String(value));
@@ -196,6 +197,10 @@ export default function MobileProjectOverviewScreen() {
   function openTasks(params: Record<string, string | number | undefined> = {}) {
     if (!canOpenTaskList) return;
     go(`/m/p/${projectId}/tasks`, { ...location, ...params });
+  }
+
+  function openAllProjectTasks() {
+    go(`/m/p/${projectId}/tasks`, { myAreasOnly: 'false' });
   }
 
   function openTask(taskId: number) {
@@ -249,7 +254,7 @@ export default function MobileProjectOverviewScreen() {
     },
     {
       label: 'Chậm', value: strip.behind.count,
-      note: strip.behind.count === 0 ? 'Không có Công việc chậm' : `Gồm ${fmtNumber(strip.behind.lateStartCount)} bắt đầu trễ`,
+      note: strip.behind.count === 0 ? 'Không có Công việc chậm' : strip.behind.lateStartCount > 0 ? `Gồm ${fmtNumber(strip.behind.lateStartCount)} Bắt đầu trễ` : undefined,
       tone: strip.behind.count > 0 ? 'warning' : undefined,
       onPress: canOpenTaskList && strip.behind.count > 0
         ? () => openTasks({ ids: strip.behind.taskIds.join(',') }) : undefined,
@@ -263,7 +268,6 @@ export default function MobileProjectOverviewScreen() {
     {
       label: 'Vướng mắc chặn', value: strip.blockingIssues.count,
       note: strip.blockingIssues.count === 0 ? 'Không có vướng mắc chặn' : `${fmtNumber(strip.blockingIssues.overdueIssues)} vướng mắc quá thời gian xử lý`,
-      tone: strip.blockingIssues.count > 0 ? 'warning' : undefined,
       onPress: strip.blockingIssues.count > 0 ? () => openIssues(strip.blockingIssues.issueIds) : undefined,
     },
     {
@@ -300,6 +304,12 @@ export default function MobileProjectOverviewScreen() {
       )}
     >
       <Text style={styles.title}>Tổng quan dự án</Text>
+      {isCoordinatorOnly ? <View style={styles.coordinatorScope}>
+        <Text style={styles.scopeText}>Khu phụ trách: {assignedAreaNames}</Text>
+        <Pressable accessibilityRole="link" onPress={openAllProjectTasks}>
+          <Text style={styles.linkText}>Xem Công việc toàn dự án ›</Text>
+        </Pressable>
+      </View> : null}
       <SelectField
         label="Hạng mục, khu vực"
         value={selectedLocation}
@@ -348,11 +358,11 @@ export default function MobileProjectOverviewScreen() {
             : slowTasks.map((task) => <OverviewTaskRow key={task.taskId} task={task} onPress={() => openTask(task.taskId)} />)}
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel="Xem tất cả Công việc cần chú ý"
-            onPress={() => isQcOnly ? openQueue(strip.inspectionQueue.requestIds) : openTasks({ ids: strip.behind.taskIds.join(',') })}
+            accessibilityLabel={isQcOnly ? 'Xem tất cả trong Hàng chờ kiểm' : 'Xem tất cả trong Theo dõi Công việc'}
+            onPress={() => isQcOnly ? openQueue(strip.inspectionQueue.requestIds) : openTasks({ ids: (data.behindTasks ?? []).map((task) => task.taskId).join(',') })}
             style={styles.seeAllButton}
           >
-            <Text style={styles.linkText}>Xem tất cả ›</Text>
+            <Text style={styles.linkText}>{isQcOnly ? 'Xem tất cả trong Hàng chờ kiểm ›' : 'Xem tất cả trong Theo dõi Công việc ›'}</Text>
           </Pressable>
         </View>
 
@@ -415,7 +425,7 @@ function MetricCard({ label, value, note, tone, onPress }: MetricCardProps) {
   >
     <Text style={styles.metricLabel}>{label}</Text>
     <Text style={[styles.metricValue, tone === 'warning' && styles.warningText, tone === 'danger' && styles.dangerText]}>{fmtNumber(value)}</Text>
-    <Text style={styles.metricNote}>{note}</Text>
+    {note ? <Text style={styles.metricNote}>{note}</Text> : null}
     {onPress ? <Text style={styles.metricLink}>Mở danh sách ›</Text> : null}
   </Pressable>;
 }
@@ -442,22 +452,13 @@ function ActionRow({ title, detail, role, overThreshold = false, onPress }: {
 
 function OverviewTaskRow({ task, missing, onPress }: { task: HealthTask; missing?: string[]; onPress: () => void }) {
   const status = TASK_STATUSES.find((candidate) => candidate === task.status);
-  const reason = taskReason(task);
-  const reasonTypes = [task.reason?.type, ...task.otherReasons.map((reason) => reason.type)];
-  const alerts = taskHealthWarningLabels({
-    progressLabel: task.progressLabel,
-    lateStart: task.lateStart,
-    warnings: {
-      overdue: task.isOverdue,
-      dueSoon: task.isDueSoon,
-      blockingIssue: reasonTypes.includes('BLOCKING_ISSUE'),
-      attention: [
-        ...(task.acceptanceOverdue ? ['ACCEPTANCE_OVERDUE'] : []),
-        ...(task.inspectionWaitOverdue ? ['INSPECTION_WAIT_OVERDUE'] : []),
-        ...(task.consecutiveFailReached ? ['CONSECUTIVE_FAIL'] : []),
-      ],
-    },
-  });
+  const reason = task.reason?.type === 'STALE' && task.isStale && !task.lastProgressAt ? null : taskReason(task);
+  const progressBadge = overviewProgressBadge(task);
+  const reasonDetails = [
+    reason,
+    task.isStale ? task.lastProgressAt ? `Tổ báo lần cuối ${fmtDateTime(task.lastProgressAt)}` : 'Chưa báo tiến độ lần nào' : null,
+    task.otherReasons.length > 0 ? `+${fmtNumber(task.otherReasons.length)} lý do khác` : null,
+  ].filter((item): item is string => Boolean(item));
   const statusLabel = status ? TASK_STATUS_LABEL[status] : task.status;
 
   return <Pressable accessibilityRole="link" onPress={onPress} style={styles.taskRow}>
@@ -468,11 +469,9 @@ function OverviewTaskRow({ task, missing, onPress }: { task: HealthTask; missing
     </View>
     {missing?.length ? <Text style={styles.missingText}>{missing.map((item) => MISSING_LABEL[item] ?? item).join(' · ')}</Text> : null}
     <TaskProgress actualPercent={task.actualPercent} plannedPercent={task.plannedPercent} progressLabel={task.progressLabel} cumulativeQuantity={task.cumulativeQuantity} plannedQuantity={task.plannedQuantity} unit={task.unit} planLabel={TASK_PLAN_LABEL_SHORT} trackWidth={120} />
-    {alerts.length > 0 || reason || task.isStale ? <View style={styles.warningLine}>
-      {alerts.map((item) => <Text key={item.label} style={[styles.warningChip, item.colorName === 'red' ? styles.dangerChip : item.colorName === 'green' ? styles.successChip : null]}>{item.label}</Text>)}
-      {reason ? <Text style={styles.reasonText}>{reason}</Text> : null}
-      {task.otherReasons.length > 0 ? <Text style={styles.muted}>+{fmtNumber(task.otherReasons.length)} lý do khác</Text> : null}
-      {task.isStale ? <Text style={styles.muted}>Lâu chưa cập nhật{task.lastProgressAt ? ` · ${fmtDateTime(task.lastProgressAt)}` : ''}</Text> : null}
+    {reasonDetails.length > 0 || progressBadge ? <View style={styles.warningLine}>
+      {progressBadge ? <Text style={[styles.warningChip, progressBadge.colorName === 'red' ? styles.dangerChip : progressBadge.colorName === 'green' ? styles.successChip : null]}>{progressBadge.label}</Text> : null}
+      {reasonDetails.length > 0 ? <Text style={styles.reasonText}>{reasonDetails.join(' · ')}</Text> : null}
     </View> : null}
   </Pressable>;
 }
@@ -482,6 +481,8 @@ const taskReason = formatTaskHealthReason;
 const styles = StyleSheet.create({
   page: { flexGrow: 1, gap: 12, padding: 16, paddingBottom: 24, backgroundColor: '#F8FAFC' },
   title: { color: '#172033', fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '700' },
+  coordinatorScope: { gap: 6, padding: 12, borderWidth: 1, borderColor: '#DBEAFE', borderRadius: 10, backgroundColor: '#EFF6FF' },
+  scopeText: { color: '#334155', fontFamily: font.family, fontSize: 15, lineHeight: 22 },
   select: { minHeight: touch.minSize },
   timestamp: { color: '#64748B', fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   offlineTimestamp: { color: '#92400E' },

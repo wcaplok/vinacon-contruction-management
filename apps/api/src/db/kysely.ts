@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Kysely, PostgresDialect } from 'kysely';
-import { Pool } from 'pg';
+import { Pool, type PoolConfig } from 'pg';
 import { config } from '../config';
 import type { DB } from './types';
 import { vinaconSchemaPlugin } from './vinacon-schema-plugin';
@@ -30,11 +30,10 @@ export async function closeDatabase(): Promise<void> {
 }
 
 export async function withRequestDatabase<T>(connectionString: string, run: () => Promise<T>): Promise<T> {
-  const requestPool = new Pool({
-    connectionString,
+  const requestPool = new Pool(createPoolConfig(connectionString, {
     max: 5,
     connectionTimeoutMillis: 10_000,
-  });
+  }));
   const requestDb = createDatabase(requestPool);
 
   let keepOpenForResponse = false;
@@ -107,6 +106,21 @@ function createDatabase(databasePool: Pool): Kysely<DB> {
 }
 
 function getDefaultDatabase(): Kysely<DB> {
-  defaultDb ??= createDatabase(new Pool({ connectionString: config.DATABASE_URL }));
+  defaultDb ??= createDatabase(new Pool(createPoolConfig(config.DATABASE_URL)));
   return defaultDb;
+}
+
+export function createPoolConfig(
+  connectionString: string,
+  options: Pick<PoolConfig, 'max' | 'connectionTimeoutMillis'> = {},
+): PoolConfig {
+  return {
+    connectionString,
+    ...options,
+    // Stored SQL functions (for example consecutive_fails/latest_conclusion) use
+    // unqualified relations and execute outside the Kysely schema transformer.
+    // Send this for every new Hyperdrive client so stored SQL functions resolve
+    // their unqualified relations in the application schema.
+    options: '-c search_path=vinacon',
+  };
 }

@@ -118,7 +118,7 @@ pnpm dev:app                            # w: Web; a: Android
 - Web Vercel đặt `EXPO_PUBLIC_API_URL=https://vinacon-api.eszxcvfd.workers.dev/api/v1` cho Production và Preview. Mã nguồn ứng dụng và cấu hình EAS cũng dùng Worker; APK cũ chỉ đổi API khi được build lại.
 - Workers Free giới hạn 10 ms CPU cho mỗi HTTP/Cron invocation và 100.000 HTTP request/ngày; Hyperdrive Free giới hạn 100.000 câu SQL/ngày. Theo dõi log Workers và mức sử dụng; tác vụ xuất PDF/Excel hoặc Cron có thể cần gói Workers trả phí nếu vượt CPU limit.
 - Trước khi áp migration production, tạo backup PostgreSQL Render và xác minh có thể đọc danh sách nội dung backup; áp dụng migration tăng dần bằng quyền chủ sở hữu, không chạy `db:reset` trên production.
-- Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Phiên bản trong mã nguồn là `1.0.16` (`versionCode` 17). Dựng APK bằng workflow GitHub Actions `Dựng APK Android và tạo GitHub Release`; thẻ release phải khớp phiên bản và chưa tồn tại.
+- Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Phiên bản trong mã nguồn là `1.0.17` (`versionCode` 18). Dựng APK bằng workflow GitHub Actions `Dựng APK Android và tạo GitHub Release`; thẻ release phải khớp phiên bản và chưa tồn tại.
 
 ### Lưu ảnh kiểm trên Cloudinary
 

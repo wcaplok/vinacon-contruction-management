@@ -127,7 +127,7 @@ Tệp này sinh tự động bằng `pnpm --filter @vinacon/shared gen-docs`; kh
 | MH-W18 | Danh sách ngoại lệ | W | QLDA, ĐPV | `/web/p/[projectId]/exceptions` | EXCEPTIONS | EXCEPTION_DECIDE |
 | MH-W19 | Vướng mắc | W | ĐPV, QLDA | `/web/p/[projectId]/issues` | ISSUES, ISSUE | ISSUE_CREATE, ISSUE_ACCEPT, ISSUE_ESCALATE, ISSUE_RESOLVE, ISSUE_CONFIRM_CLOSE, ISSUE_REJECT_RESOLUTION, ISSUE_MARK_EXTERNAL |
 | MH-W20 | Hàng chờ kiểm | W | QC | `/web/p/[projectId]/inspection-queue` | INSPECTION_QUEUE |  |
-| MH-W21 | Bảng tổng quan dự án | W | QLDA, ĐPV, QC | `/web/p/[projectId]/overview` | PROJECT, OVERVIEW, PROJECT_STRUCTURE, EXPORT_EXCEL |  |
+| MH-W21 | Bảng tổng quan dự án | W | QLDA, ĐPV, QC | `/web/p/[projectId]/overview` | OVERVIEW, PROJECT_STRUCTURE, INSPECTION_QUEUE, EXPORT_EXCEL |  |
 | MH-W22 | Báo cáo tiến độ | W | QLDA, ĐPV | `/web/p/[projectId]/reports/progress` | REPORT_PROGRESS, DAILY_LOGS, PROJECT_STRUCTURE, PROJECT_CREWS, WORK_TYPES, EXPORT_EXCEL |  |
 | MH-W23 | Báo cáo chất lượng | W | QLDA, ĐPV, QC | `/web/p/[projectId]/reports/quality` | REPORT_QUALITY, PROJECT_STRUCTURE, PROJECT_CREWS, WORK_TYPES, EXPORT_EXCEL, EXPORT_INSPECTION_PDF |  |
 | MH-W24 | Báo cáo vướng mắc | W | QLDA, ĐPV | `/web/p/[projectId]/reports/issues` | REPORT_ISSUES, PROJECT_STRUCTURE, PROJECT_CREWS, EXPORT_EXCEL |  |

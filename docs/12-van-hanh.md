@@ -12,7 +12,7 @@ Node 22 LTS, pnpm 9+ (`corepack enable`), Docker Desktop (PostgreSQL), Android S
 | `hono`, `@hono/node-server` | api | 4.x, 1.x |
 | `kysely`, `pg`, `kysely-codegen` | api | 0.28.x, 8.x, 0.x |
 | `bcryptjs` | api | 3.x |
-| `node-cron` | api | 3.x |
+| `node-cron` | api (Node.js local) | 3.x |
 | `expo-server-sdk` | api | 3.x |
 | `exceljs` | api | 4.x |
 | `pdfkit` | api | 0.x mới nhất |
@@ -96,27 +96,31 @@ pnpm dev:app                            # w: Web; a: Android
 
 Đăng nhập thử: `0900000003` / `Vinacon2026` (Điều phối viên), `0900000011` / `Vinacon2026` (Tổ trưởng, trên điện thoại).
 
-## 6. Triển khai (một máy chủ, SRS 3.5)
+## 6. Triển khai
 
-- Docker Compose production: `db` (PostgreSQL 16, volume), `api` (Node 22, `pnpm --filter @vinacon/api start` sau khi build), `caddy` (HTTPS tự cấp chứng chỉ – NFR-13; phục vụ thư mục `web-dist` là bản Web xuất bằng `npx expo export --platform web`, chuyển `/api/*` sang `api:3000`).
-- Ảnh: volume `storage` gắn vào `api`.
+- Production: Web trên Vercel, API trên Cloudflare Workers, PostgreSQL 16 trên Render. Hyperdrive kết nối Worker với PostgreSQL; Cloudflare Cron Triggers chạy tác vụ định kỳ.
+- Docker Compose vẫn dùng cho phát triển cục bộ và kiểm thử PostgreSQL.
+- Ảnh kiểm production lưu trên Cloudinary; `storage/` chỉ dùng khi phát triển bằng Node.js.
 - Android: `eas build -p android --profile preview` ra APK cài nội bộ (DP-03); iOS dựng khi có tài khoản Apple Developer.
 - Expo Push trên Android cần `apps/app/google-services.json` của Firebase Android app `vn.vinacon.app` và khóa tài khoản dịch vụ FCM V1 được lưu trong EAS Credentials. Không lưu khóa tài khoản dịch vụ trong Git.
 
-### Môi trường production hiện hành (26/11/2026)
+### Môi trường production (chuyển đổi đang thực hiện, 27/11/2026)
 
 - Web (Vercel): https://vinacon-web.vercel.app
-- API (Vercel): https://vinacon-api.vercel.app; `/health` trả `200`. CSDL PostgreSQL 16 `vinacon_db` vẫn ở Render; `DATABASE_URL` được lưu trong biến Production của project API trên Vercel, không đưa connection string hoặc credential vào GitHub.
-- Function Vercel không khởi động `apps/api/src/index.ts`, vì vậy `node-cron` chưa chạy. Nhắc việc, chuyển cấp và gửi thông báo định kỳ cần một tiến trình worker riêng trước khi dùng các tác vụ này trên production.
-- `CLOUDINARY_URL` được lưu dạng secret trong Production của project API trên Vercel để lưu ảnh kiểm bền qua các lần khởi động.
-- Web Vercel đã được dựng lại và xác minh `200`; Web và Android dùng API `https://vinacon-api.vercel.app/api/v1`.
+- API Cloudflare Worker: https://vinacon-api.eszxcvfd.workers.dev. Worker bootstrap đã triển khai và nối Hyperdrive tới CSDL Render `vinacon_db`; chưa bật Cron, chưa cấu hình secret và Web/app vẫn gọi API Vercel.
+- Trước khi chuyển lưu lượng: thêm secret `CLOUDINARY_URL` và `EXPO_ACCESS_TOKEN` vào Worker, triển khai lại từ `apps/api/wrangler.jsonc` để bật Cron Triggers, kiểm tra ảnh Cloudinary và push, rồi cập nhật địa chỉ API của Web/EAS. Không lưu connection string hoặc secret trong Git.
+- Đặt secret trực tiếp bằng Wrangler (lệnh sẽ yêu cầu nhập giá trị, không ghi secret ra tệp): `wrangler secret put CLOUDINARY_URL --config apps/api/wrangler.jsonc`; nếu bật Expo Push, thêm `wrangler secret put EXPO_ACCESS_TOKEN --config apps/api/wrangler.jsonc`.
+- Worker chạy `PUSH_SENDER` mỗi phút và các tác vụ nhắc/chuyển cấp mỗi 5 phút bằng Cron Triggers. Không bật `node-cron` trong Worker.
+- Web Vercel giữ nguyên. Sau khi Worker đã kết nối CSDL, kiểm tra `/health`, đăng nhập, truy vấn Công việc, tải/lưu ảnh Cloudinary, xuất Excel/PDF và xác nhận Cron Trigger chạy trước khi đổi URL API ở Web và EAS.
+- Render API hiện không phải đích chạy; PostgreSQL Render tiếp tục là CSDL của ứng dụng.
+- Workers Free giới hạn 10 ms CPU cho mỗi HTTP/Cron invocation và 100.000 HTTP request/ngày; Hyperdrive Free giới hạn 100.000 câu SQL/ngày. Theo dõi log Workers và mức sử dụng; tác vụ xuất PDF/Excel hoặc Cron có thể cần gói Workers trả phí nếu vượt CPU limit.
 - Trước khi áp migration production, tạo backup PostgreSQL Render và xác minh có thể đọc danh sách nội dung backup; áp dụng migration tăng dần bằng quyền chủ sở hữu, không chạy `db:reset` trên production.
 - Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Phiên bản trong mã nguồn là `1.0.16` (`versionCode` 17). Dựng APK bằng workflow GitHub Actions `Dựng APK Android và tạo GitHub Release`; thẻ release phải khớp phiên bản và chưa tồn tại.
 
 ### Lưu ảnh kiểm trên Cloudinary
 
 1. Trong [Cloudinary Console](https://console.cloudinary.com/), chọn đúng Product Environment, mở **Settings → API Keys** và sao chép **API Environment Variable**. Chỉ dùng môi trường Cloudinary riêng dành cho kiểm thử khi chạy thử ngoài production.
-2. Mở project API trên Vercel, vào **Settings → Environment Variables** và thêm `CLOUDINARY_URL` cho Production. Nếu Cloudinary sao chép cả dòng `CLOUDINARY_URL=cloudinary://…`, chỉ dán phần giá trị bắt đầu bằng `cloudinary://`. Để chạy cục bộ, đặt dòng đầy đủ trong `.env` ở gốc kho mã. Khóa chỉ lưu phía máy chủ, tránh đưa vào Git hoặc biến `EXPO_PUBLIC_*`.
+2. Đặt `CLOUDINARY_URL` làm secret trong môi trường API production (Cloudflare Worker sau khi chuyển đổi). Nếu Cloudinary sao chép cả dòng `CLOUDINARY_URL=cloudinary://…`, chỉ dùng phần giá trị bắt đầu bằng `cloudinary://`. Để chạy cục bộ, đặt dòng đầy đủ trong `.env` ở gốc kho mã. Khóa chỉ lưu phía máy chủ, tránh đưa vào Git hoặc biến `EXPO_PUBLIC_*`.
 3. Triển khai commit hỗ trợ Cloudinary rồi kiểm tra log `[storage] Ảnh kiểm mới được lưu trên Cloudinary`. Log này xác nhận đã chọn Cloudinary. Nếu service tạo thủ công và chạy bản dựng `dist`, dùng lệnh khởi động `node --import tsx apps/api/dist/index.js` và cài gói bằng `pnpm install --frozen-lockfile --prod=false` trước khi build. Trên môi trường kiểm thử, QC ghi một kết quả có ảnh, khởi động lại backend và xác nhận vẫn mở được ảnh và xuất được phiếu PDF có ảnh. Trong Media Library, ảnh phải có Delivery Type là `authenticated`.
 
 Ảnh mới dùng khóa `inspections/cloudinary/<clientUuid>.<đuôi>`. API đọc ảnh trên Cloudinary sau khi kiểm quyền. Ảnh cũ vẫn được đọc từ `STORAGE_DIR` khi tệp gốc còn ở đó. Nếu lần kiểm cũ chỉ còn bản ghi trong CSDL, khôi phục tệp từ bản sao lưu về đường dẫn cũ. Giữ `CLOUDINARY_URL` trên backend để tiếp tục đọc các ảnh đã lưu ở Cloudinary.

@@ -20,31 +20,31 @@ Bộ thiết kế này không thêm nghiệp vụ. Chỗ tài liệu đã khóa 
 |---|---|---|---|---|
 | Q1 | Ngôn ngữ | TypeScript ở mọi nơi | Một ngôn ngữ cho Web, Mobile, máy chủ; kiểu dữ liệu dùng chung chặn lệch giữa các phần | Java/Spring, PHP: hai ngôn ngữ, hai bộ kiểu |
 | Q2 | Ứng dụng Web + Android + iOS | **Một ứng dụng Expo (React Native) dùng Expo Router**, chạy Web qua react-native-web | Một mã nguồn cho cả ba nền tảng (đúng ý "dùng lại"); camera, lưu trên máy, thông báo đẩy có sẵn | React (Vite) cho Web + React Native riêng: hai mã giao diện, gấp đôi việc; Flutter: Dart, ít ví dụ cho AI |
-| Q3 | Máy chủ | Node.js 22 LTS + **Hono** | Nhỏ, ít khái niệm, chạy với zod; dễ cho AI viết đúng | NestJS: nhiều tầng trừu tượng; Express: không có kiểu |
+| Q3 | Máy chủ | **Hono** trên Cloudflare Workers (Node.js compatibility); Node.js 22 khi phát triển và kiểm thử | Nhỏ, ít khái niệm, chạy với zod; dùng chung mã API; Worker có thể chạy Cron Triggers mà không cần tiến trình máy chủ liên tục | NestJS: nhiều tầng trừu tượng; Express: không có kiểu |
 | Q4 | Cơ sở dữ liệu | **PostgreSQL 16**, giữ nguyên `001_schema.sql` | Thiết kế CSDL đã có và đã kiểm 54/55 tình huống; luật nghiệp vụ nằm trong trigger nên không lập trình lại được sai | MySQL: không có trigger hoãn, chỉ mục có điều kiện |
 | Q5 | Truy cập CSDL | **Kysely** (query builder có kiểu), kiểu sinh từ CSDL bằng `kysely-codegen` | Không sở hữu lược đồ, không sinh migration, tôn trọng trigger; SQL đọc được | Prisma, Drizzle: muốn quản lý lược đồ, dễ "sửa" bảng ngoài thiết kế |
 | Q6 | Kiểm tra dữ liệu vào | **zod 3.25** trong `packages/shared` | Một lược đồ cho cả biểu mẫu trên app và kiểm ở máy chủ | Viết tay hai nơi |
 | Q7 | Hợp đồng API | Danh mục lệnh và truy vấn viết bằng mã trong `packages/shared/src/commands.ts`, `queries.ts` | App và máy chủ cùng nhập một danh mục; thêm điểm cuối ngoài danh mục là lỗi biên dịch | OpenAPI viết tay: dễ lệch với mã |
 | Q8 | Phiên đăng nhập | Mã phiên ngẫu nhiên, gửi ở header `Authorization: Bearer`; lưu băm SHA-256 ở `auth_session` | Đúng bảng đã có; Web hết hạn 8 giờ không thao tác, Mobile giữ đến khi đăng xuất (NFR-12) | JWT: khó thu hồi ngay khi khóa tài khoản (NFR-14) |
 | Q9 | Mật khẩu | bcrypt (thư viện `bcryptjs`) | Tương thích băm `crypt(..., gen_salt('bf'))` của `seed.sql` | argon2: cần biên dịch gốc |
-| Q10 | Tác vụ định kỳ | `node-cron` chạy trong tiến trình máy chủ, chu kỳ 5 phút | NFR-02 (≤ 15 phút); không cần hàng đợi riêng | Redis + BullMQ: thêm hạ tầng |
+| Q10 | Tác vụ định kỳ | Cloudflare Cron Triggers: gửi thông báo đẩy mỗi phút, nhắc và chuyển cấp mỗi 5 phút; `node-cron` chỉ dùng cho Node.js cục bộ | Worker chạy theo lịch kể cả khi không có HTTP request; đạt NFR-02 (≤ 15 phút), không cần GitHub Actions hoặc hàng đợi riêng | Redis + BullMQ: thêm hạ tầng |
 | Q11 | Thông báo đẩy | Expo Push Service (`expo-server-sdk`) | Một API cho Android và iOS (DP-01) | FCM/APNs trực tiếp: hai cấu hình |
-| Q12 | Lưu ảnh kiểm | Thư mục `storage/` cho môi trường dùng đĩa. Trên Render có thể dùng Cloudinary qua API REST với ảnh `authenticated`. `file_key` xác định nơi đọc ảnh | Ảnh giữ qua lần khởi động lại, API vẫn kiểm quyền trước khi trả ảnh (FR-38, NFR-11) | Render Persistent Disk cho triển khai dùng đĩa |
-| Q13 | Xuất file | Excel: `exceljs`; PDF: `pdfkit`, nhúng phông theo mẫu (Noto Sans hoặc serif Times New Roman-compatible, đủ dấu tiếng Việt); giải mã ảnh WebP sang PNG khi nhúng phiếu: `sharp` | Chạy thuần Node; `pdfkit` chỉ đọc JPEG/PNG nên ảnh WebP phải chuyển trước khi vẽ, `sharp` có libvips sẵn nên không cần cài thêm gói hệ thống | Puppeteer: nặng; `jimp`: thuần JS, chậm hơn nhiều với ảnh 1 MB |
+| Q12 | Lưu ảnh kiểm | Thư mục `storage/` cho Node.js có đĩa; API production trên Cloudflare Workers dùng Cloudinary qua API REST với ảnh `authenticated`. `file_key` xác định nơi đọc ảnh | Worker không có ổ đĩa bền; ảnh mới giữ trên Cloudinary, API vẫn kiểm quyền trước khi trả ảnh (FR-38, NFR-11) | Render Persistent Disk cho API production |
+| Q13 | Xuất file | Excel: `exceljs`; PDF: `pdfkit`, nhúng phông Noto Sans hoặc serif đủ dấu tiếng Việt; Node.js dùng `sharp` chuyển ảnh WebP sang PNG | Worker nạp phông từ asset; JPEG/PNG nhúng trực tiếp. Nếu môi trường Worker không nạp được `sharp`, phiếu vẫn xuất và hiển thị thông báo cho ảnh WebP không nhúng được | Puppeteer: nặng; `jimp`: thuần JS, chậm hơn nhiều với ảnh 1 MB |
 | Q14 | Giao diện app | Thành phần tự viết theo TP-01–TP-11 bằng `StyleSheet` của React Native, bảng màu ở `theme.ts` | Đúng đặc tả giao diện, không phụ thuộc thư viện UI | React Native Paper, NativeWind: kéo theo quy ước riêng, dễ lệch Figma |
 | Q15 | Gọi API, bộ nhớ đệm | TanStack Query | Phổ biến, tự làm mới dữ liệu sau lệnh | Redux: nhiều mã khuôn |
 | Q16 | Biểu mẫu | react-hook-form + zod resolver | Dùng lại lược đồ của Q6 | — |
 | Q17 | Ngoại tuyến | Hàng chờ gửi lưu ở AsyncStorage, ảnh lưu bằng `expo-file-system`, theo dõi mạng bằng NetInfo | Đủ cho bốn loại thao tác của FR-53, giữ ≥ 7 ngày (NFR-10) | CSDL đồng bộ hai chiều (WatermelonDB…): quá sức cần |
 | Q18 | Kiểm thử | Vitest gọi API thật trên CSDL thật (Docker); mỗi tệp kiểm mang mã TC của SRS | Kiểm đúng luật trong trigger | Mock CSDL: bỏ sót luật |
 | Q19 | Quản lý mã nguồn | Monorepo pnpm: `apps/api`, `apps/app`, `packages/shared` | Một lệnh cài, chia sẻ kiểu | Nhiều repo: lệch phiên bản |
-| Q20 | Chạy và triển khai | Docker Compose: `postgres`, `api`, `caddy` (HTTPS, phục vụ bản Web tĩnh); Android phát hành APK bằng EAS Build | Một máy chủ (SRS 3.5), HTTPS (NFR-13), demo chính trên Android | Kubernetes, nhiều máy: không cần |
+| Q20 | Chạy và triển khai | Web trên Vercel; API trên Cloudflare Workers, Cron Triggers và Hyperdrive; PostgreSQL 16 trên Render; Android phát hành APK bằng EAS Build | Vercel Function không giữ tiến trình `node-cron`; Workers chạy API và lịch định kỳ, Hyperdrive nối tới PostgreSQL hiện có | GitHub Actions worker: không cần; Kubernetes: quá mức cần thiết |
 
 Phiên bản thư viện: Node 22 LTS, PostgreSQL 16, zod 3.25.x. Các thư viện còn lại dùng bản ổn định mới nhất của major ghi ở `docs/12-van-hanh.md` tại ngày khởi tạo; thư viện của Expo cài bằng `npx expo install` để khớp phiên bản SDK. Sau khi khởi tạo, `pnpm-lock.yaml` khóa mọi phiên bản; không nâng phiên bản giữa chừng.
 
 ## 3. Kiến trúc tóm tắt
 
 ```
- Expo app (một mã nguồn)                      Máy chủ API (Hono, Node 22)                 PostgreSQL 16
+ Expo app (một mã nguồn)                      API Worker (Hono, Node compatibility)      PostgreSQL 16 (Render)
  ┌──────────────────────────┐   HTTPS JSON    ┌─────────────────────────────┐   SQL      ┌─────────────────────────┐
  │ Web: QTV, QLDA, ĐPV, QC   │ ─────────────▶ │ auth → authorize → command  │ ─────────▶ │ 001_schema.sql: bảng,   │
  │ Mobile: QLDA, ĐPV, QC, TT │                │ (một giao dịch, đặt app.*)  │            │ trigger = luật nghiệp vụ│
@@ -89,3 +89,4 @@ Năm nguyên tắc chặn lệch (chi tiết ở `docs/01-kien-truc.md`):
 | Ngày | Thay đổi | Lý do |
 |---|---|---|
 | 18/10/2026 | Bản đầu | — |
+| 27/11/2026 | Chuyển API production sang Cloudflare Workers; giữ Web trên Vercel và PostgreSQL trên Render; thay `node-cron` production bằng Cron Triggers | Vercel Function không chạy tác vụ định kỳ; Render API đã dừng do hết hạn mức tháng; không dùng phút GitHub Actions |

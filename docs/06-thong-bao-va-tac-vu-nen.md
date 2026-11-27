@@ -55,7 +55,7 @@ Trên MH-C03, người dùng lọc **Tất cả** hoặc **Chưa đọc**; nếu
 
 ## 4. Tác vụ định kỳ
 
-`jobs/scheduler.ts` dùng `node-cron`, chu kỳ `*/5 * * * *` (NFR-02 ≤ 15 phút). Mỗi tác vụ chạy trong `withAction({ accountId: null, actingRole: 'SYSTEM' }, '<MÃ>', …)`, xử lý từng dự án `ACTIVE`, đọc ngưỡng từ `project_threshold`. Chỉ một tiến trình máy chủ chạy tác vụ (biến `RUN_JOBS=true` ở đúng một bản chạy).
+Production dùng Cloudflare Cron Triggers: `PUSH_SENDER` mỗi phút (đạt NFR-03 ≤ 1 phút), các tác vụ còn lại mỗi 5 phút (đạt NFR-02 ≤ 15 phút). `jobs/worker-jobs.ts` gọi cùng các hàm tác vụ như `jobs/scheduler.ts`; Node.js cục bộ dùng `node-cron`. Mỗi tác vụ chạy trong `withAction({ accountId: null, actingRole: 'SYSTEM' }, '<MÃ>', …)`, xử lý từng dự án `ACTIVE`, đọc ngưỡng từ `project_threshold`. Không chạy thêm scheduler thứ hai trên một môi trường production.
 
 **Chống nhắc lặp**: trước khi tạo một thông báo nhắc, kiểm đã có `notification` cùng `event_code`, `object_type`, `object_id` tạo sau mốc bắt đầu của tình huống (cột "Mốc" dưới). Có rồi thì chỉ nhắc lại khi lần nhắc trước đã cũ hơn một khoảng bằng chính ngưỡng (Cần xác thực khi khảo sát thực tế: SRS không quy định chu kỳ nhắc lại; FR-15 (3) "nhắc đã gửi không tính lại").
 

@@ -8,6 +8,8 @@ web-dist/
 .maestro/
 .vercel
 .env*
+.dev.vars*
+.wrangler/
 .openidea/
 
 # Local runtime data (including the per-project package store and emulator state)

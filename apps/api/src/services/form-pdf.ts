@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import { type ExportFile } from './excel';
 import { createNativeFormPdf } from './native-form-pdf';
+import { getWorkerPdfFonts } from './worker-fonts';
 
 export interface FormPdfField {
   label: string;
@@ -57,14 +58,17 @@ const footerOffset = 31;
 export async function createFormPdf(input: FormPdfInput): Promise<ExportFile> {
   if (isNativeFormCode(input.formCode)) return createNativeFormPdf(input);
 
-  await Promise.all([readFile(regularFont), readFile(boldFont)]);
+  const workerFonts = getWorkerPdfFonts();
+  const [regularFontData, boldFontData] = workerFonts
+    ? [Buffer.from(workerFonts.notoRegular), Buffer.from(workerFonts.notoBold)]
+    : await Promise.all([readFile(regularFont), readFile(boldFont)]);
   const doc = new PDFDocument({
     size: 'A4',
     margin: pageMargin,
     info: { Title: input.title, Author: 'VINACON' },
   });
-  doc.registerFont('NotoSans', regularFont);
-  doc.registerFont('NotoSansBold', boldFont);
+  doc.registerFont('NotoSans', regularFontData);
+  doc.registerFont('NotoSansBold', boldFontData);
 
   const chunks: Buffer[] = [];
   const pdfBuffer = new Promise<Buffer>((resolveBuffer, rejectBuffer) => {

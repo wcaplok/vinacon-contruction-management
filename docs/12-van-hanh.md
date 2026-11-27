@@ -104,15 +104,15 @@ pnpm dev:app                            # w: Web; a: Android
 - Android: `eas build -p android --profile preview` ra APK cài nội bộ (DP-03); iOS dựng khi có tài khoản Apple Developer.
 - Expo Push trên Android cần `apps/app/google-services.json` của Firebase Android app `vn.vinacon.app` và khóa tài khoản dịch vụ FCM V1 được lưu trong EAS Credentials. Không lưu khóa tài khoản dịch vụ trong Git.
 
-### Môi trường production (chuyển đổi đang thực hiện, 27/11/2026)
+### Môi trường production (chuyển API sang Cloudflare, 27/11/2026)
 
 - Web (Vercel): https://vinacon-web.vercel.app
-- API Cloudflare Worker: https://vinacon-api.eszxcvfd.workers.dev. Worker bootstrap đã triển khai và nối Hyperdrive tới CSDL Render `vinacon_db`; chưa bật Cron, chưa cấu hình secret và Web/app vẫn gọi API Vercel.
-- Trước khi chuyển lưu lượng: thêm secret `CLOUDINARY_URL` và `EXPO_ACCESS_TOKEN` vào Worker, triển khai lại từ `apps/api/wrangler.jsonc` để bật Cron Triggers, kiểm tra ảnh Cloudinary và push, rồi cập nhật địa chỉ API của Web/EAS. Không lưu connection string hoặc secret trong Git.
-- Đặt secret trực tiếp bằng Wrangler (lệnh sẽ yêu cầu nhập giá trị, không ghi secret ra tệp): `wrangler secret put CLOUDINARY_URL --config apps/api/wrangler.jsonc`; nếu bật Expo Push, thêm `wrangler secret put EXPO_ACCESS_TOKEN --config apps/api/wrangler.jsonc`.
+- API Cloudflare Worker: https://vinacon-api.eszxcvfd.workers.dev. Worker đã kết nối Hyperdrive tới PostgreSQL Render `vinacon_db`; `CLOUDINARY_URL` đã được chuyển từ API Render cũ sang Worker bằng Wrangler; Cron Triggers đã bật mỗi phút và mỗi 5 phút.
+- API Render cũ đang bị tạm ngưng do hết hạn mức. Không deploy hoặc dùng Render API; Render chỉ tiếp tục lưu PostgreSQL.
+- Web Vercel đã cập nhật `EXPO_PUBLIC_API_URL` ở Production/Preview và redeploy production thành công; Web hiện gọi Worker. Mã nguồn app và cấu hình EAS mặc định đã trỏ tới Worker cho bản build tiếp theo; APK đang cài sẽ tiếp tục dùng URL cũ cho đến lần build sau.
+- Không tìm thấy `EXPO_ACCESS_TOKEN` trong biến môi trường production của API Render cũ. Expo Push hiện dùng chế độ không truyền access token; nếu dự án cấp token riêng sau này, đặt bằng Wrangler: `wrangler secret put EXPO_ACCESS_TOKEN --config apps/api/wrangler.jsonc`. Không lưu connection string hoặc secret trong Git.
 - Worker chạy `PUSH_SENDER` mỗi phút và các tác vụ nhắc/chuyển cấp mỗi 5 phút bằng Cron Triggers. Không bật `node-cron` trong Worker.
-- Web Vercel giữ nguyên. Sau khi Worker đã kết nối CSDL, kiểm tra `/health`, đăng nhập, truy vấn Công việc, tải/lưu ảnh Cloudinary, xuất Excel/PDF và xác nhận Cron Trigger chạy trước khi đổi URL API ở Web và EAS.
-- Render API hiện không phải đích chạy; PostgreSQL Render tiếp tục là CSDL của ứng dụng.
+- Smoke check Worker: `/health` trả `200`; `/api/v1/me` với token giả trả `401 UNAUTHENTICATED` và CORS cho phép `https://vinacon-web.vercel.app`. Tệp JS production của Web đã xác nhận dùng URL Worker. Cần tiếp tục xác minh luồng đăng nhập, Công việc, ảnh Cloudinary, Excel/PDF và log Cron bằng phiên người dùng.
 - Workers Free giới hạn 10 ms CPU cho mỗi HTTP/Cron invocation và 100.000 HTTP request/ngày; Hyperdrive Free giới hạn 100.000 câu SQL/ngày. Theo dõi log Workers và mức sử dụng; tác vụ xuất PDF/Excel hoặc Cron có thể cần gói Workers trả phí nếu vượt CPU limit.
 - Trước khi áp migration production, tạo backup PostgreSQL Render và xác minh có thể đọc danh sách nội dung backup; áp dụng migration tăng dần bằng quyền chủ sở hữu, không chạy `db:reset` trên production.
 - Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Phiên bản trong mã nguồn là `1.0.16` (`versionCode` 17). Dựng APK bằng workflow GitHub Actions `Dựng APK Android và tạo GitHub Release`; thẻ release phải khớp phiên bản và chưa tồn tại.

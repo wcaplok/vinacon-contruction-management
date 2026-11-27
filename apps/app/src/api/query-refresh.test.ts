@@ -110,6 +110,21 @@ describe('TC-33: tự làm mới trạng thái giữa các thiết bị', () => 
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  it('tự làm mới hộp thư thông báo khi ứng dụng đang mở', async () => {
+    const fetch = vi.fn(async () => ({ items: [], total: 0, unreadCount: 0 }));
+    observe('NOTIFICATIONS', fetch);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    query.focusManager.setFocused(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('không tự gọi truy vấn đang khóa hoặc lặp tải các file xuất và danh mục', async () => {
     const disabled = vi.fn(async () => ({}));
     const catalog = vi.fn(async () => ({}));

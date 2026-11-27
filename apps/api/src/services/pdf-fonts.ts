@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getWorkerPdfFonts } from './worker-fonts';
 
 /**
  * Phông chữ serif cho biểu mẫu in A4 (docs/09 mục 7).
@@ -14,7 +15,12 @@ const timesBoldFont = resolve(fontDirectory, 'TimesNewRoman-Bold.ttf');
 const compatibleRegularFont = resolve(fontDirectory, 'LiberationSerif-Regular.ttf');
 const compatibleBoldFont = resolve(fontDirectory, 'LiberationSerif-Bold.ttf');
 
-export async function resolveSerifFonts(): Promise<[string, string]> {
+export async function resolveSerifFonts(): Promise<[string | Buffer, string | Buffer]> {
+  const workerFonts = getWorkerPdfFonts();
+  if (workerFonts) {
+    return [Buffer.from(workerFonts.regular), Buffer.from(workerFonts.bold)];
+  }
+
   try {
     await Promise.all([readFile(timesRegularFont), readFile(timesBoldFont)]);
     return [timesRegularFont, timesBoldFont];

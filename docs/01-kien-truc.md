@@ -5,7 +5,7 @@
 | Thành phần | Thư mục | Công nghệ | Việc |
 |---|---|---|---|
 | Ứng dụng | `apps/app` | Expo (React Native) + Expo Router + react-native-web | Một mã nguồn. Bản Web cho Quản trị viên, Quản lý dự án, Điều phối viên, QC. Bản Android/iOS cho Quản lý dự án, Điều phối viên, QC, Tổ trưởng. Hàng chờ gửi ngoại tuyến cho Tổ trưởng, QC |
-| Máy chủ API | `apps/api` | Node 22 + Hono + Kysely + pg | Đăng nhập, kiểm quyền, chạy lệnh trong giao dịch, truy vấn, thông báo, tác vụ định kỳ, ảnh, Excel, PDF |
+| Máy chủ API | `apps/api` | Hono + Kysely + pg trên Cloudflare Workers (Node.js compatibility); Hyperdrive nối PostgreSQL Render | Đăng nhập, kiểm quyền, chạy lệnh trong giao dịch, truy vấn, thông báo, tác vụ định kỳ bằng Cron Triggers, ảnh, Excel, PDF. Worker tạo pool PostgreSQL theo từng invocation; Hyperdrive giữ pool kết nối tới Render |
 | Hợp đồng dùng chung | `packages/shared` | TypeScript + zod | Mã trạng thái, nhãn tiếng Việt, bảng chuyển trạng thái, bảng nút 4.1, danh mục lệnh, truy vấn, sự kiện, màn hình, kiểu dữ liệu trả về |
 | CSDL | `db/` | PostgreSQL 16 | Bảng, ràng buộc, trigger luật nghiệp vụ, nhật ký truy vết tự động |
 | Tệp ảnh | `storage/` (trên máy chủ) | Thư mục đĩa | Ảnh kiểm, tên tệp là `file_key` |
@@ -20,7 +20,7 @@ routes (HTTP) ──▶ middleware: auth → channel → parse input (zod) → a
                     ├──▶ commands/<MÃ>.ts ────────▶ db/withAction (một giao dịch, đặt app.*) ──▶ CSDL (trigger chặn luật)
                     │          └──▶ services/* (notify, issue-handler, task-actions, revoke…) dùng chung trx
                     └──▶ queries/<MÃ>.ts  ──▶ db (chỉ SELECT, lọc phạm vi)
-jobs/ (node-cron 5 phút) ──▶ services/* ──▶ db/withAction với actor = hệ thống
+Cloudflare Cron Triggers (1/5 phút) ──▶ jobs/* ──▶ services/* ──▶ db/withAction với actor = hệ thống
 ```
 
 Luật phụ thuộc:
@@ -61,7 +61,8 @@ vinacon/
 ├─ packages/shared/src/          hợp đồng dùng chung (đã có, đã kiểm)
 ├─ apps/api/
 │  └─ src/
-│     ├─ index.ts                khởi động Hono, gắn routes, bật jobs
+│     ├─ index.ts                khởi động Hono cho Node.js cục bộ, bật jobs
+│     ├─ worker.ts               entry Cloudflare Workers, Hyperdrive và Cron Triggers
 │     ├─ config.ts               đọc biến môi trường (zod)
 │     ├─ http/
 │     │  ├─ register.ts          sinh route từ COMMANDS, QUERIES (mục 5)
@@ -90,7 +91,8 @@ vinacon/
 │     │  ├─ excel.ts, pdf.ts
 │     │  └─ clock.ts             vnToday(), giờ Việt Nam
 │     ├─ jobs/
-│     │  ├─ scheduler.ts         node-cron mỗi 5 phút
+│     │  ├─ scheduler.ts         node-cron cho Node.js cục bộ
+│     │  ├─ worker-jobs.ts       chạy tác vụ theo Cron Triggers trên Cloudflare
 │     │  ├─ reminders.ts         FR-19 (4), FR-20 (4), FR-33 (3), FR-37 (4)
 │     │  ├─ escalate-issues.ts   FR-32
 │     │  └─ push-sender.ts       gửi thông báo đẩy còn chờ

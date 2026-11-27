@@ -1,9 +1,12 @@
 import type { QueryCode } from '@vinacon/shared';
 
-// Thay đổi từ thiết bị khác được nhận qua SSE, không tải dữ liệu theo đồng hồ.
-export function queryRefreshOptions(_code: QueryCode) {
+const notificationRefreshIntervalMs = 30_000;
+
+// SSE cập nhật ngay khi nhận được tín hiệu; tải định kỳ giúp hộp thư không phụ thuộc vào
+// việc các yêu cầu có chạy cùng một tiến trình Worker hay không.
+export function queryRefreshOptions(code: QueryCode) {
   return {
-    refetchInterval: false as const,
+    refetchInterval: code === 'NOTIFICATIONS' ? notificationRefreshIntervalMs : false as const,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,

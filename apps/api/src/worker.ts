@@ -22,9 +22,11 @@ interface ScheduledEvent {
 }
 
 type ApiAppModule = typeof import('./app');
+type DatabaseModule = typeof import('./db/kysely');
 type WorkerJobsModule = typeof import('./jobs/worker-jobs');
 
 let apiAppPromise: Promise<ReturnType<ApiAppModule['createApp']>> | undefined;
+let databaseModulePromise: Promise<DatabaseModule> | undefined;
 let workerJobsPromise: Promise<WorkerJobsModule> | undefined;
 
 setWorkerPdfFonts({
@@ -36,20 +38,28 @@ setWorkerPdfFonts({
 
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
-    configureRuntime(env);
-    const app = await (apiAppPromise ??= import('./app').then(({ createApp }) => createApp()));
-    return app.fetch(request);
+    const databaseUrl = configureRuntime(env);
+    const [app, database] = await Promise.all([
+      apiAppPromise ??= import('./app').then(({ createApp }) => createApp()),
+      databaseModulePromise ??= import('./db/kysely'),
+    ]);
+    return database.withRequestDatabase(databaseUrl, async () => await app.fetch(request));
   },
 
   async scheduled(event: ScheduledEvent, env: WorkerEnv): Promise<void> {
-    configureRuntime(env);
-    const jobs = await (workerJobsPromise ??= import('./jobs/worker-jobs'));
-    if (event.cron === '* * * * *') await jobs.runPushJob();
-    if (event.cron === '*/5 * * * *') await jobs.runReminderJobs();
+    const databaseUrl = configureRuntime(env);
+    const [jobs, database] = await Promise.all([
+      workerJobsPromise ??= import('./jobs/worker-jobs'),
+      databaseModulePromise ??= import('./db/kysely'),
+    ]);
+    await database.withRequestDatabase(databaseUrl, async () => {
+      if (event.cron === '* * * * *') await jobs.runPushJob();
+      if (event.cron === '*/5 * * * *') await jobs.runReminderJobs();
+    });
   },
 };
 
-function configureRuntime(env: WorkerEnv): void {
+function configureRuntime(env: WorkerEnv): string {
   const databaseUrl = env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL ?? process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error('Thiếu binding Hyperdrive hoặc DATABASE_URL cho môi trường phát triển');
 
@@ -59,4 +69,6 @@ function configureRuntime(env: WorkerEnv): void {
   process.env.EXPO_ACCESS_TOKEN = env.EXPO_ACCESS_TOKEN ?? '';
   process.env.RUN_JOBS = 'false';
   process.env.ALLOW_MISSING_HANDLERS = env.ALLOW_MISSING_HANDLERS ?? 'false';
+  process.env.VINACON_CLOUDFLARE_WORKER = 'true';
+  return databaseUrl;
 }

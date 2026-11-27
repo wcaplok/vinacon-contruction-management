@@ -24,6 +24,8 @@ Trên MH-C03, người dùng lọc **Tất cả** hoặc **Chưa đọc**; nếu
 
 **Đánh dấu tất cả đã đọc** cập nhật mọi thông báo chưa đọc trong dự án đang lọc, kể cả các trang chưa mở; khi chọn **Mọi dự án**, cập nhật trên toàn tài khoản. Sau khi lưu, lệnh đánh dấu riêng hoặc tất cả phát tín hiệu làm mới truy vấn cho mọi phiên của chính tài khoản đó; bộ đếm chuông luôn tính mọi dự án, còn danh sách và số chưa đọc tuân theo bộ lọc dự án. `read_at` chỉ phục vụ hiển thị và lọc, không thay đổi điều kiện nhắc hoặc cấp vướng mắc.
 
+Ứng dụng nhận tín hiệu SSE để cập nhật ngay; riêng truy vấn thông báo làm mới mỗi 30 giây khi ứng dụng đang mở để bù trường hợp các yêu cầu Worker chạy trên tiến trình khác.
+
 ## 2. Người nhận (`services/recipients.ts`)
 
 | Nhóm | Truy vấn |

@@ -5,7 +5,7 @@
 | Thành phần | Thư mục | Công nghệ | Việc |
 |---|---|---|---|
 | Ứng dụng | `apps/app` | Expo (React Native) + Expo Router + react-native-web | Một mã nguồn. Bản Web cho Quản trị viên, Quản lý dự án, Điều phối viên, QC. Bản Android/iOS cho Quản lý dự án, Điều phối viên, QC, Tổ trưởng. Hàng chờ gửi ngoại tuyến cho Tổ trưởng, QC |
-| Máy chủ API | `apps/api` | Hono + Kysely + pg trên Cloudflare Workers (Node.js compatibility); Hyperdrive nối PostgreSQL Render | Đăng nhập, kiểm quyền, chạy lệnh trong giao dịch, truy vấn, thông báo, tác vụ định kỳ bằng Cron Triggers, ảnh, Excel, PDF |
+| Máy chủ API | `apps/api` | Hono + Kysely + pg trên Cloudflare Workers (Node.js compatibility); Hyperdrive nối PostgreSQL Render | Đăng nhập, kiểm quyền, chạy lệnh trong giao dịch, truy vấn, thông báo, tác vụ định kỳ bằng Cron Triggers, ảnh, Excel, PDF. Worker tạo pool PostgreSQL theo từng invocation; Hyperdrive giữ pool kết nối tới Render |
 | Hợp đồng dùng chung | `packages/shared` | TypeScript + zod | Mã trạng thái, nhãn tiếng Việt, bảng chuyển trạng thái, bảng nút 4.1, danh mục lệnh, truy vấn, sự kiện, màn hình, kiểu dữ liệu trả về |
 | CSDL | `db/` | PostgreSQL 16 | Bảng, ràng buộc, trigger luật nghiệp vụ, nhật ký truy vết tự động |
 | Tệp ảnh | `storage/` (trên máy chủ) | Thư mục đĩa | Ảnh kiểm, tên tệp là `file_key` |

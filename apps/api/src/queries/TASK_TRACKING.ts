@@ -305,6 +305,7 @@ function makeFilteredQuery(params: QueryParsed<'TASK_TRACKING'>, coordinatorArea
   }
   if (params.warning === 'OVERDUE') query = query.where('tracking.is_overdue', '=', true);
   if (params.warning === 'DUE_SOON') query = query.where('tracking.is_due_soon', '=', true);
+  if (params.warning === 'BEHIND') query = query.where('health.progress_label', '=', 'BEHIND');
   if (params.warning === 'BLOCKING_ISSUE') query = query.where(sql<boolean>`coalesce(${sql.ref('tracking.open_blocking_issues')}, 0) > 0`);
   if (params.warning === 'ATTENTION') {
     query = query.where((eb) => eb.or([

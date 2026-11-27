@@ -338,6 +338,7 @@ export const THRESHOLD_LABEL: Record<ThresholdKey, string> = {
 export const WARNING_LABEL = {
   DUE_SOON: 'Sắp đến hạn',
   OVERDUE: 'Quá hạn',
+  BEHIND: 'Chậm',
   BLOCKING_ISSUE: 'Có vướng mắc chặn',
   ATTENTION: 'Cần chú ý',
   ACCEPTANCE_OVERDUE: 'chờ tiếp nhận quá ngưỡng',

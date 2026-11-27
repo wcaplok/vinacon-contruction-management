@@ -44,7 +44,7 @@ const structureSchema = z.object({
 });
 const workTypesSchema = z.array(z.object({ id: z.number(), code: z.string(), name: z.string(), isActive: z.boolean() }));
 const crewsSchema = z.array(z.object({ crewId: z.number(), code: z.string(), name: z.string(), leftOn: z.string().nullable() }));
-const warningFilters = ['DUE_SOON', 'OVERDUE', 'BLOCKING_ISSUE', 'ATTENTION'] as const;
+const warningFilters = ['DUE_SOON', 'OVERDUE', 'BEHIND', 'BLOCKING_ISSUE', 'ATTENTION'] as const;
 type WarningFilter = (typeof warningFilters)[number];
 type SearchParam = string | string[] | undefined;
 type Filters = {

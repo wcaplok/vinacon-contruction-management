@@ -40,9 +40,11 @@ type TaskFilter = {
   areaId?: number;
   myAreasOnly?: boolean;
   status?: TaskStatus;
-  warning?: 'OVERDUE';
+  warning?: TaskWarningFilter;
   ids?: string;
 };
+
+type TaskWarningFilter = 'DUE_SOON' | 'OVERDUE' | 'BEHIND' | 'BLOCKING_ISSUE' | 'ATTENTION';
 
 type IssueFilter = { projectId: number; level?: IssueLevel; ids: string };
 type QueueFilter = { projectId: number; areaId?: number; requestIds: string };
@@ -175,6 +177,7 @@ export const OVERVIEW = (async (ctx, params) => {
     projectId: params.projectId,
     ...(params.sectionId === undefined ? {} : { sectionId: params.sectionId }),
     ...(params.areaId === undefined ? {} : { areaId: params.areaId }),
+    ...(params.warning === undefined ? {} : { warning: params.warning }),
     ...(ctx.actingRole === 'COORDINATOR' ? { myAreasOnly: coordinatorScoped } : {}),
   };
   const now = new Date().toISOString();
@@ -290,7 +293,7 @@ export const OVERVIEW = (async (ctx, params) => {
   const passedCount = Number(firstPass.passedCount);
   const rate = totalCount > 0 ? Number(((100 * passedCount) / totalCount).toFixed(1)) : null;
   const overdueIssues = overdueIssueIds.length;
-  const filters = createFilters(baseTaskFilter, openIssueIdsByLevel, overdueIssueIds, queueRequestIds, queueTaskIds, firstPassTaskIds);
+  const filters = createFilters(baseTaskFilter, openIssueIdsByLevel, overdueTaskIds, overdueIssueIds, queueRequestIds, queueTaskIds, firstPassTaskIds);
   const strippedBehind = healthTasks.filter((task) => task.progressLabel === 'BEHIND'
     && (task.lateStart || (task.plannedPercent !== null && task.actualPercent !== null
       && task.plannedPercent - task.actualPercent >= BEHIND_THRESHOLD)));
@@ -422,17 +425,20 @@ export const OVERVIEW = (async (ctx, params) => {
     if (queryParams.sectionId !== undefined) query = query.where('area.section_id', '=', String(queryParams.sectionId));
     if (queryParams.areaId !== undefined) query = query.where('task.area_id', '=', String(queryParams.areaId));
     if (areaIds !== null) query = query.where('task.area_id', 'in', areaIds.map(String));
+    if (queryParams.warning !== undefined) query = query.where(taskWarningCondition(queryParams.warning));
     return query.groupBy('task.status');
   }
 }) satisfies QueryHandler<'OVERVIEW'>;
 
-function makeTaskHealthQuery(params: { projectId: number; sectionId?: number; areaId?: number }, areaIds: number[] | null, taskIds?: readonly string[]) {
+function makeTaskHealthQuery(params: { projectId: number; sectionId?: number; areaId?: number; warning?: TaskWarningFilter }, areaIds: number[] | null, taskIds?: readonly string[]) {
   const conditions = [
     sql`health.project_id = ${String(params.projectId)}`,
     sql`health.status <> ${STATUS_CANCELLED}`,
   ];
   if (params.sectionId !== undefined) conditions.push(sql`area.section_id = ${String(params.sectionId)}`);
   if (params.areaId !== undefined) conditions.push(sql`health.area_id = ${String(params.areaId)}`);
+  if (params.warning === 'BEHIND') conditions.push(sql`health.progress_label = 'BEHIND'`);
+  else if (params.warning !== undefined) conditions.push(trackingWarningCondition(params.warning, 'tracking'));
   if (taskIds !== undefined) conditions.push(taskIds.length === 0
     ? sql`false`
     : sql`health.task_id in (${sql.join(taskIds.map((id) => sql.val(id)))})`);
@@ -833,7 +839,38 @@ function taskScope(params: QueryParsed<'OVERVIEW'>, areaIds: number[] | null, ta
   if (params.sectionId !== undefined) conditions.push(sql`${sql.ref(`${taskAlias}.area_id`)} IN (SELECT area.id FROM area WHERE area.section_id = ${String(params.sectionId)})`);
   if (params.areaId !== undefined) conditions.push(sql`${sql.ref(`${taskAlias}.area_id`)} = ${String(params.areaId)}`);
   if (areaIds !== null) conditions.push(areaIds.length === 0 ? sql`false` : sql`${sql.ref(`${taskAlias}.area_id`)} IN (${sql.join(areaIds.map((id) => sql.val(String(id))))})`);
+  if (params.warning !== undefined) conditions.push(taskWarningCondition(params.warning, taskAlias));
   return conditions.length === 0 ? sql`` : sql`AND ${sql.join(conditions, sql` AND `)}`;
+}
+
+function trackingWarningCondition(warning: Exclude<TaskWarningFilter, 'BEHIND'>, trackingAlias: string): RawBuilder<boolean> {
+  switch (warning) {
+    case 'DUE_SOON': return sql<boolean>`${sql.ref(`${trackingAlias}.is_due_soon`)} = true`;
+    case 'OVERDUE': return sql<boolean>`${sql.ref(`${trackingAlias}.is_overdue`)} = true`;
+    case 'BLOCKING_ISSUE': return sql<boolean>`coalesce(${sql.ref(`${trackingAlias}.open_blocking_issues`)}, 0) > 0`;
+    case 'ATTENTION': return sql<boolean>`(
+      ${sql.ref(`${trackingAlias}.acceptance_overdue`)} = true
+      or ${sql.ref(`${trackingAlias}.inspection_wait_overdue`)} = true
+      or ${sql.ref(`${trackingAlias}.consecutive_fail_reached`)} = true
+    )`;
+  }
+}
+
+function taskWarningCondition(warning: TaskWarningFilter, taskAlias = 'task'): RawBuilder<boolean> {
+  if (warning === 'BEHIND') {
+    return sql<boolean>`EXISTS (
+      SELECT 1
+        FROM v_task_health warning_health
+       WHERE warning_health.task_id = ${sql.ref(`${taskAlias}.id`)}
+         AND warning_health.progress_label = 'BEHIND'
+    )`;
+  }
+  return sql<boolean>`EXISTS (
+    SELECT 1
+      FROM v_task_tracking warning_tracking
+     WHERE warning_tracking.task_id = ${sql.ref(`${taskAlias}.id`)}
+       AND ${trackingWarningCondition(warning, 'warning_tracking')}
+  )`;
 }
 
 function groupActions(rows: RoleActionCandidateRow[], projectId: number) {
@@ -999,6 +1036,7 @@ function makeAreaQuery(
   cancelledStatus: TaskStatus,
   completedStatus: TaskStatus,
 ) {
+  const taskMatchesWarning = params.warning === undefined ? sql<boolean>`true` : taskWarningCondition(params.warning);
   let query = db.selectFrom('area as area')
     .innerJoin('project_section as section', 'section.id', 'area.section_id')
     .leftJoin('task as task', 'task.area_id', 'area.id')
@@ -1009,11 +1047,11 @@ function makeAreaQuery(
       'area.name as areaName',
       'section.code as sectionCode',
       'section.name as sectionName',
-      sql<string | number>`count(task.id) filter (where ${sql.ref('task.status')} = ${sql.val(completedStatus)})`.as('completedCount'),
-      sql<string | number>`count(task.id) filter (where ${sql.ref('task.status')} <> ${sql.val(cancelledStatus)})`.as('totalActiveCount'),
-      sql<string | number>`count(task.id) filter (where ${sql.ref('task.status')} = ${sql.val(cancelledStatus)})`.as('cancelledCount'),
-      sql<string[]>`coalesce(array_agg(${sql.ref('task.id')} order by ${sql.ref('task.id')}) filter (where ${sql.ref('task.id')} is not null and ${sql.ref('task.status')} <> ${sql.val(cancelledStatus)}), '{}'::bigint[])`.as('activeTaskIds'),
-      sql<string[]>`coalesce(array_agg(${sql.ref('task.id')} order by ${sql.ref('task.id')}) filter (where ${sql.ref('task.status')} = ${sql.val(completedStatus)}), '{}'::bigint[])`.as('completedTaskIds'),
+      sql<string | number>`count(task.id) filter (where ${sql.ref('task.status')} = ${sql.val(completedStatus)} and ${taskMatchesWarning})`.as('completedCount'),
+      sql<string | number>`count(task.id) filter (where ${sql.ref('task.status')} <> ${sql.val(cancelledStatus)} and ${taskMatchesWarning})`.as('totalActiveCount'),
+      sql<string | number>`count(task.id) filter (where ${sql.ref('task.status')} = ${sql.val(cancelledStatus)} and ${taskMatchesWarning})`.as('cancelledCount'),
+      sql<string[]>`coalesce(array_agg(${sql.ref('task.id')} order by ${sql.ref('task.id')}) filter (where ${sql.ref('task.id')} is not null and ${sql.ref('task.status')} <> ${sql.val(cancelledStatus)} and ${taskMatchesWarning}), '{}'::bigint[])`.as('activeTaskIds'),
+      sql<string[]>`coalesce(array_agg(${sql.ref('task.id')} order by ${sql.ref('task.id')}) filter (where ${sql.ref('task.status')} = ${sql.val(completedStatus)} and ${taskMatchesWarning}), '{}'::bigint[])`.as('completedTaskIds'),
     ])
     .where('area.project_id', '=', String(params.projectId));
   if (params.sectionId !== undefined) query = query.where('area.section_id', '=', String(params.sectionId));
@@ -1033,6 +1071,7 @@ function makeOverdueTaskQuery(params: QueryParsed<'OVERVIEW'>, areaIds: number[]
   if (params.sectionId !== undefined) query = query.where('area.section_id', '=', String(params.sectionId));
   if (params.areaId !== undefined) query = query.where('task.area_id', '=', String(params.areaId));
   if (areaIds !== null) query = query.where('task.area_id', 'in', areaIds.map(String));
+  if (params.warning !== undefined) query = query.where(taskWarningCondition(params.warning));
   return query.orderBy('task.id');
 }
 
@@ -1062,6 +1101,7 @@ function makeIssueLevelQuery(
   if (params.sectionId !== undefined) query = query.where('area.section_id', '=', String(params.sectionId));
   if (params.areaId !== undefined) query = query.where('task.area_id', '=', String(params.areaId));
   if (areaIds !== null) query = query.where('task.area_id', 'in', areaIds.map(String));
+  if (params.warning !== undefined) query = query.where(taskWarningCondition(params.warning));
   return query.groupBy('issue.level');
 }
 
@@ -1079,6 +1119,7 @@ function makeAreaIssueQuery(params: QueryParsed<'OVERVIEW'>, areaIds: number[] |
   if (params.sectionId !== undefined) query = query.where('area.section_id', '=', String(params.sectionId));
   if (params.areaId !== undefined) query = query.where('task.area_id', '=', String(params.areaId));
   if (areaIds !== null) query = query.where('task.area_id', 'in', areaIds.map(String));
+  if (params.warning !== undefined) query = query.where(taskWarningCondition(params.warning));
   return query.groupBy('task.area_id');
 }
 
@@ -1098,6 +1139,7 @@ function makeOverdueIssueQuery(
   if (params.sectionId !== undefined) query = query.where('area.section_id', '=', String(params.sectionId));
   if (params.areaId !== undefined) query = query.where('task.area_id', '=', String(params.areaId));
   if (areaIds !== null) query = query.where('task.area_id', 'in', areaIds.map(String));
+  if (params.warning !== undefined) query = query.where(taskWarningCondition(params.warning));
   return query.orderBy('issue.id');
 }
 
@@ -1115,6 +1157,7 @@ function makeQueueQuery(params: QueryParsed<'OVERVIEW'>, areaIds: number[] | nul
   if (params.sectionId !== undefined) query = query.where('area.section_id', '=', String(params.sectionId));
   if (params.areaId !== undefined) query = query.where('task.area_id', '=', String(params.areaId));
   if (areaIds !== null) query = query.where('task.area_id', 'in', areaIds.map(String));
+  if (params.warning !== undefined) query = query.where(taskWarningCondition(params.warning));
   return query;
 }
 
@@ -1135,6 +1178,7 @@ function makeFirstPassQuery(params: QueryParsed<'OVERVIEW'>, areaIds: number[] |
   if (params.sectionId !== undefined) query = query.where('area.section_id', '=', String(params.sectionId));
   if (params.areaId !== undefined) query = query.where('task.area_id', '=', String(params.areaId));
   if (areaIds !== null) query = query.where('task.area_id', 'in', areaIds.map(String));
+  if (params.warning !== undefined) query = query.where(taskWarningCondition(params.warning));
   return query;
 }
 
@@ -1152,6 +1196,7 @@ function issueOverduePredicate(handlerStatuses: string[], resolvedStatus: string
 function createFilters(
   base: TaskFilter,
   issueIdsByLevel: Record<IssueLevel, number[]>,
+  overdueTaskIds: number[],
   overdueIssueIds: number[],
   queueRequestIds: number[],
   queueTaskIds: number[],
@@ -1159,7 +1204,7 @@ function createFilters(
 ) {
   return {
     tasksByStatus: Object.fromEntries(TASK_STATUSES.map((status) => [status, { ...base, status }])) as Record<TaskStatus, TaskFilter>,
-    overdueTasks: { ...base, warning: 'OVERDUE' as const },
+    overdueTasks: { ...base, ids: overdueTaskIds.join(',') },
     openIssuesByLevel: Object.fromEntries(ISSUE_LEVELS.map((level) => [level, {
       projectId: base.projectId,
       level,
@@ -1205,7 +1250,7 @@ function emptyOverview(base: TaskFilter, generatedAt: string, week: { start: str
     strip: {
       inProgress: { count: 0, taskIds: [], filter: { ...base, ids: '' } },
       behind: { count: 0, lateStartCount: 0, taskIds: [], filter: { ...base, ids: '' } },
-      overdue: { count: 0, taskIds: [], filter: { ...base, warning: 'OVERDUE' } },
+      overdue: { count: 0, taskIds: [], filter: { ...base, warning: 'OVERDUE', ids: '' } },
       blockingIssues: { count: 0, overdueIssues: 0, issueIds: [], taskIds: [], filter: { projectId: base.projectId, ids: '' } },
       inspectionQueue: { count: 0, longestWaitHours: null, requestIds: [], taskIds: [], filter: { projectId: base.projectId, requestIds: '' } },
       suspended: { count: 0, taskIds: [], filter: { ...base, status: taskStatusForLabel('Tạm dừng'), ids: '' } },
@@ -1220,7 +1265,7 @@ function emptyOverview(base: TaskFilter, generatedAt: string, week: { start: str
       consecutiveFailTasks: [],
       ...(role === 'QC' ? { recentFails: [], crewWithMostFails: null } : {}),
     },
-    filters: createFilters(base, issueIdsByLevel, [], [], [], []),
+    filters: createFilters(base, issueIdsByLevel, [], [], [], [], []),
   };
 }
 

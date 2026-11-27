@@ -10,6 +10,7 @@ import {
   TASK_PLAN_LABEL,
   TASK_STATUSES,
   TASK_STATUS_LABEL,
+  WARNING_LABEL,
   inspectionQueueRowSchema,
   type TaskStatus,
 } from '@vinacon/shared';
@@ -48,6 +49,8 @@ type AreaGrid = NonNullable<OverviewData['areaGrid']>;
 type AreaGridRow = AreaGrid['rows'][number];
 type AreaGridCell = AreaGridRow['cells'][number];
 type GridTask = AreaGridCell['tasks'][number];
+const warningFilters = ['DUE_SOON', 'OVERDUE', 'BEHIND', 'BLOCKING_ISSUE', 'ATTENTION'] as const;
+type OverviewWarningFilter = (typeof warningFilters)[number];
 
 const COMPLETED_TASK_STATUS = TASK_STATUSES.find((status) => TASK_STATUS_LABEL[status] === TASK_STATUS_LABEL.COMPLETED);
 
@@ -95,6 +98,7 @@ export default function WebProjectOverviewScreen() {
   const assignedAreaIds = new Set(projectMember?.areaIds ?? []);
   const [sectionId, setSectionId] = useState('');
   const [areaId, setAreaId] = useState('');
+  const [warning, setWarning] = useState<OverviewWarningFilter | ''>('');
   const [exportOpen, setExportOpen] = useState(false);
   const [sectionCollapseOverrides, setSectionCollapseOverrides] = useState<Map<number, boolean>>(() => new Map());
 
@@ -102,8 +106,9 @@ export default function WebProjectOverviewScreen() {
     projectId,
     ...(sectionId ? { sectionId: Number(sectionId) } : {}),
     ...(areaId ? { areaId: Number(areaId) } : {}),
+    ...(warning ? { warning } : {}),
     ...(isCoordinatorOnly ? { myAreasOnly: true } : {}),
-  }), [projectId, sectionId, areaId, isCoordinatorOnly]);
+  }), [projectId, sectionId, areaId, warning, isCoordinatorOnly]);
   const overviewQuery = useQ('OVERVIEW', overviewParams, { enabled: validProjectId && canView });
   const structureQuery = useQ('PROJECT_STRUCTURE', { projectId }, { enabled: validProjectId && canView });
   const queueQuery = useQ('INSPECTION_QUEUE', { projectId, view: 'OPEN', ...(areaId ? { areaId: Number(areaId) } : {}) }, { enabled: validProjectId && canView && isQcOnly });
@@ -126,9 +131,15 @@ export default function WebProjectOverviewScreen() {
     { value: '', label: 'Tất cả hạng mục' },
     ...sections.map((section) => ({ value: String(section.id), label: `${section.code} · ${section.name}` })),
   ];
+  const warningOptions: SelectOption[] = [
+    { value: '', label: 'Tất cả cảnh báo' },
+    ...warningFilters.map((value) => ({ value, label: WARNING_LABEL[value] })),
+  ];
   const queueAreaKeys = new Set(areas.map((area) => `${area.code}::${area.name}`));
+  const overviewQueueTaskIds = data?.strip?.inspectionQueue.taskIds;
   const queueRows = queue.success
-    ? queue.data.filter((row) => !sectionId || queueAreaKeys.has(`${row.areaCode}::${row.areaName}`))
+    ? queue.data.filter((row) => (overviewQueueTaskIds === undefined || overviewQueueTaskIds.includes(row.taskId))
+      && (!sectionId || queueAreaKeys.has(`${row.areaCode}::${row.areaName}`)))
     : [];
   const queueGroups = INSPECTION_REQUEST_TYPES
     .map((requestType) => ({
@@ -194,6 +205,7 @@ export default function WebProjectOverviewScreen() {
     const scope = {
       ...(sectionId ? { sectionId: Number(sectionId) } : {}),
       ...(areaId ? { areaId: Number(areaId) } : {}),
+      ...(warning ? { warning } : {}),
       ...(isCoordinator ? { myAreasOnly: isCoordinatorOnly } : {}),
     };
     if (isQcOnly) {
@@ -366,6 +378,7 @@ export default function WebProjectOverviewScreen() {
       <View style={[styles.filterRow, compact && styles.filterRowCompact]}>
         <SelectField label="Hạng mục" value={sectionId} options={sectionOptions} allOptionValue="" onChange={(value) => { setSectionId(value); setAreaId(''); }} style={styles.filter} />
         <SelectField label="Khu vực" value={areaId} options={areaOptions} allOptionValue="" onChange={setAreaId} style={styles.filter} />
+        <SelectField label="Cảnh báo" value={warning} options={warningOptions} allOptionValue="" onChange={(value) => setWarning(value as OverviewWarningFilter | '')} style={styles.filter} />
       </View>
 
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error instanceof Error ? error.message : 'Không tải được tổng quan dự án.'}</Text> : null}
@@ -577,13 +590,14 @@ export default function WebProjectOverviewScreen() {
       <ExcelExportDialog
         visible={exportOpen}
         reportTitle="Bảng tổng quan"
-        filterSummary={`Hạng mục: ${sectionOptions.find((option) => option.value === sectionId)?.label ?? 'Tất cả'}; Khu vực: ${areaOptions.find((option) => option.value === areaId)?.label ?? 'Tất cả'}${isCoordinatorOnly ? '; Phạm vi khu vực phụ trách' : ''}`}
+        filterSummary={`Hạng mục: ${sectionOptions.find((option) => option.value === sectionId)?.label ?? 'Tất cả'}; Khu vực: ${areaOptions.find((option) => option.value === areaId)?.label ?? 'Tất cả'}; Cảnh báo: ${warningOptions.find((option) => option.value === warning)?.label ?? 'Tất cả cảnh báo'}${isCoordinatorOnly ? '; Phạm vi khu vực phụ trách' : ''}`}
         onCancel={() => setExportOpen(false)}
         onExport={() => downloadExcelExport({
           projectId,
           report: 'overview',
           ...(sectionId ? { sectionId: Number(sectionId) } : {}),
           ...(areaId ? { areaId: Number(areaId) } : {}),
+          ...(warning ? { warning } : {}),
           ...(isCoordinatorOnly ? { myAreasOnly: true } : {}),
         })}
       />

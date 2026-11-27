@@ -160,8 +160,8 @@ export const QUERIES = {
       crewId: z.coerce.number().int().optional(),
       workTypeId: z.coerce.number().int().optional(),
       status: z.enum(TASK_STATUSES).optional(),
-      /** Bộ lọc Cảnh báo (TP-08) của MH-W13; số liệu MH-W21 mở danh sách bằng warning=OVERDUE */
-      warning: z.enum(['DUE_SOON', 'OVERDUE', 'BLOCKING_ISSUE', 'ATTENTION']).optional(),
+      /** Bộ lọc Cảnh báo TP-08 dùng trên màn Theo dõi và Tổng quan */
+      warning: z.enum(['DUE_SOON', 'OVERDUE', 'BEHIND', 'BLOCKING_ISSUE', 'ATTENTION']).optional(),
       /** Lọc theo nguyên nhân suy ra từ truy vấn sức khỏe dùng chung. */
       reason: z.enum(TASK_TRACKING_REASON_FILTERS).optional(),
       from: isoDate.optional(),
@@ -227,7 +227,13 @@ export const QUERIES = {
     fr: ['FR-44'],
     path: '/projects/:projectId/overview',
     actors: STAFF,
-    params: z.object({ projectId: id, sectionId: z.coerce.number().int().optional(), areaId: z.coerce.number().int().optional(), myAreasOnly: z.coerce.boolean().optional() }),
+    params: z.object({
+      projectId: id,
+      sectionId: z.coerce.number().int().optional(),
+      areaId: z.coerce.number().int().optional(),
+      warning: z.enum(['DUE_SOON', 'OVERDUE', 'BEHIND', 'BLOCKING_ISSUE', 'ATTENTION']).optional(),
+      myAreasOnly: z.coerce.boolean().optional(),
+    }),
       returns: 'Các số liệu cũ kèm strip, actions[{role, type, count, oldest, overThreshold, filter}], behindTasks/readyForInspection, upcoming, areaGrid, quantities, crews, quality; actions gộp theo từng vai trò đang có; mọi số liệu có bộ lọc drill-down (GD-10, #140, #141)',
   }),
   REPORT_PROGRESS: def({ title: 'Báo cáo tiến độ', fr: ['FR-45'], path: '/projects/:projectId/reports/progress', actors: [{ ...PM, channels: W }, CO_W], params: z.object({ ...reportFilters, period: z.enum(['DAY', 'WEEK', 'MONTH']) }), returns: 'DAY: hoạt động trong ngày; WEEK/MONTH: số theo trạng thái, đúng hạn, trễ hạn, PPC từng tuần (ppc())' }),

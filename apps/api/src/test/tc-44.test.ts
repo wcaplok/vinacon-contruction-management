@@ -80,6 +80,51 @@ interface OverviewResponse {
 }
 
 describe('TC-44: Bảng tổng quan dự án (FR-44)', () => {
+  it('lọc mọi chỉ số Công việc theo từng loại Cảnh báo', async () => {
+    const manager = await login('0900000002');
+    const member = await db.selectFrom('project_member')
+      .select('project_id as projectId')
+      .where('account_id', '=', String(manager.accountId))
+      .where('role', '=', 'PROJECT_MANAGER')
+      .where('valid_to', 'is', null)
+      .orderBy('project_id')
+      .executeTakeFirstOrThrow();
+    const projectId = Number(member.projectId);
+    const projectKey = String(projectId);
+    const warningCases = [
+      { warning: 'DUE_SOON', predicate: sql<boolean>`tracking.is_due_soon = true` },
+      { warning: 'OVERDUE', predicate: sql<boolean>`tracking.is_overdue = true` },
+      { warning: 'BEHIND', predicate: sql<boolean>`health.progress_label = 'BEHIND'` },
+      { warning: 'BLOCKING_ISSUE', predicate: sql<boolean>`coalesce(tracking.open_blocking_issues, 0) > 0` },
+      { warning: 'ATTENTION', predicate: sql<boolean>`tracking.acceptance_overdue = true or tracking.inspection_wait_overdue = true or tracking.consecutive_fail_reached = true` },
+    ] as const;
+
+    for (const { warning, predicate } of warningCases) {
+      const response = await q<OverviewResponse>(manager, 'OVERVIEW', { projectId, warning });
+      expect(response.response.status).toBe(200);
+
+      const matchingTasks = await db.selectFrom('v_task_tracking as tracking')
+        .innerJoin('task as task', 'task.id', 'tracking.task_id')
+        .leftJoin(sql<{ task_id: string; progress_label: string }>`v_task_health`.as('health'), 'health.task_id', 'task.id')
+        .select(['task.id as id', 'task.area_id as areaId', 'task.status as status'])
+        .where('tracking.project_id', '=', projectKey)
+        .where(predicate)
+        .execute();
+      const expectedByStatus = Object.fromEntries(TASK_STATUSES.map((status) => [
+        status,
+        matchingTasks.filter((task) => task.status === status).length,
+      ])) as Record<TaskStatus, number>;
+
+      expect(response.body.tasksByStatus).toEqual(expectedByStatus);
+      expect(response.body.totalTaskCount).toBe(matchingTasks.length);
+      for (const area of response.body.completionByArea) {
+        expect(area.totalActiveCount + area.cancelledCount)
+          .toBe(matchingTasks.filter((task) => Number(task.areaId) === area.areaId).length);
+      }
+      expect(response.body.filters.tasksByStatus[TASK_STATUSES[0]]).toMatchObject({ projectId, warning });
+    }
+  });
+
   it('tổng hợp đúng dữ liệu trực tiếp và trả bộ lọc mở đúng danh sách', async () => {
     const manager = await login('0900000002');
     const member = await db.selectFrom('project_member')
@@ -239,7 +284,7 @@ describe('TC-44: Bảng tổng quan dự án (FR-44)', () => {
       taskIds: firstPass.taskIds.map(Number),
     });
     expect(response.body.filters.tasksByStatus[completedStatus]).toMatchObject({ projectId, status: completedStatus });
-    expect(response.body.filters.overdueTasks).toMatchObject({ projectId, warning: 'OVERDUE' });
+    expect(response.body.filters.overdueTasks).toMatchObject({ projectId, ids: response.body.overdueTaskIds.join(',') });
       expect(response.body.filters.openIssuesByLevel[ISSUE_LEVELS[0]]).toMatchObject({
         projectId,
         level: ISSUE_LEVELS[0],

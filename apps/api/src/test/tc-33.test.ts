@@ -107,6 +107,7 @@ describe('TC-33: Theo dõi tiến độ, cảnh báo sắp và quá hạn (FR-33
     const today = vietnamToday();
     const overdueTaskId = await createAssignedTask('TC-33 quá hạn', addDays(today, -1));
     const dueSoonTaskId = await createAssignedTask('TC-33 sắp đến hạn', addDays(today, 1));
+    const behindTaskId = await createRunningTask('TC-33 chậm', addDays(today, 2));
 
     const overduePage = await tracking({ warning: 'OVERDUE', q: 'TC-33 quá hạn' });
     expect(overduePage.items).toEqual([
@@ -115,6 +116,10 @@ describe('TC-33: Theo dõi tiến độ, cảnh báo sắp và quá hạn (FR-33
     const dueSoonPage = await tracking({ warning: 'DUE_SOON', q: 'TC-33 sắp đến hạn' });
     expect(dueSoonPage.items).toEqual([
       expect.objectContaining({ id: dueSoonTaskId, warnings: expect.objectContaining({ dueSoon: true, overdue: false }) }),
+    ]);
+    const behindPage = await tracking({ warning: 'BEHIND', q: 'TC-33 chậm' });
+    expect(behindPage.items).toEqual([
+      expect.objectContaining({ id: behindTaskId, progressLabel: 'BEHIND' }),
     ]);
 
     const completedByCrewTaskId = await createRunningTask('TC-33 đã báo Thi công xong', addDays(today, -4));
@@ -335,7 +340,7 @@ async function createTask(name: string, dueDate: string): Promise<number> {
   return created.body.id;
 }
 
-async function tracking(filters: { warning?: 'OVERDUE' | 'DUE_SOON' | 'BLOCKING_ISSUE' | 'ATTENTION'; reason?: 'UNKNOWN'; q: string }) {
+async function tracking(filters: { warning?: 'OVERDUE' | 'DUE_SOON' | 'BEHIND' | 'BLOCKING_ISSUE' | 'ATTENTION'; reason?: 'UNKNOWN'; q: string }) {
   const result = await q<TrackingPage>(setup.manager, 'TASK_TRACKING', {
     projectId: setup.projectId,
     page: 1,

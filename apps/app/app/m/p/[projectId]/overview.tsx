@@ -482,7 +482,7 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, gap: 12, padding: 16, paddingBottom: 24, backgroundColor: '#F8FAFC' },
   title: { color: '#172033', fontFamily: font.family, fontSize: 20, lineHeight: 28, fontWeight: '700' },
   coordinatorScope: { gap: 6, padding: 12, borderWidth: 1, borderColor: '#DBEAFE', borderRadius: 10, backgroundColor: '#EFF6FF' },
-  scopeText: { color: '#334155', fontFamily: font.family, fontSize: 15, lineHeight: 22 },
+  scopeText: { color: '#334155', fontFamily: font.family, fontSize: 16, lineHeight: 22 },
   select: { minHeight: touch.minSize },
   timestamp: { color: '#64748B', fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   offlineTimestamp: { color: '#92400E' },

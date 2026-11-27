@@ -551,7 +551,7 @@ export default function WebProjectOverviewScreen() {
                   <CrewCell style={styles.crewNameCell} label="Tổ" header />
                   <CrewCell label="Đang giữ" header />
                   <CrewCell label="Đang làm" header />
-                  <CrewCell label="Chậm/quá hạn" header />
+                  <CrewCell label="Chậm, quá hạn" header />
                   <CrewCell label="Vướng mắc mở" header />
                   <CrewCell label="Không đạt 7 ngày" header />
                   <CrewCell style={styles.crewLastProgressCell} label="Báo tiến độ lần cuối" header />

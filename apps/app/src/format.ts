@@ -70,7 +70,8 @@ export function fmtNumber(value: number): string {
 }
 
 export function fmtQty(current: number, planned: number, unit: string): string {
-  return `${fmtNumber(current)}/${fmtNumber(planned)} ${unit}`;
+  const displayUnit = unit === 'm3' ? 'm³' : unit === 'm2' ? 'm²' : unit;
+  return `${fmtNumber(current)}/${fmtNumber(planned)} ${displayUnit}`;
 }
 
 export function fmtDue(card: Pick<TaskCardDto, 'effectiveDueDate' | 'dueDate' | 'suspendedDays'>): string {

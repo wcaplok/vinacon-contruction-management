@@ -5,6 +5,7 @@ import {
   INSPECTION_REQUEST_STATUS_LABEL,
   INSPECTION_REQUEST_TYPES,
   INSPECTION_REQUEST_TYPE_LABEL,
+  CONCLUSION_LABEL,
   SCREENS,
   TASK_PLAN_LABEL,
   TASK_STATUSES,
@@ -95,7 +96,7 @@ export default function WebProjectOverviewScreen() {
   const [sectionId, setSectionId] = useState('');
   const [areaId, setAreaId] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
-  const [collapsedSections, setCollapsedSections] = useState<Set<number>>(() => new Set());
+  const [sectionCollapseOverrides, setSectionCollapseOverrides] = useState<Map<number, boolean>>(() => new Map());
 
   const overviewParams = useMemo(() => ({
     projectId,
@@ -149,7 +150,7 @@ export default function WebProjectOverviewScreen() {
   const parseError = overviewQuery.data !== undefined && !overview.success;
   const assignedAreaNames = sections.flatMap((section) => section.areas)
     .filter((area) => area.isActive && assignedAreaIds.has(area.id))
-    .map((area) => `${area.code} ${area.name}`).join(' · ') || 'Chưa có khu vực được phân công';
+    .map((area) => area.name).join(', ') || 'Chưa có khu vực được phân công';
   const queueParseError = isQcOnly && queueQuery.data !== undefined && !queue.success;
   const isRefreshing = overviewQuery.isFetching || structureQuery.isFetching || (isQcOnly && queueQuery.isFetching);
   const sectionsInGrid = useMemo(() => {
@@ -163,12 +164,16 @@ export default function WebProjectOverviewScreen() {
           sectionId: section.id,
           sectionCode: section.code,
           sectionName: section.name,
-          rows: rows.filter((row) => row.sectionId === section.id && activeAreaIds.has(row.areaId))
+          rows: rows.filter((row) => row.sectionId === section.id && activeAreaIds.has(row.areaId) && row.done.total > 0)
             .sort((left, right) => left.areaCode.localeCompare(right.areaCode, 'vi', { numeric: true })),
         };
       })
+      .filter((section) => section.rows.length > 0)
       .sort((left, right) => left.sectionCode.localeCompare(right.sectionCode, 'vi', { numeric: true }));
   }, [areaId, data?.areaGrid?.rows, sectionId, sections]);
+  const collapsedSections = useMemo(() => new Set(sectionsInGrid
+    .filter((section, index) => sectionCollapseOverrides.get(section.sectionId) ?? index > 0)
+    .map((section) => section.sectionId)), [sectionCollapseOverrides, sectionsInGrid]);
 
   function go(path: string, params: Record<string, unknown>) {
     const query = new URLSearchParams();
@@ -280,13 +285,19 @@ export default function WebProjectOverviewScreen() {
   }
 
   function toggleSection(section: number) {
-    setCollapsedSections((current) => {
-      const next = new Set(current);
-      if (next.has(section)) next.delete(section);
-      else next.add(section);
-      return next;
-    });
+    const sectionIndex = sectionsInGrid.findIndex((group) => group.sectionId === section);
+    const isCollapsed = sectionCollapseOverrides.get(section) ?? sectionIndex > 0;
+    setSectionCollapseOverrides((current) => new Map(current).set(section, !isCollapsed));
   }
+
+  const matrixAreaNames = sections.flatMap((section) => section.areas)
+    .filter((area) => area.isActive && (!isCoordinatorOnly || assignedAreaIds.has(area.id))
+      && (!sectionId || selectedSection?.areas.some((candidate) => candidate.id === area.id))
+      && (!areaId || area.id === Number(areaId)))
+    .map((area) => area.name);
+  const matrixScopeDetail = isCoordinatorOnly
+    ? `${matrixAreaNames.join(', ') || 'Chưa có khu vực được phân công'} · cột theo trình tự thi công`
+    : `${areaId ? matrixAreaNames[0] ?? 'Khu vực đã chọn' : sectionId ? selectedSection?.name ?? 'Hạng mục đã chọn' : 'toàn dự án'} · cột theo trình tự thi công`;
 
   const projectMetricCards = data ? [
     {
@@ -400,7 +411,7 @@ export default function WebProjectOverviewScreen() {
 
         <View style={[styles.dualPanelRow, compact && styles.dualPanelRowCompact, slowPanelTasks.length > 0 && upcomingTasks.length > 0 && styles.dualPanelRowStretch]}>
           <View style={[styles.panel, styles.flexPanel]}>
-            <SectionHeading title={slowTitle} detail={isQcOnly ? 'Các Công việc đã sẵn sàng để gọi kiểm' : 'Tối đa 5 Công việc cần chú ý'} />
+            <SectionHeading title={slowTitle} detail={isQcOnly ? 'bước 75% hoặc Gần xong' : isCoordinatorOnly ? 'có vấn đề lên đầu' : 'quá hạn trước, lệch nhiều lên đầu'} />
             <ScrollView style={styles.taskListScroll} nestedScrollEnabled>
               {slowPanelTasks.length === 0
                 ? <Text style={styles.emptyText}>{isQcOnly ? 'Chưa có Công việc sẵn sàng để gọi kiểm.' : 'Mọi việc đang kịp kế hoạch.'}</Text>
@@ -413,7 +424,7 @@ export default function WebProjectOverviewScreen() {
             </Pressable>
           </View>
           <View style={[styles.panel, styles.flexPanel]}>
-            <SectionHeading title={isQcOnly ? 'Mốc trước thi công sắp cần kiểm' : 'Sắp tới'} detail="Trong 3 ngày tới" />
+            <SectionHeading title={isQcOnly ? 'Mốc trước thi công sắp cần kiểm' : 'Sắp tới'} detail={isQcOnly ? 'bắt đầu trong 3 ngày' : 'bắt đầu trong 3 ngày, chưa sẵn sàng'} />
             <ScrollView style={styles.taskListScroll} nestedScrollEnabled>
               {upcomingTasks.length === 0
                 ? <Text style={styles.emptyText}>{isQcOnly ? 'Các mốc trước thi công đã sẵn sàng.' : 'Các việc 3 ngày tới đã sẵn sàng.'}</Text>
@@ -428,7 +439,7 @@ export default function WebProjectOverviewScreen() {
         </View>
 
         {!isQcOnly && data.areaGrid ? <View style={styles.panel}>
-          <SectionHeading title="Tiến độ theo khu vực" detail="Khu vực × Loại công việc" />
+          <SectionHeading title="Tiến độ theo khu vực" detail={matrixScopeDetail} />
           {sectionsInGrid.length === 0
             ? <Text style={styles.emptyText}>Chưa có Hạng mục trong phạm vi lọc.</Text>
             : <View style={styles.matrixViewport}>
@@ -447,23 +458,25 @@ export default function WebProjectOverviewScreen() {
                       return <View key={group.sectionId}>
                         <Pressable accessibilityRole="button" onPress={() => toggleSection(group.sectionId)} style={styles.groupSummary}>
                           <Text style={[styles.groupSummaryText, styles.stickyGroupLabel]}>{group.sectionName}</Text>
-                          <Text style={styles.groupToggleText}>{isCollapsed ? '⌄ Mở' : '⌃ Thu gọn'}</Text>
+                          <Text style={styles.groupToggleText}>{isCollapsed
+                            ? `⌄ Mở · ${fmtNumber(group.rows.reduce((sum, row) => sum + row.done.total, 0))} Công việc · bấm để mở`
+                            : '⌃ Thu gọn'}</Text>
                         </Pressable>
                         {!isCollapsed && group.rows.length === 0
                           ? <Text style={styles.emptyText}>Chưa có khu vực đang hoạt động trong Hạng mục này.</Text>
                           : null}
                         {!isCollapsed ? group.rows.map((row) => <View key={row.areaId} style={styles.matrixRow}>
                           <View style={[styles.matrixCell, styles.areaColumn, styles.stickyAreaColumn, styles.stickyAreaCell]}>
-                            <Text style={styles.areaName}>{row.areaCode} {row.areaName}</Text>
+                            <Text style={styles.areaName}>{row.areaName}</Text>
                           </View>
                           {data.areaGrid!.columns.map((column) => {
                             const cell = row.cells.find((candidate) => candidate.workTypeId === column.workTypeId);
                             return <MatrixCell key={`${row.areaId}-${column.workTypeId}`} cell={cell} onTask={openTask} onList={(ids) => openTasks({ sectionId: row.sectionId, areaId: row.areaId, workTypeId: column.workTypeId, ids: ids.join(',') }, 'Công việc theo khu vực')} />;
                           })}
                           <View style={[styles.matrixCell, styles.doneColumn]}>
-                            <Text style={styles.tableText}>Thi công {fmtNumber(row.done.constructed)}/{fmtNumber(row.done.total)}</Text>
-                            <Text style={styles.tableText}>Đạt {fmtNumber(row.done.passed)}/{fmtNumber(row.done.total)}</Text>
-                            <Text style={styles.tableText}>{COMPLETED_TASK_STATUS ? TASK_STATUS_LABEL[COMPLETED_TASK_STATUS] : ''} {fmtNumber(row.done.completed)}/{fmtNumber(row.done.total)}</Text>
+                            <Text style={styles.tableText}>
+                              Thi công {fmtNumber(row.done.constructed)}/{fmtNumber(row.done.total)} · Đạt {fmtNumber(row.done.passed)}/{fmtNumber(row.done.total)} · {COMPLETED_TASK_STATUS ? TASK_STATUS_LABEL[COMPLETED_TASK_STATUS] : ''} {fmtNumber(row.done.completed)}/{fmtNumber(row.done.total)}
+                            </Text>
                           </View>
                         </View>) : null}
                       </View>;
@@ -475,26 +488,40 @@ export default function WebProjectOverviewScreen() {
         </View> : null}
 
         {isQcOnly ? <View style={styles.panel}>
-          <SectionHeading title="Chất lượng gần đây" detail="Các lần kiểm gần nhất có kết quả Không đạt" />
+          <SectionHeading title="Chất lượng gần đây" detail="7 ngày qua" />
+          <Text style={styles.qualityRecentSummary}>
+            Đạt ngay lần kiểm đầu tuần này: {quality?.firstPassRateThisWeek.rate === null || quality?.firstPassRateThisWeek.rate === undefined ? 'Chưa có' : `${fmtNumber(quality.firstPassRateThisWeek.rate)}%`} ({fmtNumber(quality?.firstPassRateThisWeek.passedCount ?? 0)}/{fmtNumber(quality?.firstPassRateThisWeek.totalCount ?? 0)} mốc)
+            {quality?.crewWithMostFails ? ` · Tổ không đạt nhiều nhất: ${quality.crewWithMostFails.crewName} (${fmtNumber(quality.crewWithMostFails.count)} lần)` : ''}
+          </Text>
           {(quality?.recentFails ?? []).length === 0
             ? <Text style={styles.emptyText}>Chưa có lần kiểm Không đạt gần đây.</Text>
-            : quality?.recentFails?.map((item) => <Pressable key={item.inspectionId} accessibilityRole="link" onPress={() => openTask(item.taskId)} style={styles.qualityRow}>
+            : quality?.recentFails?.map((item) => <Pressable key={item.inspectionId} accessibilityRole="link" onPress={() => go(`/web/p/${projectId}/trace`, {
+              taskId: item.taskId,
+              inspectionId: item.inspectionId,
+              traceFromScreen: 'MH-W21',
+              traceTitle: 'Chất lượng gần đây',
+              traceMetric: item.code,
+            })} style={styles.qualityRow}>
               <View style={styles.grow}>
-                <Text style={styles.qualityTitle}>{item.code} · {item.name}</Text>
-                <Text style={styles.mutedText}>{item.criterion ?? 'Chưa có tiêu chí'} · {item.crewName ?? 'Chưa có Tổ'}</Text>
+                <Text style={styles.qualityTitle}>{item.code} {item.name}</Text>
+                <Text style={styles.mutedText}>{item.crewName ?? 'Chưa có Tổ'} · {item.criterion ?? 'Chưa có tiêu chí'} · {fmtDate(item.recordedAt)}</Text>
               </View>
-              <Text style={styles.mutedText}>{fmtDateTime(item.recordedAt)}</Text>
+              <View style={styles.qualityActions}>
+                <Text style={styles.failChip}>{CONCLUSION_LABEL.FAIL}</Text>
+                <Text style={styles.openButtonText}>Mở ›</Text>
+              </View>
             </Pressable>)}
         </View> : <>
           <View style={[styles.tierSixRow, compact && styles.tierSixRowCompact]}>
           <View style={[styles.panel, styles.flexPanel]}>
-            <SectionHeading title="Khối lượng theo công tác" />
+            <SectionHeading title="Khối lượng theo công tác" detail="đã báo / dự kiến" />
             <ScrollView style={styles.summaryScroll} nestedScrollEnabled>
             {(data.quantities ?? []).length === 0
               ? <Text style={styles.emptyText}>Chưa có Công việc khai báo khối lượng.</Text>
               : data.quantities?.map((item) => <Pressable key={`${item.workTypeId}-${item.unit ?? ''}`} accessibilityRole="link" onPress={() => openTasks({ ...item.filter }, 'Khối lượng theo công tác')} style={styles.simpleRow}>
-                <Text style={styles.tableText}>{item.workTypeName}</Text>
-                <Text style={styles.metricDetail}>{fmtQty(item.cumulativeQuantity, item.plannedQuantity, item.unit ?? 'đơn vị')} · {fmtNumber(item.reportedTasks)}/{fmtNumber(item.plannedTasks)} việc có báo khối lượng</Text>
+                <Text style={styles.tableText}>
+                  <Text style={styles.simpleRowTitle}>{item.workTypeName}</Text> · {fmtQty(item.cumulativeQuantity, item.plannedQuantity, item.unit ?? 'đơn vị')} · {fmtNumber(item.reportedTasks)}/{fmtNumber(item.plannedTasks)} việc có báo khối lượng
+                </Text>
               </Pressable>)}
             </ScrollView>
           </View>
@@ -517,7 +544,7 @@ export default function WebProjectOverviewScreen() {
           </View>
           </View>
           <View style={styles.panel}>
-            <SectionHeading title="Theo Tổ" detail="Không đạt trong 7 ngày gần nhất; đã trừ lần kiểm liên quan vướng mắc đã đóng do nguyên nhân ngoài Tổ." />
+            <SectionHeading title="Theo Tổ" detail={isCoordinatorOnly ? 'Tổ có Công việc trong khu' : 'mọi Tổ trong dự án'} />
             <ScrollView horizontal showsHorizontalScrollIndicator style={styles.crewViewport} contentContainerStyle={styles.crewHorizontalContent}>
               <ScrollView style={styles.crewVerticalScroll} stickyHeaderIndices={[0]} nestedScrollEnabled>
                 <View style={[styles.crewRow, styles.crewHeader]}>
@@ -532,7 +559,7 @@ export default function WebProjectOverviewScreen() {
                 {(data.crews ?? []).length === 0
                   ? <Text style={styles.emptyText}>Chưa có số liệu theo Tổ.</Text>
                   : data.crews?.map((crew) => <Pressable key={crew.crewId} accessibilityRole="link" onPress={() => openTasks({ ...crew.filter }, 'Công việc theo Tổ')} style={styles.crewRow}>
-                    <CrewCell style={styles.crewNameCell} value={`${crew.crewCode} · ${crew.crewName}`} />
+                    <CrewCell style={styles.crewNameCell} value={crew.crewName} />
                     <CrewCell value={fmtNumber(crew.holding)} />
                     <CrewCell value={fmtNumber(crew.inProgress)} />
                     <CrewCell value={fmtNumber(crew.behindOrOverdue)} />
@@ -542,6 +569,7 @@ export default function WebProjectOverviewScreen() {
                   </Pressable>)}
               </ScrollView>
             </ScrollView>
+            <Text style={styles.crewFootnote}>Không đạt tính trong 7 ngày gần nhất; đã trừ lần kiểm liên quan vướng mắc đã đóng do nguyên nhân ngoài Tổ.</Text>
           </View>
         </>}
       </> : null}
@@ -610,7 +638,6 @@ function UpcomingTaskRow({ task, onPress }: { task: UpcomingTask; onPress: () =>
 }
 
 function TaskOverviewRow({ task, onPress, missing }: { task: HealthTask; onPress: () => void; missing?: string[] }) {
-  const status = TASK_STATUSES.find((candidate) => candidate === task.status);
   const progressBadge = overviewProgressBadge(task);
   const reason = task.reason?.type === 'STALE' && task.isStale && !task.lastProgressAt ? null : taskReason(task);
   const lateDays = task.isOverdue ? daysBetween(task.effectiveDueDate, vietnameseToday()) : 0;
@@ -621,11 +648,10 @@ function TaskOverviewRow({ task, onPress, missing }: { task: HealthTask; onPress
   ].filter((item): item is string => Boolean(item));
   return <Pressable accessibilityRole="link" onPress={onPress} style={styles.taskRow}>
     <View style={styles.taskTopLine}>
-      <View style={styles.taskTitleBlock}>
-        <Text style={styles.taskTitle}>{task.code} · {task.name}</Text>
+      <View style={[styles.taskTitleBlock, styles.taskTitleLine]}>
+        <Text style={styles.taskTitle}>{task.code} {task.name}</Text>
         <Text style={styles.mutedText}>{task.crewName ?? 'Chưa có Tổ'} · hạn {fmtDate(task.effectiveDueDate)}{task.isOverdue ? ` · quá ${fmtNumber(lateDays)} ngày` : task.progressLabel === 'BEHIND' && task.behindSince ? ` · chậm từ ${fmtDate(task.behindSince)}` : ''}</Text>
       </View>
-      {status ? <TaskStatusChip status={status as TaskStatus} /> : null}
     </View>
     {missing?.length ? <Text style={styles.missingText}>{missing.map((item) => MISSING_LABEL[item] ?? item).join(' · ')}</Text> : null}
     <TaskProgress actualPercent={task.actualPercent} plannedPercent={task.plannedPercent} progressLabel={task.progressLabel} cumulativeQuantity={task.cumulativeQuantity} plannedQuantity={task.plannedQuantity} unit={task.unit} planLabel={TASK_PLAN_LABEL} trackWidth={200} />
@@ -727,6 +753,7 @@ const styles = StyleSheet.create({
   taskRow: { gap: 8, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   taskTopLine: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   taskTitleBlock: { flex: 1, minWidth: 0, gap: 3 },
+  taskTitleLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 },
   taskTitle: { color: '#1E293B', fontFamily: font.family, fontSize: 14, lineHeight: 21, fontWeight: '600' },
   mutedText: { color: '#64748B', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
   progressText: { color: '#475569', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
@@ -765,9 +792,11 @@ const styles = StyleSheet.create({
   tierSixRow: { flexDirection: 'row', alignItems: 'stretch', gap: 14 },
   tierSixRowCompact: { flexDirection: 'column' },
   summaryScroll: { maxHeight: 250, flexShrink: 1 },
-  simpleRow: { gap: 4, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  simpleRow: { paddingVertical: 6, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  simpleRowTitle: { color: '#334155', fontFamily: font.family, fontWeight: '600' },
   metricDetail: { color: '#64748B', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
   qualitySummary: { alignItems: 'flex-start', gap: 3, padding: 12, borderRadius: 10, backgroundColor: '#F8FAFC' },
+  qualityRecentSummary: { color: '#475569', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
   qualityRate: { color: '#1D4ED8', fontFamily: font.family, fontSize: 28, lineHeight: 36, fontWeight: '700' },
   qualitySummaryDetails: { gap: 6 },
   crewViewport: { maxHeight: 240, width: '100%' },
@@ -782,7 +811,10 @@ const styles = StyleSheet.create({
   crewCellText: { color: '#334155', fontFamily: font.family, fontSize: 12, lineHeight: 18 },
   crewHeaderText: { fontWeight: '700' },
   qualityRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  qualityActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  failChip: { color: '#991B1B', fontFamily: font.family, fontSize: 11, lineHeight: 16, fontWeight: '600', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 5, backgroundColor: '#FEF2F2', paddingHorizontal: 8, paddingVertical: 3 },
   qualityTitle: { color: '#1E293B', fontFamily: font.family, fontSize: 13, lineHeight: 20, fontWeight: '600' },
+  crewFootnote: { color: '#64748B', fontFamily: font.family, fontSize: 11, lineHeight: 16 },
   grow: { flex: 1, minWidth: 220, gap: 3 },
   tableText: { color: '#334155', fontFamily: font.family, fontSize: 13, lineHeight: 20 },
   linkText: { color: '#1D4ED8', fontFamily: font.family, fontSize: 13, lineHeight: 20, fontWeight: '600' },

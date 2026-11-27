@@ -14,7 +14,8 @@ const relations = new Set([
   'inspection_point', 'inspection_request', 'issue', 'notification', 'progress_update', 'project',
   'project_crew', 'project_member', 'project_section', 'project_threshold', 'review_request',
   'start_exception', 'start_exception_item', 'task', 'task_predecessor', 'task_status_history',
-  'task_transition_rule', 'trade', 'v_first_inspection', 'v_inspection_queue', 'v_task_tracking',
+  'task_transition_rule', 'trade', 'v_first_inspection', 'v_inspection_queue',
+  'v_task_health', 'v_task_tracking',
   'work_type',
 ]);
 
@@ -56,6 +57,11 @@ class VinaconSchemaTransformer extends OperationNodeTransformer {
 }
 
 function qualifyRawSql(fragment: string): string {
+  const standaloneRelation = fragment.trim();
+  if (/^[a-z_][a-z0-9_$]*$/i.test(standaloneRelation) && relations.has(standaloneRelation.toLowerCase())) {
+    return fragment.replace(standaloneRelation, `vinacon.${standaloneRelation}`);
+  }
+
   const withRelations = fragment.replace(relationPattern, (match, keyword: string, whitespace: string, only: string | undefined, name: string) => {
     if (!relations.has(name.toLowerCase())) return match;
     return `${keyword}${whitespace}${only ?? ''}vinacon.${name}`;

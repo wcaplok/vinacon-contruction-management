@@ -33,6 +33,9 @@ interface OverviewResponse {
   tasksByStatus: Record<TaskStatus, number>;
   totalTaskCount: number;
   cancelledTaskCount: number;
+  areaGrid?: {
+    columns: Array<{ workTypeId: number; code: string; name: string; firstStart: string }>;
+  };
   completionByArea: Array<{
     areaId: number;
     sectionId: number;
@@ -145,6 +148,27 @@ describe('TC-44: Bảng tổng quan dự án (FR-44)', () => {
 
     const response = await q<OverviewResponse>(manager, 'OVERVIEW', { projectId });
     expect(response.response.status).toBe(200);
+
+    const expectedAreaGridColumns = await db.selectFrom('task as task')
+      .innerJoin('work_type as workType', 'workType.id', 'task.work_type_id')
+      .select([
+        'workType.id as workTypeId',
+        'workType.code as code',
+        'workType.name as name',
+        sql<string>`min(task.planned_start_date)::text`.as('firstStart'),
+      ])
+      .where('task.project_id', '=', projectKey)
+      .where('task.status', '<>', cancelledStatus)
+      .groupBy(['workType.id', 'workType.code', 'workType.name'])
+      .orderBy('firstStart')
+      .orderBy('workType.code')
+      .execute();
+    expect(response.body.areaGrid?.columns).toEqual(expectedAreaGridColumns.map((column) => ({
+      workTypeId: Number(column.workTypeId),
+      code: column.code,
+      name: column.name,
+      firstStart: column.firstStart,
+    })));
 
     const directTaskCounts = await db.selectFrom('task')
       .select(['status', (eb) => eb.fn.countAll().as('count')])

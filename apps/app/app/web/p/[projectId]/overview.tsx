@@ -462,7 +462,7 @@ export default function WebProjectOverviewScreen() {
                     <View style={[styles.matrixRow, styles.matrixStickyHeader]}>
                       <View style={[styles.matrixHeaderCell, styles.areaColumn, styles.stickyAreaColumn, styles.stickyHeaderArea]}><Text style={styles.matrixHeaderText}>Khu vực</Text></View>
                       {data.areaGrid.columns.map((column) => <View key={column.workTypeId} style={styles.matrixHeaderCell}>
-                        <Text style={styles.matrixHeaderText}>{column.name}</Text>
+                        <Text style={styles.matrixHeaderText}>{column.code} · {column.name}</Text>
                       </View>)}
                       <View style={[styles.matrixHeaderCell, styles.doneColumn]}><Text style={styles.matrixHeaderText}>Đã xong</Text></View>
                     </View>

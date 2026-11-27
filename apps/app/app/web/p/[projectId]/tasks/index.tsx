@@ -207,21 +207,28 @@ export default function TaskTrackingScreen() {
   }, [projectId, sectionIdParam, areaIdParam, workTypeIdParam, crewIdParam, statusParam, warningParam, reasonParam, fromParam, toParam, queryParam, myAreasOnlyParam]);
 
   function updateFilter(key: keyof Filters, value: string | boolean) {
+    clearDrilldownFilter();
     setFilters((current) => ({ ...current, [key]: value }));
     setPage(1);
     setMessage(null);
   }
 
   function clearFilters() {
+    clearDrilldownFilter();
     setFilters({ ...initialFilters, myAreasOnly: canCoordinate });
     setPage(1);
   }
 
   function changeArea(value: string) {
+    clearDrilldownFilter();
     const assignedOnly = value === assignedAreasOption.value;
     setFilters((current) => ({ ...current, areaId: assignedOnly ? '' : value, myAreasOnly: assignedOnly }));
     setPage(1);
     setMessage(null);
+  }
+
+  function clearDrilldownFilter() {
+    if (firstParam(idsParam)) router.setParams({ ids: undefined });
   }
 
   const columns: DataColumn<TaskCardDto>[] = [
@@ -279,6 +286,7 @@ export default function TaskTrackingScreen() {
       <View style={styles.filterPanel}>
         <View style={[styles.filterRow, narrow && styles.filterRowNarrow]}>
           <SelectField label="Hạng mục" value={filters.sectionId} options={sectionOptions} allOptionValue="" onChange={(value) => {
+            clearDrilldownFilter();
             setFilters((current) => ({ ...current, sectionId: value, areaId: '' })); setPage(1);
           }} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />
           <SelectField label="Khu vực" value={selectedAreaValue} options={areaOptions} allOptionValue="" onChange={changeArea} style={[styles.filterControl, narrow && styles.filterControlNarrow]} />

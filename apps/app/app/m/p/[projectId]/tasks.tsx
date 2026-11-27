@@ -156,6 +156,7 @@ export default function MobileTaskTrackingScreen() {
   ];
 
   function selectLocation(value: string) {
+    clearDrilldownFilter();
     if (value.startsWith('section:')) {
       setFilters((current) => ({ ...current, sectionId: value.slice('section:'.length), areaId: '' }));
       return;
@@ -167,6 +168,15 @@ export default function MobileTaskTrackingScreen() {
       return;
     }
     setFilters((current) => ({ ...current, sectionId: '', areaId: '' }));
+  }
+
+  function updateFilters(update: (current: Filters) => Filters) {
+    clearDrilldownFilter();
+    setFilters(update);
+  }
+
+  function clearDrilldownFilter() {
+    if (firstParam(idsParam)) router.setParams({ ids: undefined });
   }
 
   const error = trackingQuery.error ?? structureQuery.error;
@@ -202,14 +212,14 @@ export default function MobileTaskTrackingScreen() {
             <WarningFilterButton
               label="Tất cả"
               selected={filters.warning === ''}
-              onPress={() => setFilters((current) => ({ ...current, warning: '' }))}
+              onPress={() => updateFilters((current) => ({ ...current, warning: '' }))}
             />
             {warningFilters.map((warning) => (
               <WarningFilterButton
                 key={warning}
                 label={WARNING_LABEL[warning]}
                 selected={filters.warning === warning}
-                onPress={() => setFilters((current) => ({ ...current, warning }))}
+                onPress={() => updateFilters((current) => ({ ...current, warning }))}
               />
             ))}
           </ScrollView>
@@ -219,7 +229,7 @@ export default function MobileTaskTrackingScreen() {
           value={filters.reason}
           options={reasonOptions}
           placeholder="Tất cả lý do"
-          onChange={(value) => setFilters((current) => ({ ...current, reason: parseReason(value) }))}
+          onChange={(value) => updateFilters((current) => ({ ...current, reason: parseReason(value) }))}
           style={styles.select}
         />
         <SelectField
@@ -227,7 +237,7 @@ export default function MobileTaskTrackingScreen() {
           value={filters.status}
           options={statusOptions}
           placeholder="Tất cả trạng thái"
-          onChange={(value) => setFilters((current) => ({ ...current, status: parseStatus(value) }))}
+          onChange={(value) => updateFilters((current) => ({ ...current, status: parseStatus(value) }))}
           style={styles.select}
         />
         <View style={styles.filterGroup}>
@@ -235,7 +245,7 @@ export default function MobileTaskTrackingScreen() {
           <TextInput
             accessibilityLabel="Tìm theo mã hoặc tên Công việc"
             value={filters.q}
-            onChangeText={(value) => setFilters((current) => ({ ...current, q: value }))}
+            onChangeText={(value) => updateFilters((current) => ({ ...current, q: value }))}
             placeholder="Mã hoặc tên Công việc"
             style={styles.searchInput}
           />
@@ -246,7 +256,7 @@ export default function MobileTaskTrackingScreen() {
             <Switch
               accessibilityLabel="Chỉ khu vực phụ trách"
               value={filters.myAreasOnly}
-              onValueChange={(value) => setFilters((current) => ({ ...current, myAreasOnly: value }))}
+              onValueChange={(value) => updateFilters((current) => ({ ...current, myAreasOnly: value }))}
             />
           </View>
         ) : null}

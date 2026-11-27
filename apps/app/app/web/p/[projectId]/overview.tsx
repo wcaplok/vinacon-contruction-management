@@ -434,8 +434,8 @@ export default function WebProjectOverviewScreen() {
             : <View style={styles.matrixViewport}>
               <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.matrixScroll}>
                 <View style={{ minWidth: 220 + data.areaGrid.columns.length * 220 + 280, width: '100%' }}>
-                  <ScrollView style={styles.matrixVerticalScroll} stickyHeaderIndices={[0]} nestedScrollEnabled>
-                    <View style={styles.matrixRow}>
+                  <ScrollView style={styles.matrixVerticalScroll} nestedScrollEnabled>
+                    <View style={[styles.matrixRow, styles.matrixStickyHeader]}>
                       <View style={[styles.matrixHeaderCell, styles.areaColumn, styles.stickyAreaColumn, styles.stickyHeaderArea]}><Text style={styles.matrixHeaderText}>Khu vực</Text></View>
                       {data.areaGrid.columns.map((column) => <View key={column.workTypeId} style={styles.matrixHeaderCell}>
                         <Text style={styles.matrixHeaderText}>{column.name}</Text>
@@ -518,7 +518,7 @@ export default function WebProjectOverviewScreen() {
           </View>
           <View style={styles.panel}>
             <SectionHeading title="Theo Tổ" detail="Không đạt trong 7 ngày gần nhất; đã trừ lần kiểm liên quan vướng mắc đã đóng do nguyên nhân ngoài Tổ." />
-            <ScrollView horizontal showsHorizontalScrollIndicator style={styles.crewViewport}>
+            <ScrollView horizontal showsHorizontalScrollIndicator style={styles.crewViewport} contentContainerStyle={styles.crewHorizontalContent}>
               <ScrollView style={styles.crewVerticalScroll} stickyHeaderIndices={[0]} nestedScrollEnabled>
                 <View style={[styles.crewRow, styles.crewHeader]}>
                   <CrewCell style={styles.crewNameCell} label="Tổ" header />
@@ -742,6 +742,7 @@ const styles = StyleSheet.create({
   matrixScroll: { width: '100%', minWidth: '100%' },
   matrixVerticalScroll: { width: '100%', maxHeight: 408 },
   matrixRow: { width: '100%', flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  matrixStickyHeader: { position: 'sticky', top: 0, zIndex: 6 } as unknown as ViewStyle,
   matrixHeaderCell: { width: 220, flexGrow: 1, minHeight: 54, justifyContent: 'center', padding: 10, borderRightWidth: 1, borderRightColor: '#E2E8F0', backgroundColor: '#F8FAFC' },
   matrixHeaderText: { color: '#334155', fontFamily: font.family, fontSize: 12, lineHeight: 18, fontWeight: '700' },
   matrixCell: { width: 220, flexGrow: 1, minHeight: 92, justifyContent: 'center', alignItems: 'flex-start', gap: 5, padding: 10, borderRightWidth: 1, borderRightColor: '#E2E8F0', backgroundColor: '#FFFFFF' },
@@ -761,7 +762,7 @@ const styles = StyleSheet.create({
   groupSummaryText: { width: 220, minWidth: 220, color: '#334155', fontFamily: font.family, fontSize: 13, lineHeight: 20, fontWeight: '600' },
   stickyGroupLabel: { position: 'sticky', left: 0, zIndex: 2, backgroundColor: '#F8FAFC' } as unknown as ViewStyle,
   groupToggleText: { color: '#1D4ED8', fontFamily: font.family, fontSize: 12, lineHeight: 18, fontWeight: '700' },
-  tierSixRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
+  tierSixRow: { flexDirection: 'row', alignItems: 'stretch', gap: 14 },
   tierSixRowCompact: { flexDirection: 'column' },
   summaryScroll: { maxHeight: 250, flexShrink: 1 },
   simpleRow: { gap: 4, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
@@ -770,7 +771,8 @@ const styles = StyleSheet.create({
   qualityRate: { color: '#1D4ED8', fontFamily: font.family, fontSize: 28, lineHeight: 36, fontWeight: '700' },
   qualitySummaryDetails: { gap: 6 },
   crewViewport: { maxHeight: 240, width: '100%' },
-  crewVerticalScroll: { width: '100%', minWidth: 1005, maxHeight: 240 },
+  crewHorizontalContent: { flexGrow: 1, minWidth: '100%' },
+  crewVerticalScroll: { width: '100%', minWidth: 1005, maxHeight: 240, flexGrow: 1 },
   crewRow: { width: '100%', minWidth: 1005, minHeight: 48, flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
   crewHeader: { backgroundColor: '#F8FAFC' },
   crewCell: { width: 125, flexGrow: 1, minHeight: 48, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 8, borderRightWidth: 1, borderRightColor: '#E2E8F0' },

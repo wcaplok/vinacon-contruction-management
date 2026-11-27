@@ -629,7 +629,7 @@ function MatrixCell({ cell, onTask, onList }: { cell: AreaGridCell | undefined; 
     : task.progressLabel === 'BEHIND' || task.progressLabel === 'DUE_SOON' ? styles.matrixWarningCell : null;
   return <Pressable accessibilityRole="link" onPress={open} style={[styles.matrixCell, cellTone]}>
     <Text style={styles.matrixCount}>{fmtNumber(cell.taskCount)} việc · {fmtNumber(completedCount)}/{fmtNumber(cell.taskCount)} {COMPLETED_TASK_STATUS ? TASK_STATUS_LABEL[COMPLETED_TASK_STATUS] : ''}</Text>
-    {!isAllCompleted ? <Text style={[styles.matrixTask, task.progressLabel === 'OVERDUE' ? styles.dangerText : task.progressLabel === 'BEHIND' ? styles.warningText : null]} numberOfLines={1}>
+    {!isAllCompleted ? <Text style={[styles.matrixTask, task.progressLabel === 'OVERDUE' ? styles.dangerText : task.progressLabel === 'BEHIND' ? styles.warningText : null]}>
       {showProgressAlert && progressBadge ? `${progressBadge.label} · ` : ''}{status ? TASK_STATUS_LABEL[status] : task.status} · {task.code}
     </Text> : null}
   </Pressable>;
@@ -735,8 +735,8 @@ const styles = StyleSheet.create({
   emptyMatrixCell: { backgroundColor: '#F8FAFC' },
   matrixWarningCell: { borderWidth: 2, borderColor: '#F97316' },
   matrixDangerCell: { borderWidth: 2, borderColor: '#DC2626' },
-  matrixCount: { color: '#64748B', fontFamily: font.family, fontSize: 11, lineHeight: 16 },
-  matrixTask: { color: '#475569', fontFamily: font.family, fontSize: 11, lineHeight: 16 },
+  matrixCount: { width: '100%', flexShrink: 1, color: '#64748B', fontFamily: font.family, fontSize: 11, lineHeight: 16 },
+  matrixTask: { width: '100%', flexShrink: 1, color: '#475569', fontFamily: font.family, fontSize: 11, lineHeight: 16 },
   groupSummary: { width: '100%', minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0', backgroundColor: '#F8FAFC' },
   groupSummaryText: { width: 220, minWidth: 220, color: '#334155', fontFamily: font.family, fontSize: 13, lineHeight: 20, fontWeight: '600' },
   stickyGroupLabel: { position: 'sticky', left: 0, zIndex: 2, backgroundColor: '#F8FAFC' } as unknown as ViewStyle,

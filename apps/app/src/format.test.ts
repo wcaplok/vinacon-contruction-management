@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtDate, fmtDateTime, fmtDue, fmtNotificationDateGroup, fmtNotificationDateTime, fmtRelativeTime } from './format';
+import { fmtDate, fmtDateTime, fmtDue, fmtNotificationDateGroup, fmtNotificationDateTime, fmtQty, fmtRelativeTime } from './format';
 
 describe('Định dạng ngày trong chi tiết Công việc và báo cáo cấp tổ', () => {
   it('giữ nguyên ngày nghiệp vụ không có giờ', () => {
@@ -22,6 +22,15 @@ describe('Định dạng ngày trong chi tiết Công việc và báo cáo cấp
   it('giữ đúng hạn hiệu lực và hạn gốc khi có ngày Tạm dừng', () => {
     expect(fmtDue({ effectiveDueDate: '2026-11-09', dueDate: '2026-11-06', suspendedDays: 3 }))
       .toBe('Hạn 09/11/2026 (gốc 06/11/2026, dừng 3 ngày)');
+  });
+});
+
+describe('Định dạng khối lượng Công việc', () => {
+  it('chuẩn hóa đơn vị diện tích và thể tích về số mũ', () => {
+    expect(fmtQty(0, 3.2, 'm3')).toBe('0/3,2 m³');
+    expect(fmtQty(0, 36, 'm³')).toBe('0/36 m³');
+    expect(fmtQty(0, 120, 'm2')).toBe('0/120 m²');
+    expect(fmtQty(2.1, 5, 'tấn')).toBe('2,1/5 tấn');
   });
 });
 

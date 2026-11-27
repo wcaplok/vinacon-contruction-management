@@ -58,7 +58,7 @@ Trigger đọc các biến đặt bằng `set_config(..., true)` (chỉ sống t
 
 ## 4. Mẫu bắt buộc: `withAction`
 
-Với giao dịch nghiệp vụ, bản cài đặt `withAction` thu thập các dòng `audit_log` và thông báo mới của chính giao dịch (`xmin`), giới hạn theo ID bắt đầu để dùng chỉ mục. Thu cả khi chưa có thiết bị đăng ký, để một thiết bị mở SSE giữa lúc giao dịch đang chạy vẫn nhận được COMMIT sau đó. Chỉ sau khi giao dịch COMMIT mới phát tín hiệu xóa bộ nhớ đệm tới các kết nối trong tiến trình API; rollback/thử lại không phát. Không sửa trigger, không thêm bảng, không ghi lại nhật ký hay thông báo; bỏ phần thu thập với cập nhật hoạt động phiên. Lỗi ở một kết nối nhận không được biến giao dịch đã COMMIT thành lỗi ghi.
+Với giao dịch nghiệp vụ, `withAction` đặt `search_path` cục bộ giao dịch về `vinacon` trước khi chạy trigger; sau đó thu thập các dòng `audit_log` và thông báo mới của chính giao dịch (`xmin`), giới hạn theo ID bắt đầu để dùng chỉ mục. Thu cả khi chưa có thiết bị đăng ký, để một thiết bị mở SSE giữa lúc giao dịch đang chạy vẫn nhận được COMMIT sau đó. Chỉ sau khi giao dịch COMMIT mới phát tín hiệu xóa bộ nhớ đệm tới các kết nối trong tiến trình API; rollback/thử lại không phát. Không sửa trigger, không thêm bảng, không ghi lại nhật ký hay thông báo; bỏ phần thu thập với cập nhật hoạt động phiên. Lỗi ở một kết nối nhận không được biến giao dịch đã COMMIT thành lỗi ghi.
 
 ```ts
 // apps/api/src/db/withAction.ts

@@ -30,6 +30,7 @@ export async function withAction<T>(
       // Thu cả giao dịch bắt đầu trước lúc thiết bị mở SSE để không bỏ lỡ COMMIT đầu tiên.
       const capture = !action.startsWith('SESSION_');
       const result = await db.transaction().execute(async (trx) => {
+        await sql`SELECT set_config('search_path', 'vinacon', true)`.execute(trx);
         const context = await sql<{ auditStart: string | null; notificationStart: string | null }>`
           SELECT vinacon.set_app_context(
             ${ctx.accountId}, ${ctx.actingRole}, ${action}, ${opts.reason ?? null},

@@ -9,12 +9,17 @@ import type { QueryHandler } from '../queries/types';
 import { authenticateRequest } from '../auth/session';
 import { authorize } from '../authz/authorize';
 import { ApiError } from '../db/errors';
+import { withVinaconSearchPath } from '../db/kysely';
 import { errorResponse } from './respond-error';
 import { queryStream } from './query-stream';
 import { normalizeBooleanQueryParams } from './query-params';
 
 const apiRoot = '/api/v1';
 const maxJsonBytes = 1_000_000;
+const queriesUsingStoredSqlObjects = new Set<QueryCode>([
+  'TASK', 'TASK_TRACKING', 'MY_CREW_TASKS', 'INSPECTION', 'TASK_START_BLOCKERS',
+  'TASK_COMPLETE_BLOCKERS', 'OVERVIEW', 'REPORT_PROGRESS', 'REPORT_ISSUES', 'EXPORT_EXCEL',
+]);
 const loginWindows = new Map<string, { startedAt: number; count: number }>();
 
 export function registerRoutes(app: Hono): void {
@@ -97,7 +102,10 @@ export function registerRoutes(app: Hono): void {
         const input = def.params.parse(params);
         await authorize(ctx, def, input, code, 'QUERY');
         if (code === 'NOTIFICATIONS' && c.req.header('accept') === 'text/event-stream') return queryStream(c, ctx);
-          const result = await handler(ctx, input as never);
+        const executeHandler = () => handler(ctx, input as never);
+        const result = queriesUsingStoredSqlObjects.has(code)
+          ? await withVinaconSearchPath(executeHandler)
+          : await executeHandler();
         if (code === 'PHOTO') {
           const photo = result as { bytes: Uint8Array; mimeType: string };
           if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.mimeType)) {

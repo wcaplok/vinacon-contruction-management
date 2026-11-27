@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Kysely, PostgresDialect } from 'kysely';
+import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { config } from '../config';
 import type { DB } from './types';
@@ -27,6 +27,19 @@ export const db = new Proxy({} as Kysely<DB>, {
 
 export async function closeDatabase(): Promise<void> {
   await defaultDb?.destroy();
+}
+
+/**
+ * Run a query handler with the application schema active for the complete
+ * Hyperdrive transaction. Stored SQL functions and views use unqualified
+ * relations, while Hyperdrive resets session state between transactions.
+ */
+export async function withVinaconSearchPath<T>(run: () => Promise<T>): Promise<T> {
+  const activeDb = requestDatabase.getStore() ?? getDefaultDatabase();
+  return activeDb.transaction().execute(async (transaction) => {
+    await sql`SET LOCAL search_path TO vinacon`.execute(transaction);
+    return requestDatabase.run(transaction, run);
+  });
 }
 
 export async function withRequestDatabase<T>(connectionString: string, run: () => Promise<T>): Promise<T> {

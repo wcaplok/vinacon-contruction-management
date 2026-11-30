@@ -18,7 +18,8 @@ const apiRoot = '/api/v1';
 const maxJsonBytes = 1_000_000;
 const queriesUsingStoredSqlObjects = new Set<QueryCode>([
   'TASK', 'TASK_TRACKING', 'MY_CREW_TASKS', 'INSPECTION', 'TASK_START_BLOCKERS',
-  'TASK_COMPLETE_BLOCKERS', 'OVERVIEW', 'REPORT_PROGRESS', 'REPORT_ISSUES', 'EXPORT_EXCEL',
+  'TASK_COMPLETE_BLOCKERS', 'EXCEPTIONS', 'OVERVIEW', 'REPORT_PROGRESS', 'REPORT_ISSUES',
+  'EXPORT_EXCEL', 'EXPORT_TASK_FORM_PDF',
 ]);
 const loginWindows = new Map<string, { startedAt: number; count: number }>();
 

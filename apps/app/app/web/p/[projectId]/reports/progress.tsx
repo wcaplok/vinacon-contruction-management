@@ -2,13 +2,14 @@
 import { useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SCREENS, TASK_STATUSES, TASK_STATUS_LABEL, type TaskStatus } from '@vinacon/shared';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { z } from 'zod';
 import { downloadExcelExport } from '../../../../../src/api/client';
 import { useQ } from '../../../../../src/api/hooks';
 import { fmtDate, fmtNumber } from '../../../../../src/format';
 import { useSession } from '../../../../../src/session';
 import { DataTable, type DataColumn } from '../../../../../src/ui/DataTable';
+import { DateField } from '../../../../../src/ui/DateField';
 import { ExcelExportDialog } from '../../../../../src/ui/ExcelExportDialog';
 import { SelectField, type SelectOption } from '../../../../../src/ui/SelectField';
 import { TaskStatusChip } from '../../../../../src/ui/TaskStatusChip';
@@ -241,22 +242,22 @@ export default function WebProgressReportScreen() {
             <SelectField label="Kỳ" value={period} options={periodOptions} onChange={changePeriod} style={styles.selectInput} />
         </View>
         {period === 'DAY' ? (
-          <DateField label="Ngày" value={dayText} onChange={(value) => {
+          <DateField label="Ngày" value={dayText} placeholder="dd/mm/yyyy" onChangeText={(value) => {
             setDayText(value);
             const parsed = parseVietnameseDate(value);
             if (parsed) setDayDate(parsed);
-          }} />
+          }} size="compact" style={styles.filterField} />
         ) : <>
-          <DateField label="Từ ngày" value={fromText} onChange={(value) => {
+          <DateField label="Từ ngày" value={fromText} placeholder="dd/mm/yyyy" onChangeText={(value) => {
             setFromText(value);
             const parsed = parseVietnameseDate(value);
             if (parsed) setFromDate(parsed);
-          }} />
-          <DateField label="Đến ngày" value={toText} onChange={(value) => {
+          }} size="compact" style={styles.filterField} />
+          <DateField label="Đến ngày" value={toText} placeholder="dd/mm/yyyy" onChangeText={(value) => {
             setToText(value);
             const parsed = parseVietnameseDate(value);
             if (parsed) setToDate(parsed);
-          }} />
+          }} size="compact" style={styles.filterField} />
         </>}
         <View style={styles.filterField}>
           <SelectField label="Khu vực" value={areaId} options={areaOptions} allOptionValue="" onChange={setAreaId} style={styles.selectInput} />
@@ -335,18 +336,6 @@ function ReportTab({ label, active = false, disabled = false, onPress }: { label
     <Pressable disabled={active || disabled} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: active, disabled: active || disabled }} style={[styles.tab, active && styles.tabActive]}>
       <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
     </Pressable>
-  );
-}
-
-function DateField({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
-  return (
-    <View style={styles.filterField}>
-      <Text style={styles.filterLabel}>{label}</Text>
-      <View style={styles.dateInput}>
-        <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} placeholder="dd/mm/yyyy" style={styles.dateText} />
-          <Text accessibilityElementsHidden style={styles.calendarIcon}>▦</Text>
-      </View>
-    </View>
   );
 }
 
@@ -441,10 +430,6 @@ const styles = StyleSheet.create({
   filterRowCompact: { alignItems: 'stretch', flexDirection: 'column' },
   filterField: { width: 200, minWidth: 160, gap: 6 },
   selectInput: { width: '100%', height: 36, minHeight: 36, borderRadius: 8, paddingHorizontal: 12 },
-  filterLabel: { color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  dateInput: { height: 36, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF' },
-  dateText: { flex: 1, minWidth: 0, height: 34, padding: 0, color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20, outlineStyle: 'none' } as never,
-  calendarIcon: { color: '#5C5C5C', fontSize: 14, lineHeight: 20 },
   metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   metricCard: { flexGrow: 1, flexBasis: 190, minWidth: 170, minHeight: 118, justifyContent: 'space-between', gap: 4, padding: 16, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF' },
   metricLabel: { minHeight: 40, color: '#5C5C5C', fontFamily: font.family, fontSize: 14, lineHeight: 20 },

@@ -11,7 +11,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -23,6 +22,7 @@ import { getStoredToken } from '../../../../../src/session-storage';
 import { useSession } from '../../../../../src/session';
 import { AuthImage } from '../../../../../src/ui/AuthImage';
 import { DataTable, type DataColumn } from '../../../../../src/ui/DataTable';
+import { DateField } from '../../../../../src/ui/DateField';
 import { ExcelExportDialog } from '../../../../../src/ui/ExcelExportDialog';
 import { SelectField, type SelectOption } from '../../../../../src/ui/SelectField';
 import { color, font } from '../../../../../src/ui/theme';
@@ -284,8 +284,8 @@ export default function WebQualityReportScreen() {
       </ScrollView>
 
       <View style={[styles.filterRow, compact && styles.filterRowCompact]}>
-        <DateField label="Từ ngày" value={fromText} onChange={setFromText} />
-        <DateField label="Đến ngày" value={toText} onChange={setToText} />
+        <DateField label="Từ ngày" value={fromText} placeholder="dd/mm/yyyy" onChangeText={setFromText} size="compact" style={styles.filterField} />
+        <DateField label="Đến ngày" value={toText} placeholder="dd/mm/yyyy" onChangeText={setToText} size="compact" style={styles.filterField} />
         <FilterSelect label="Tổ" value={crewId} options={crewOptions} onChange={setCrewId} />
         <FilterSelect label="Loại công việc" value={workTypeId} options={workTypeOptions} onChange={setWorkTypeId} />
         <FilterSelect label="Khu vực" value={areaId} options={areaOptions} onChange={setAreaId} />
@@ -359,21 +359,6 @@ function ReportTab({ label, active = false, disabled = false, onPress }: { label
     <Pressable disabled={disabled || active} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: active, disabled: disabled || active }} style={[styles.tab, active && styles.tabActive]}>
       <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
     </Pressable>
-  );
-}
-
-function DateField({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
-  return (
-    <View style={styles.filterField}>
-      <Text style={styles.filterLabel}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChange}
-        placeholder="dd/mm/yyyy"
-        style={styles.dateInput}
-      />
-    </View>
   );
 }
 
@@ -528,8 +513,6 @@ const styles = StyleSheet.create({
   filterRow: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 },
   filterRowCompact: { alignItems: 'stretch', flexDirection: 'column' },
   filterField: { width: 200, minWidth: 160, gap: 6 },
-  filterLabel: { color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  dateInput: { width: '100%', height: 36, paddingHorizontal: 12, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF', color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20, outlineStyle: 'none' } as never,
   selectInput: { width: '100%', height: 36, minHeight: 36, borderRadius: 8, paddingHorizontal: 12 },
   metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   metricCard: { flexGrow: 1, flexBasis: 190, minWidth: 170, minHeight: 118, justifyContent: 'space-between', gap: 4, padding: 16, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF' },

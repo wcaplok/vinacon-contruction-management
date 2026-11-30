@@ -10,13 +10,14 @@ import {
   ISSUE_STATUS_LABEL,
   SCREENS,
 } from '@vinacon/shared';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { z } from 'zod';
 import { downloadExcelExport } from '../../../../../src/api/client';
 import { useQ } from '../../../../../src/api/hooks';
 import { fmtDate, fmtDateTime, fmtNumber } from '../../../../../src/format';
 import { useSession } from '../../../../../src/session';
 import { DataTable, type DataColumn } from '../../../../../src/ui/DataTable';
+import { DateField } from '../../../../../src/ui/DateField';
 import { ExcelExportDialog } from '../../../../../src/ui/ExcelExportDialog';
 import { SelectField, type SelectOption } from '../../../../../src/ui/SelectField';
 import { StatusChip } from '../../../../../src/ui/StatusChip';
@@ -216,8 +217,8 @@ export default function WebIssuesReportScreen() {
 
       <View style={styles.filters}>
         <View style={[styles.filterRow, compact && styles.filterRowCompact]}>
-          <DateField label="Từ ngày" value={fromText} onChange={setFromText} />
-          <DateField label="Đến ngày" value={toText} onChange={setToText} />
+          <DateField label="Từ ngày" value={fromText} placeholder="dd/mm/yyyy" onChangeText={setFromText} size="compact" style={styles.filterField} />
+          <DateField label="Đến ngày" value={toText} placeholder="dd/mm/yyyy" onChangeText={setToText} size="compact" style={styles.filterField} />
           <FilterSelect label="Loại vướng mắc" value={category} options={categoryOptions} onChange={setCategory} />
           <FilterSelect label="Cấp xử lý" value={level} options={levelOptions} onChange={setLevel} />
           <FilterSelect label="Trạng thái" value={status} options={statusOptions} onChange={setStatus} />
@@ -290,18 +291,6 @@ function ReportTab({ label, active = false, onPress }: { label: string; active?:
     <Pressable disabled={active} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: active, disabled: active }} style={[styles.tab, active && styles.tabActive]}>
       <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
     </Pressable>
-  );
-}
-
-function DateField({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
-  return (
-    <View style={styles.filterField}>
-      <Text style={styles.filterLabel}>{label}</Text>
-      <View style={styles.dateInput}>
-        <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} placeholder="dd/mm/yyyy" style={styles.dateText} />
-        <Text accessibilityElementsHidden style={styles.calendarIcon}>▦</Text>
-      </View>
-    </View>
   );
 }
 
@@ -379,10 +368,6 @@ const styles = StyleSheet.create({
   filterRow: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 },
   filterRowCompact: { alignItems: 'stretch', flexDirection: 'column' },
   filterField: { width: 200, minWidth: 160, gap: 6 },
-  filterLabel: { color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  dateInput: { width: '100%', height: 36, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 8, backgroundColor: '#FFFFFF' },
-  dateText: { flex: 1, minWidth: 0, color: '#1A1A1A', fontFamily: font.family, fontSize: 14, lineHeight: 20, outlineStyle: 'none' } as never,
-  calendarIcon: { color: '#5C5C5C', fontFamily: font.family, fontSize: 16, lineHeight: 20 },
   selectInput: { width: '100%', height: 36, minHeight: 36, borderRadius: 8, paddingHorizontal: 12 },
   metricGrid: { flexDirection: 'row', flexWrap: 'nowrap', gap: 16 },
   metricGridCompact: { flexWrap: 'wrap' },

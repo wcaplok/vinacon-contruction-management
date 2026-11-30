@@ -11,6 +11,12 @@ export const ACCOUNTS: QueryHandler<'ACCOUNTS'> = async (_ctx, params) => {
       eb('phone', 'ilike', `%${pattern ?? ''}%`),
       eb('email', 'ilike', `%${pattern ?? ''}%`),
     ])))
+    .$if(params.projectId !== undefined, (query) => query.where((eb) => eb.exists(
+      eb.selectFrom('project_member as member')
+        .select('member.id')
+        .whereRef('member.account_id', '=', 'account.id')
+        .where('member.project_id', '=', String(params.projectId)),
+    )))
     .$if(params.isAdmin !== undefined, (query) => query.where('is_admin', '=', params.isAdmin!));
 
   const rowsQuery = baseQuery

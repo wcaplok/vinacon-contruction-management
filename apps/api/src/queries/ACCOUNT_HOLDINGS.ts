@@ -6,7 +6,7 @@ export const ACCOUNT_HOLDINGS: QueryHandler<'ACCOUNT_HOLDINGS'> = async (_ctx, p
   const account = await db.selectFrom('account').select('id').where('id', '=', String(params.accountId)).executeTakeFirst();
   if (!account) throw new ApiError('NOT_FOUND', 'Không tìm thấy tài khoản');
 
-  const [leaders, memberships, openIssues] = await Promise.all([
+  const [leaders, memberships, projectHistory, openIssues] = await Promise.all([
     db
       .selectFrom('crew_member as member')
       .innerJoin('crew as crew', 'crew.id', 'member.crew_id')
@@ -21,6 +21,23 @@ export const ACCOUNT_HOLDINGS: QueryHandler<'ACCOUNT_HOLDINGS'> = async (_ctx, p
       .select(['project.id as projectId', 'project.code as projectCode', 'project.name as projectName', 'member.role as role'])
       .where('member.account_id', '=', String(params.accountId))
       .where('member.valid_to', 'is', null)
+      .execute(),
+    db
+      .selectFrom('project_member as member')
+      .innerJoin('project as project', 'project.id', 'member.project_id')
+      .select([
+        'member.id as memberId',
+        'project.id as projectId',
+        'project.code as projectCode',
+        'project.name as projectName',
+        'member.role as role',
+        'member.valid_from as validFrom',
+        'member.valid_to as validTo',
+      ])
+      .where('member.account_id', '=', String(params.accountId))
+      .orderBy('project.code')
+      .orderBy('member.valid_from')
+      .orderBy('member.id')
       .execute(),
     db
       .selectFrom('issue as issue')
@@ -46,6 +63,15 @@ export const ACCOUNT_HOLDINGS: QueryHandler<'ACCOUNT_HOLDINGS'> = async (_ctx, p
       projectName: row.projectName,
       role: row.role,
     })),
+    projectHistory: projectHistory.map((row) => ({
+      memberId: Number(row.memberId),
+      projectId: Number(row.projectId),
+      projectCode: row.projectCode,
+      projectName: row.projectName,
+      role: row.role,
+      validFrom: formatDate(row.validFrom),
+      validTo: row.validTo === null ? null : formatDate(row.validTo),
+    })),
     openIssues: openIssues.map((row) => ({
       projectId: Number(row.projectId),
       projectCode: row.projectCode,
@@ -54,3 +80,7 @@ export const ACCOUNT_HOLDINGS: QueryHandler<'ACCOUNT_HOLDINGS'> = async (_ctx, p
     })),
   };
 };
+
+function formatDate(value: Date | string): string {
+  return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
+}

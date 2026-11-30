@@ -165,20 +165,26 @@ export const AUDIT_LOG: QueryHandler<'AUDIT_LOG'> = async (ctx, params) => {
     throw new ApiError('VALIDATION', 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc');
   }
 
-  const isCompanyMode = ctx.actingRole === 'ADMIN';
-  if (isCompanyMode && params.projectId !== undefined) {
-    throw new ApiError('FORBIDDEN', 'Quản trị viên chỉ xem lịch sử dữ liệu cấp công ty');
+  const isAdmin = ctx.actingRole === 'ADMIN';
+  const isCompanyMode = isAdmin && params.projectId === undefined;
+  if (isAdmin && params.projectId !== undefined) {
+    const project = await db.selectFrom('project')
+      .select('id')
+      .where('id', '=', String(params.projectId))
+      .executeTakeFirst();
+    if (!project) throw new ApiError('NOT_FOUND', 'Không tìm thấy dự án');
   }
 
-  const accessibleProjectIds = isCompanyMode
-    ? []
-    : params.projectId === undefined
-      ? [...ctx.projects.entries()]
-        .filter(([, project]) => project.roles.has(ctx.actingRole as Role))
-        .map(([projectId]) => projectId)
-      : [params.projectId];
+  let accessibleProjectIds: number[];
+  if (isCompanyMode) accessibleProjectIds = [];
+  else if (isAdmin && params.projectId !== undefined) accessibleProjectIds = [params.projectId];
+  else if (params.projectId === undefined) {
+    accessibleProjectIds = [...ctx.projects.entries()]
+      .filter(([, project]) => project.roles.has(ctx.actingRole as Role))
+      .map(([projectId]) => projectId);
+  } else accessibleProjectIds = [params.projectId];
 
-  if (!isCompanyMode && accessibleProjectIds.some((projectId) => !ctx.projects.get(projectId)?.roles.has(ctx.actingRole as Role))) {
+  if (!isAdmin && accessibleProjectIds.some((projectId) => !ctx.projects.get(projectId)?.roles.has(ctx.actingRole as Role))) {
     throw new ApiError('FORBIDDEN', 'Bạn không có quyền xem lịch sử của dự án này');
   }
 

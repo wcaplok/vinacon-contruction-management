@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { ACCOUNT_STATUSES, ACCOUNT_STATUS_LABEL, COMMANDS, ROLE_LABEL, SCREENS, type ListView } from '@vinacon/shared';
 import { ApiClientError } from '../../src/api/client';
 import { useCmd, useQ } from '../../src/api/hooks';
+import { fmtDate } from '../../src/format';
 import { useRetainedListView } from '../../src/api/use-retained-list-view';
 import { useSession } from '../../src/session';
 import { ConfirmDialog } from '../../src/ui/ConfirmDialog';
@@ -33,9 +34,14 @@ const accountListSchema = z.object({
   total: z.number(),
   viewCounts: z.object({ open: z.number(), processed: z.number(), total: z.number() }),
 });
+const projectListSchema = z.array(z.object({ id: z.number(), code: z.string(), name: z.string() }));
 const holdingsSchema = z.object({
   leaderOf: z.array(z.object({ crewId: z.number(), code: z.string(), name: z.string() })),
   memberships: z.array(z.object({ projectId: z.number(), projectCode: z.string(), projectName: z.string(), role: z.string() })),
+  projectHistory: z.array(z.object({
+    memberId: z.number(), projectId: z.number(), projectCode: z.string(), projectName: z.string(), role: z.string(),
+    validFrom: z.string(), validTo: z.string().nullable(),
+  })),
   openIssues: z.array(z.object({ projectId: z.number(), projectCode: z.string(), projectName: z.string(), count: z.number() })),
 });
 const passwordResultSchema = z.object({ data: z.object({ tempPassword: z.string() }) });
@@ -120,11 +126,13 @@ export default function AccountsScreen() {
   const [searchFocused, setSearchFocused] = useState(false);
   const [view, setView] = useRetainedListView(`vinacon:list-view:accounts:${me?.accountId ?? 0}`);
   const [adminFilter, setAdminFilter] = useState('ALL');
+  const [projectFilter, setProjectFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AccountRow | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
   const [showLock, setShowLock] = useState(false);
+  const [showProjectHistory, setShowProjectHistory] = useState(false);
   const [temporaryAccount, setTemporaryAccount] = useState<TemporaryAccount | null>(null);
   const [copiedPassword, setCopiedPassword] = useState(false);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
@@ -134,11 +142,15 @@ export default function AccountsScreen() {
     defaultValues: { fullName: '', phone: '', email: '', jobTitle: '', isAdmin: false },
   });
 
+  const projectsQuery = useQ('PROJECTS', {});
+  const parsedProjects = useMemo(() => projectListSchema.safeParse(projectsQuery.data), [projectsQuery.data]);
+  const projects = parsedProjects.success ? parsedProjects.data : [];
   const accountsQuery = useQ('ACCOUNTS', {
     page,
     pageSize: 8,
     q: search.trim() || undefined,
     isAdmin: adminFilter === 'ALL' ? undefined : adminFilter === 'ADMIN',
+    projectId: projectFilter === 'ALL' ? undefined : Number(projectFilter),
     view,
   });
   const parsedAccounts = useMemo(() => accountListSchema.safeParse(accountsQuery.data), [accountsQuery.data]);
@@ -150,7 +162,7 @@ export default function AccountsScreen() {
   const visibleAccounts = accounts;
   const firstAccount = accountPage.total ? (page - 1) * pageSize + 1 : 0;
   const lastAccount = Math.min(page * pageSize, accountPage.total);
-  const holdingsQuery = useQ('ACCOUNT_HOLDINGS', { accountId: selected?.id ?? 1 }, { enabled: showLock && Boolean(selected) });
+  const holdingsQuery = useQ('ACCOUNT_HOLDINGS', { accountId: selected?.id ?? 1 }, { enabled: (showLock || showProjectHistory) && Boolean(selected) });
   const holdings = holdingsQuery.data ? holdingsSchema.parse(holdingsQuery.data) : null;
   const createAccount = useCmd('ACCOUNT_CREATE', { invalidate: ['ACCOUNTS'] });
   const updateAccount = useCmd('ACCOUNT_UPDATE', { invalidate: ['ACCOUNTS'] });
@@ -179,6 +191,14 @@ export default function AccountsScreen() {
     setShowEdit(false);
     setShowLock(true);
     setMessage(null);
+  }
+
+  function viewProjectHistory(account: AccountRow) {
+    setSelected(account);
+    setShowEdit(false);
+    setShowCreate(false);
+    setShowLock(false);
+    setShowProjectHistory(true);
   }
 
   async function save(values: AccountForm) {
@@ -252,13 +272,13 @@ export default function AccountsScreen() {
   ].join('\n') : holdingsQuery.error ? 'Không tải được việc đang giữ. Thử lại trước khi xác nhận.' : holdingsQuery.isLoading ? 'Đang tải việc đang giữ…' : 'Không có việc đang giữ.';
 
   const columns: DataColumn<AccountRow>[] = [
-    { key: 'phone', label: 'Tên đăng nhập', width: scaleColumnWidth(120), sortValue: (account) => account.phone, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.phone}</Text> },
-    { key: 'fullName', label: 'Họ tên', width: scaleColumnWidth(150), sortValue: (account) => account.fullName, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.fullName}</Text> },
-    { key: 'jobTitle', label: 'Chức danh', width: scaleColumnWidth(190), sortValue: (account) => account.jobTitle, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.jobTitle || '—'}</Text> },
-    { key: 'email', label: 'Email', width: scaleColumnWidth(210), sortValue: (account) => account.email, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.email || '—'}</Text> },
+    { key: 'phone', label: 'Tên đăng nhập', width: scaleColumnWidth(100), sortValue: (account) => account.phone, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.phone}</Text> },
+    { key: 'fullName', label: 'Họ tên', width: scaleColumnWidth(145), sortValue: (account) => account.fullName, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.fullName}</Text> },
+    { key: 'jobTitle', label: 'Chức danh', width: scaleColumnWidth(160), sortValue: (account) => account.jobTitle, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.jobTitle || '—'}</Text> },
+    { key: 'email', label: 'Email', width: scaleColumnWidth(170), sortValue: (account) => account.email, render: (account) => <Text numberOfLines={1} style={styles.cellText}>{account.email || '—'}</Text> },
     { key: 'isAdmin', label: 'Quản trị viên', width: scaleColumnWidth(100), sortValue: (account) => account.isAdmin, render: (account) => <Text style={styles.cellText}>{account.isAdmin ? 'Có' : 'Không'}</Text> },
     {
-      key: 'status', label: 'Trạng thái', width: scaleColumnWidth(110),
+      key: 'status', label: 'Trạng thái', width: scaleColumnWidth(105),
       sortValue: (account) => ACCOUNT_STATUS_LABEL[account.status],
       render: (account) => <StatusChip
         label={ACCOUNT_STATUS_LABEL[account.status]}
@@ -268,12 +288,15 @@ export default function AccountsScreen() {
       />,
     },
     {
-      key: 'actions', label: 'Thao tác', width: scaleColumnWidth(260),
-      render: (account) => account.status === ACCOUNT_STATUSES[0] ? <View style={styles.actionsCell}>
-        <Pressable accessibilityRole="button" onPress={() => editAccount(account)}><Text style={styles.rowAction}>Sửa</Text></Pressable>
-        <Pressable accessibilityRole="button" onPress={() => requestLock(account)}><Text style={styles.rowAction}>Khóa</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={resetPassword.isPending} onPress={() => void resetAccountPassword(account)}><Text style={styles.rowAction}>Đặt lại mật khẩu</Text></Pressable>
-      </View> : null,
+      key: 'actions', label: 'Thao tác', width: scaleColumnWidth(360),
+      render: (account) => <View style={styles.actionsCell}>
+        {account.status === ACCOUNT_STATUSES[0] ? <>
+          <Pressable accessibilityRole="button" onPress={() => editAccount(account)}><Text style={styles.rowAction}>Sửa</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => requestLock(account)}><Text style={styles.rowAction}>Khóa</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={resetPassword.isPending} onPress={() => void resetAccountPassword(account)}><Text style={styles.rowAction}>Đặt lại mật khẩu</Text></Pressable>
+        </> : null}
+        <Pressable accessibilityRole="button" onPress={() => viewProjectHistory(account)}><Text style={styles.rowAction}>Lịch sử dự án</Text></Pressable>
+      </View>,
     },
   ];
 
@@ -298,6 +321,16 @@ export default function AccountsScreen() {
           ]}
           onChange={(value) => { setAdminFilter(value); setPage(1); }}
         />
+        <AccountFilter
+          fullWidth={isPhone}
+          label="Dự án"
+          value={projectFilter}
+          options={[
+            { value: 'ALL', label: 'Tất cả dự án' },
+            ...projects.map((project) => ({ value: String(project.id), label: `${project.code} · ${project.name}` })),
+          ]}
+          onChange={(value) => { setProjectFilter(value); setPage(1); }}
+        />
         <View style={[styles.filterGroup, styles.searchGroup, isPhone && styles.filterGroupFull]}>
           <Text style={styles.filterLabel}>Tìm</Text>
           <TextInput
@@ -315,6 +348,7 @@ export default function AccountsScreen() {
       <RetainedListTabs value={view} counts={accountViewCounts} labels={accountViewLabels} onChange={(next) => { setView(next); setPage(1); }} />
       {view === 'OPEN' ? <ProcessedListSearchHint query={search} counts={accountViewCounts} onView={() => { setView('PROCESSED'); setPage(1); }} /> : null}
 
+      {projectsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{projectsQuery.error instanceof Error ? projectsQuery.error.message : 'Không tải được danh sách dự án.'}</Text> : null}
       {accountsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{accountsQuery.error instanceof Error ? accountsQuery.error.message : 'Không tải được danh sách tài khoản.'}</Text> : null}
       {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
 
@@ -348,11 +382,14 @@ export default function AccountsScreen() {
                     <Text style={styles.cellText}>{account.isAdmin ? 'Có' : 'Không'}</Text>
                   </View>
                 </View>
-                {account.status === ACCOUNT_STATUSES[0] ? <View style={[styles.actionsCell, styles.cardActions]}>
-                  <Pressable accessibilityRole="button" onPress={() => editAccount(account)}><Text style={styles.rowAction}>Sửa</Text></Pressable>
-                  <Pressable accessibilityRole="button" onPress={() => requestLock(account)}><Text style={styles.rowAction}>Khóa</Text></Pressable>
-                  <Pressable accessibilityRole="button" disabled={resetPassword.isPending} onPress={() => void resetAccountPassword(account)}><Text style={styles.rowAction}>Đặt lại mật khẩu</Text></Pressable>
-                </View> : null}
+                <View style={[styles.actionsCell, styles.cardActions]}>
+                  {account.status === ACCOUNT_STATUSES[0] ? <>
+                    <Pressable accessibilityRole="button" onPress={() => editAccount(account)}><Text style={styles.rowAction}>Sửa</Text></Pressable>
+                    <Pressable accessibilityRole="button" onPress={() => requestLock(account)}><Text style={styles.rowAction}>Khóa</Text></Pressable>
+                    <Pressable accessibilityRole="button" disabled={resetPassword.isPending} onPress={() => void resetAccountPassword(account)}><Text style={styles.rowAction}>Đặt lại mật khẩu</Text></Pressable>
+                  </> : null}
+                  <Pressable accessibilityRole="button" onPress={() => viewProjectHistory(account)}><Text style={styles.rowAction}>Lịch sử dự án</Text></Pressable>
+                </View>
               </View>
             )) : (
               <View style={styles.cardEmpty}>
@@ -392,6 +429,33 @@ export default function AccountsScreen() {
         onCancel={() => { setShowLock(false); setSelected(null); }}
         onConfirm={(reason) => void lock(reason)}
       />
+
+      <Modal transparent visible={showProjectHistory} animationType="fade" onRequestClose={() => { setShowProjectHistory(false); setSelected(null); }}>
+        <View style={[styles.overlay, isPhone && styles.overlayPhone]}>
+          <View style={[styles.dialog, styles.historyDialog, isPhone && styles.dialogPhone]}>
+            <Text style={styles.dialogTitle}>Lịch sử dự án · {selected?.fullName ?? ''}</Text>
+            {holdingsQuery.isLoading ? <Text style={styles.dialogText}>Đang tải lịch sử dự án…</Text> : null}
+            {holdingsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{holdingsQuery.error instanceof Error ? holdingsQuery.error.message : 'Không tải được lịch sử dự án.'}</Text> : null}
+            {!holdingsQuery.isLoading && !holdingsQuery.error && holdings?.projectHistory.length === 0
+              ? <Text style={styles.dialogText}>Tài khoản chưa có vai trò trong dự án nào.</Text>
+              : null}
+            <ScrollView style={styles.historyList} contentContainerStyle={styles.historyListContent}>
+              {holdings?.projectHistory.map((membership) => (
+                <View key={membership.memberId} style={styles.historyItem}>
+                  <Text style={styles.historyProject}>{membership.projectCode} · {membership.projectName}</Text>
+                  <Text style={styles.dialogText}>{ROLE_LABEL[membership.role as keyof typeof ROLE_LABEL] ?? membership.role}</Text>
+                  <Text style={styles.historyDates}>Từ {fmtDate(membership.validFrom)} · Đến {membership.validTo ? fmtDate(membership.validTo) : 'Hiện tại'}</Text>
+                </View>
+              ))}
+            </ScrollView>
+            <View style={styles.dialogActions}>
+              <Pressable accessibilityRole="button" onPress={() => { setShowProjectHistory(false); setSelected(null); }} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>Đóng</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal transparent visible={showCreate || showEdit} animationType="fade" onRequestClose={() => { setShowCreate(false); setShowEdit(false); setSelected(null); }}>
         <View style={[styles.overlay, isPhone && styles.overlayPhone]}>
@@ -497,6 +561,12 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.45)' },
   overlayPhone: { padding: 12 },
   dialog: { width: '100%', maxWidth: 480, gap: 16, padding: 24, borderRadius: 12, backgroundColor: '#FFFFFF', shadowColor: '#000000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.18, shadowRadius: 24, elevation: 8 },
+  historyDialog: { maxWidth: 620, maxHeight: '90%' },
+  historyList: { flexShrink: 1, minHeight: 40 },
+  historyListContent: { gap: 8 },
+  historyItem: { gap: 4, padding: 12, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, backgroundColor: '#FFFFFF' },
+  historyProject: { color: '#1A1A1A', fontFamily: 'Arial', fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  historyDates: { color: '#5C5C5C', fontFamily: 'Arial', fontSize: 13, lineHeight: 18 },
   dialogPhone: { padding: 16 },
   createDialog: { maxWidth: 560, maxHeight: '90%' },
   passwordDialog: { maxWidth: 480 },

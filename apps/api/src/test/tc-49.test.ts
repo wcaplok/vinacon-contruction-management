@@ -150,7 +150,14 @@ describe('TC-49: Lịch sử thay đổi (FR-49)', () => {
     expect(JSON.stringify(companyHistory.body).toLowerCase()).not.toContain('password_hash');
     expect(JSON.stringify(companyHistory.body).toLowerCase()).not.toContain('token_hash');
 
-    await expectError(q(setup.admin, 'AUDIT_LOG', { projectId: setup.projectId }), 'FORBIDDEN');
+    const adminProjectHistory = await q<AuditPage>(setup.admin, 'AUDIT_LOG', {
+      projectId: setup.projectId,
+      page: 1,
+      pageSize: 100,
+    });
+    expect(adminProjectHistory.response.status).toBe(200);
+    expect(adminProjectHistory.body.items.every((row) => row.projectId === setup.projectId)).toBe(true);
+    expect(adminProjectHistory.body.items.every((row) => row.actorName.trim().length > 0)).toBe(true);
     await expectError(q(setup.qc, 'AUDIT_LOG', { projectId: setup.projectId }), 'FORBIDDEN');
     await expectError(q(setup.leader, 'AUDIT_LOG', { projectId: setup.projectId }), 'FORBIDDEN');
 

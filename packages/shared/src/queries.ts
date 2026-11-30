@@ -106,7 +106,7 @@ export const QUERIES = {
   }),
 
   // ---------------------------------------------------------------- QT01, QT02
-  ACCOUNTS: def({ title: 'Danh sách tài khoản', fr: ['FR-02'], path: '/accounts', actors: [ADMIN], params: pageParams.extend({ q: z.string().optional(), status: z.enum(['ACTIVE', 'LOCKED']).optional(), view: z.enum(LIST_VIEWS).optional(), isAdmin: z.union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')]).optional() }), returns: '{ items, total, viewCounts }; tìm kiếm và lọc trạng thái/quản trị viên trước phân trang; mã ID tăng dần, Tất cả xếp Hoạt động trước Đã khóa' }),
+  ACCOUNTS: def({ title: 'Danh sách tài khoản', fr: ['FR-02'], path: '/accounts', actors: [ADMIN], params: pageParams.extend({ q: z.string().optional(), status: z.enum(['ACTIVE', 'LOCKED']).optional(), view: z.enum(LIST_VIEWS).optional(), isAdmin: z.union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')]).optional(), projectId: z.coerce.number().int().positive().optional() }), returns: '{ items, total, viewCounts }; tìm kiếm và lọc trạng thái/quản trị viên/dự án (kể cả vai trò đã kết thúc) trước phân trang; mã ID tăng dần, Tất cả xếp Hoạt động trước Đã khóa' }),
   ACCOUNT_OPTIONS: def({
     title: 'Chọn tài khoản Hoạt động (thêm thành viên dự án, chọn Tổ trưởng, chỉ định Quản lý dự án)',
     fr: ['FR-05', 'FR-07', 'FR-09', 'FR-11'],
@@ -115,7 +115,7 @@ export const QUERIES = {
     params: z.object({ q: z.string().optional(), projectId: z.coerce.number().int().optional() }),
     returns: '{ id, fullName, jobTitle }[] – chỉ tài khoản Hoạt động; không trả số điện thoại, email (GD-08)',
   }),
-  ACCOUNT_HOLDINGS: def({ title: 'Việc đang giữ của tài khoản', fr: ['FR-02'], path: '/accounts/:accountId/holdings', actors: [ADMIN], params: z.object({ accountId: id }), returns: '{ leaderOf: crew[], memberships: {project, role}[], openIssues: {project, count}[] }' }),
+  ACCOUNT_HOLDINGS: def({ title: 'Việc đang giữ và lịch sử dự án của tài khoản', fr: ['FR-02'], path: '/accounts/:accountId/holdings', actors: [ADMIN], params: z.object({ accountId: id }), returns: '{ leaderOf: crew[], memberships: {project, role}[] (hiệu lực), projectHistory: { project, role, validFrom, validTo }[], openIssues: {project, count}[] }' }),
   CREWS: def({
     title: 'Tra cứu Tổ',
     fr: ['FR-05', 'FR-08'],
@@ -245,7 +245,7 @@ export const QUERIES = {
     path: '/audit-log',
     actors: [ADMIN, { ...PM, channels: W }, CO_W],
     params: pageParams.extend({ projectId: z.coerce.number().int().optional(), objectType: z.string().optional(), objectId: z.string().optional(), actorId: z.coerce.number().int().optional(), action: z.string().optional(), from: isoDate.optional(), to: isoDate.optional() }),
-    returns: '{ occurredAt, deviceTime, actorName, actorRole, action, objectType, objectId, changes[{ field, old, new }], reason }[] – Quản trị viên chỉ đối tượng cấp công ty (projectId rỗng)',
+    returns: '{ occurredAt, deviceTime, actorName, actorRole, action, objectType, objectId, changes[{ field, old, new }], reason }[] – Quản trị viên xem lịch sử cấp công ty khi bỏ trống dự án hoặc lịch sử của dự án được chọn; vai trò dự án theo phạm vi được cấp',
   }),
   EXPORT_EXCEL: def({
     title: 'Xuất Excel',

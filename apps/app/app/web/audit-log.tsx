@@ -49,6 +49,7 @@ const auditPageSchema = z.object({
     objectTypes: z.array(z.object({ value: z.string(), label: z.string() })),
   }),
 });
+const projectListSchema = z.array(z.object({ id: z.number(), code: z.string(), name: z.string() }));
 type AuditRow = z.infer<typeof auditRowSchema>;
 type AuditFilterOptions = z.infer<typeof auditPageSchema>['filterOptions'];
 
@@ -58,6 +59,7 @@ const EMPTY_FILTER_OPTIONS: AuditFilterOptions = { actors: [], actions: [], obje
 
 export default function AuditLogScreen() {
   const { me, selectedProjectId } = useSession();
+  const [adminProjectFilter, setAdminProjectFilter] = useState('');
   const [objectType, setObjectType] = useState('');
   const [actorId, setActorId] = useState('');
   const [action, setAction] = useState('');
@@ -68,12 +70,17 @@ export default function AuditLogScreen() {
   const [detail, setDetail] = useState<AuditRow | null>(null);
 
   const isCompanyMode = Boolean(me?.isAdmin);
+  const projectsQuery = useQ('PROJECTS', {}, { enabled: isCompanyMode });
+  const parsedProjects = projectListSchema.safeParse(projectsQuery.data);
+  const projects = parsedProjects.success ? parsedProjects.data : [];
   const selectedProject = me?.projects.find((project) => project.id === selectedProjectId);
   const canViewProjectHistory = Boolean(selectedProject?.roles.some((role) => role === 'PROJECT_MANAGER' || role === 'COORDINATOR'));
   const canView = isCompanyMode || canViewProjectHistory;
-  const projectId = isCompanyMode ? undefined : selectedProjectId ?? undefined;
+  const projectId = isCompanyMode
+    ? adminProjectFilter ? Number(adminProjectFilter) : undefined
+    : selectedProjectId ?? undefined;
   const filterOptionsScope = isCompanyMode
-    ? 'company'
+    ? projectId === undefined ? 'company' : `project:admin:${projectId}`
     : `project:${projectId ?? 'none'}:${selectedProject?.roles.join(',') ?? ''}`;
   const from = parseVietnameseDate(fromText);
   const to = parseVietnameseDate(toText);
@@ -163,6 +170,24 @@ export default function AuditLogScreen() {
       {canView ? (
         <>
           <View style={styles.filterRow}>
+            {isCompanyMode ? (
+              <View style={styles.filterField}>
+                <SelectField
+                  label="Dự án"
+                  value={adminProjectFilter}
+                  options={[
+                    { value: '', label: 'Lịch sử cấp công ty' },
+                    ...projects.map((project) => ({ value: String(project.id), label: `${project.code} · ${project.name}` })),
+                  ]}
+                  allOptionValue=""
+                  searchable
+                  onChange={(value) => setFilter(setAdminProjectFilter, value)}
+                  labelStyle={styles.filterLabel}
+                  valueStyle={styles.filterValue}
+                  style={styles.selectInput}
+                />
+              </View>
+            ) : null}
             <View style={styles.filterField}>
               <SelectField
                 label="Đối tượng"
@@ -224,6 +249,7 @@ export default function AuditLogScreen() {
           </View>
 
           {dateRangeError ? <Text accessibilityRole="alert" style={styles.error}>{dateRangeError}</Text> : null}
+          {projectsQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{projectsQuery.error instanceof Error ? projectsQuery.error.message : 'Không tải được danh sách dự án.'}</Text> : null}
           {auditQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{auditQuery.error instanceof Error ? auditQuery.error.message : 'Không tải được Lịch sử thay đổi.'}</Text> : null}
           {auditQuery.isLoading ? <View style={styles.loading}><ActivityIndicator color={color.primary} /><Text style={styles.loadingText}>Đang tải Lịch sử thay đổi…</Text></View> : null}
           {!auditQuery.isLoading && auditQuery.data && !data ? <Text accessibilityRole="alert" style={styles.error}>Dữ liệu Lịch sử thay đổi không đúng định dạng.</Text> : null}

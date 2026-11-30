@@ -70,6 +70,23 @@ describe('plugin schema vinacon cho truy vấn raw', () => {
       await database.destroy();
     }
   });
+
+  it('giữ tên bảng không kèm schema trong mệnh đề FOR UPDATE', async () => {
+    const database = createDatabase();
+    try {
+      const query = database
+        .selectFrom('issue as issue')
+        .innerJoin('task as task', 'task.id', 'issue.task_id')
+        .select('issue.id')
+        .forUpdate('issue')
+        .compile();
+
+      expect(query.sql).toContain('for update of "issue"');
+      expect(query.sql).not.toContain('for update of "vinacon"."issue"');
+    } finally {
+      await database.destroy();
+    }
+  });
 });
 
 function createDatabase(): Kysely<DB> {

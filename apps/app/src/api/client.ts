@@ -15,6 +15,7 @@ import { File as ExpoFile } from 'expo-file-system';
 
 const productionApiRoot = 'https://vinacon-api.eszxcvfd.workers.dev/api/v1';
 const apiRoot = (process.env.EXPO_PUBLIC_API_URL ?? defaultApiRoot()).replace(/\/$/, '');
+const apiRequestTimeoutMs = 30_000;
 type SessionInvalidCode = 'SESSION_EXPIRED' | 'UNAUTHENTICATED';
 let sessionInvalidHandler: ((code: SessionInvalidCode, token: string) => void) | null = null;
 
@@ -50,6 +51,13 @@ export class ApiClientError extends Error {
     this.name = 'ApiClientError';
     this.status = status;
     this.body = body;
+  }
+}
+
+export class LocalPhotoUnavailableError extends Error {
+  constructor() {
+    super('Ảnh kiểm không còn trên thiết bị. Vui lòng chụp lại ảnh trước khi gửi kết quả.');
+    this.name = 'LocalPhotoUnavailableError';
   }
 }
 
@@ -106,15 +114,32 @@ export async function uploadInspectionPhoto(input: {
   form.append('clientUuid', input.clientUuid);
   form.append('requestId', String(input.requestId));
   form.append('deviceTime', input.deviceTime);
-  form.append('file', new ExpoFile(input.localUri), `${input.clientUuid}.jpg`);
-  const response = await fetch(`${apiRoot}/photos`, { method: 'POST', headers, body: form });
-  const data: unknown = await response.json().catch(() => ({}));
+  const photoFile = new ExpoFile(input.localUri);
+  if (!photoFile.exists) throw new LocalPhotoUnavailableError();
+  form.append('file', photoFile, `${input.clientUuid}.jpg`);
+  let response: Response;
+  let data: unknown;
+  try {
+    ({ response, data } = await withApiTimeout<{ response: Response; data: unknown }>(async (signal) => {
+      const response = await fetch(`${apiRoot}/photos`, { method: 'POST', headers, body: form, signal });
+      const data: unknown = await response.json().catch(() => ({}));
+      return { response, data };
+    }));
+  } catch (error) {
+    if (isMissingLocalPhoto(error)) throw new LocalPhotoUnavailableError();
+    throw error;
+  }
   if (!response.ok) {
     const parsed = errorBodySchema.safeParse(data);
     if (parsed.success) throw new ApiClientError(response.status, parsed.data);
     throw new Error('Không tải được ảnh kiểm');
   }
   return data;
+}
+
+function isMissingLocalPhoto(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return /FileNotFoundException|ENOENT|No such file or directory/i.test(error.message);
 }
 
 export async function downloadExcelExport(params: QueryParams<'EXPORT_EXCEL'>): Promise<void> {
@@ -162,8 +187,11 @@ async function request(path: string, init: RequestInit, authToken?: string | nul
   };
   if (init.body) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(`${apiRoot}${path}`, { ...init, headers });
-  const data: unknown = await response.json().catch(() => ({}));
+  const { response, data } = await withApiTimeout<{ response: Response; data: unknown }>(async (signal) => {
+    const response = await fetch(`${apiRoot}${path}`, { ...init, headers, signal });
+    const data: unknown = await response.json().catch(() => ({}));
+    return { response, data };
+  }, init.signal ?? undefined);
   if (!response.ok) {
     const parsed = errorBodySchema.safeParse(data);
     if (parsed.success) {
@@ -175,13 +203,50 @@ async function request(path: string, init: RequestInit, authToken?: string | nul
   return data;
 }
 
+async function withApiTimeout<T>(
+  operation: (signal: AbortSignal) => Promise<T>,
+  parentSignal?: AbortSignal,
+): Promise<T> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = globalThis.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, apiRequestTimeoutMs);
+  const abortFromCaller = () => controller.abort();
+  if (parentSignal?.aborted) abortFromCaller();
+  else parentSignal?.addEventListener('abort', abortFromCaller, { once: true });
+
+  try {
+    const result = await operation(controller.signal);
+    if (timedOut) throw new Error('Máy chủ không phản hồi sau 30 giây. Vui lòng thử lại.');
+    return result;
+  } catch (error) {
+    if (timedOut) throw new Error('Máy chủ không phản hồi sau 30 giây. Vui lòng thử lại.');
+    throw error;
+  } finally {
+    globalThis.clearTimeout(timer);
+    parentSignal?.removeEventListener('abort', abortFromCaller);
+  }
+}
+
 async function requestDownload(path: string, fallbackName: string): Promise<void> {
   const token = await getStoredToken();
   const headers: Record<string, string> = { 'X-Channel': 'WEB', 'X-App-Version': '1.0.0' };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(`${apiRoot}${path}`, { method: 'GET', headers });
+  const { response, data, blob } = await withApiTimeout<{
+    response: Response;
+    data: unknown;
+    blob: Blob | null;
+  }>(async (signal) => {
+    const response = await fetch(`${apiRoot}${path}`, { method: 'GET', headers, signal });
+    if (!response.ok) {
+      const data: unknown = await response.json().catch(() => ({}));
+      return { response, data, blob: null };
+    }
+    return { response, data: null, blob: await response.blob() };
+  });
   if (!response.ok) {
-    const data: unknown = await response.json().catch(() => ({}));
     const parsed = errorBodySchema.safeParse(data);
     if (parsed.success) {
       notifySessionInvalid(parsed.data.error.code, token);
@@ -189,7 +254,7 @@ async function requestDownload(path: string, fallbackName: string): Promise<void
     }
     throw new Error('Không tải được tệp');
   }
-  const blob = await response.blob();
+  if (!blob) throw new Error('Không tải được tệp');
   const fileName = downloadFileName(response.headers.get('Content-Disposition')) ?? fallbackName;
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');

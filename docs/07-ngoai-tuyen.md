@@ -24,7 +24,7 @@ export interface OutboxItem {
   accountId: number;          // chỉ gửi bằng đúng tài khoản đã ghi
   command: 'PROGRESS_UPDATE' | 'TASK_REPORT_DONE' | 'TASK_REPORT_FIXED' | 'ISSUE_CREATE' | 'INSPECTION_RECORD';
   input: Record<string, unknown>;   // đã qua COMMANDS[command].input.parse; có clientUuid, deviceTime
-  photos?: { clientUuid: string; localUri: string; criterionId?: number; takenAt: string }[];
+  photos?: { clientUuid: string; localUri: string; criterionId?: number; takenAt: string; fileKey?: string }[];
   createdAt: string;          // = deviceTime
   status: 'PENDING' | 'SENDING' | 'NOT_APPLIED' | 'FAILED';
   attempts: number;
@@ -41,7 +41,7 @@ export interface OutboxItem {
 
 - Kích hoạt khi: thêm mục mới; NetInfo báo có mạng trở lại; ứng dụng trở lại tiền cảnh; mỗi 60 giây khi còn mục PENDING.
 - Gửi tuần tự theo `createdAt` (FR-53 (3)), một mục một lúc; mục sau chờ mục trước xong.
-- `INSPECTION_RECORD`: tải từng ảnh bằng `PHOTO_UPLOAD` (cùng `clientUuid` của ảnh), nhận `fileKey`, rồi gửi lệnh ghi kết quả với danh sách `fileKey`.
+- `INSPECTION_RECORD`: tải từng ảnh bằng `PHOTO_UPLOAD` (cùng `clientUuid` của ảnh), lưu `fileKey` vào hàng chờ ngay khi máy chủ nhận ảnh, rồi gửi lệnh ghi kết quả với danh sách `fileKey`. Khi gửi lại, dùng lại `fileKey` đã lưu để không phụ thuộc tệp cục bộ đã tải lên. Nếu tệp chưa tải lên mà không còn trên thiết bị, chuyển mục sang `FAILED` và báo chụp lại ảnh; không thử lại như lỗi mạng.
 - Kết quả:
 
 | Máy chủ trả | Việc trên máy |

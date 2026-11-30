@@ -6,7 +6,7 @@ export interface OutboxItem {
   accountId: number;
   command: 'PROGRESS_UPDATE' | 'TASK_REPORT_DONE' | 'TASK_REPORT_FIXED' | 'ISSUE_CREATE' | 'INSPECTION_RECORD';
   input: Record<string, unknown>;
-  photos?: { clientUuid: string; localUri: string; criterionId?: number; takenAt: string }[];
+  photos?: { clientUuid: string; localUri: string; criterionId?: number; takenAt: string; fileKey?: string }[];
   createdAt: string;
   status: OutboxStatus;
   attempts: number;

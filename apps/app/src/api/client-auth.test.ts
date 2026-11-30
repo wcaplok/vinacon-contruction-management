@@ -12,8 +12,49 @@ const saved = vi.hoisted(() => ({
 vi.mock('../session-storage', () => ({ getStoredToken: async () => 'phien-hien-tai', ...saved }));
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+it('hủy request API nếu máy chủ không phản hồi trong thời hạn', async () => {
+  vi.useFakeTimers();
+  vi.stubEnv('EXPO_PUBLIC_API_URL', 'http://localhost:3000/api/v1');
+  const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => {
+      const error = new Error('The operation was aborted.');
+      error.name = 'AbortError';
+      reject(error);
+    }, { once: true });
+  }));
+  vi.stubGlobal('fetch', fetchMock);
+
+  const { runCommand } = await import('./client');
+  const pending = runCommand('AUTH_LOGIN', {
+    phone: '0900000002', password: 'MatKhauSai', channel: 'WEB',
+  });
+  const rejection = expect(pending).rejects.toThrow('Máy chủ không phản hồi');
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+  const [, init] = fetchMock.mock.calls[0] ?? [];
+  expect(init?.signal).toBeInstanceOf(AbortSignal);
+
+  await vi.advanceTimersByTimeAsync(30_000);
+  await rejection;
+});
+
+it('báo ảnh kiểm đã mất trước khi gửi request tải ảnh', async () => {
+  vi.stubEnv('EXPO_PUBLIC_API_URL', 'https://vinacon-api.eszxcvfd.workers.dev/api/v1');
+  const fetchMock = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', fetchMock);
+
+  const { LocalPhotoUnavailableError, uploadInspectionPhoto } = await import('./client');
+  await expect(uploadInspectionPhoto({
+    localUri: 'file:///kiem/anh-da-mat.jpg',
+    clientUuid: 'c00f48ac-2441-4f14-933d-6b315b55b82b',
+    requestId: 37,
+    deviceTime: '2026-11-30T15:00:00.000Z',
+  })).rejects.toBeInstanceOf(LocalPhotoUnavailableError);
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 it('đăng nhập sai mật khẩu từ hộp thoại chuyển tài khoản vẫn giữ phiên đang dùng', async () => {

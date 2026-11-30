@@ -79,7 +79,7 @@ Một thành phần một tệp, tên theo mã. Màn hình không tự vẽ thà
 | TP-03 | `TaskCard.tsx` | `TaskCardDto`, `onAction` | Tối đa một nút chính, menu Thao tác (GD-01); dòng lỗi ở Yêu cầu làm lại mở MH-M07 |
 | TP-04 | `ConfirmDialog.tsx` | câu, ô bắt buộc, ô ghi chú | Ô bắt buộc trống thì nút Xác nhận khóa (GD-05) |
 | TP-05 | `RefusalDialog.tsx` | `ErrorBody` hoặc `blockers` | Mỗi dòng mở `screen` của blocker (GD-04) |
-| TP-06 | `NetworkStrip.tsx` | — | Đọc NetInfo và hàng chờ; chạm mở MH-M20 |
+| TP-06 | `NetworkStrip.tsx` | — | Đọc NetInfo và hàng chờ; chạm mở MH-M20. Khi mở để xem lỗi, ẩn các cảnh báo đã xem; lỗi mới vẫn hiện. Không xóa mục khỏi hàng chờ. |
 | TP-07 | `Timeline.tsx` | `TimelineItem[]` | Hiện cả "ghi trên máy" và "máy chủ nhận" khi có |
 | TP-08 | `WarningChips.tsx` | `warnings` | Quá hạn đỏ; Sắp đến hạn, Có vướng mắc chặn, Cần chú ý cam; luôn có chữ |
 | TP-09 | `ProjectPicker.tsx` | — | Một dự án hiện trực tiếp. Từ hai dự án có danh sách để đổi, từ sáu dự án có ô tìm theo mã hoặc tên, hỗ trợ gõ không dấu. Web và Mobile xếp theo thời điểm tạo từ mới đến cũ, trùng thời điểm thì ID lớn hơn đứng trước. Dự án hiện tại có dấu ✓ Đang chọn ở đúng vị trí trong danh sách. Mobile mở bảng sát đáy màn hình và mở rộng khi tìm. Khi đăng nhập lại, ứng dụng mở dự án vừa chọn nếu tài khoản còn quyền, nếu không thì mở dự án mới nhất trong phạm vi. |

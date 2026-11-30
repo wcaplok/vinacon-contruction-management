@@ -1,4 +1,5 @@
-import { ApiClientError, runCommand, uploadInspectionPhoto } from '../api/client';
+import { ApiClientError, LocalPhotoUnavailableError, runCommand, uploadInspectionPhoto } from '../api/client';
+import { ZodError } from 'zod';
 import type { CommandInput } from '@vinacon/shared';
 import { File as ExpoFile } from 'expo-file-system';
 import { getStoredToken } from '../session-storage';
@@ -31,25 +32,37 @@ async function flushQueue(accountId: number, token: string): Promise<void> {
     if (item.nextAttemptAt && Date.parse(item.nextAttemptAt) > Date.now()) return;
 
     await updateOutboxItem(accountId, item.id, (current) => ({ ...current, status: 'SENDING' }));
+    let operation: import('./queue').OutboxItem['command'] | 'PHOTO_UPLOAD' = item.command;
     try {
       const commandInput = { ...item.input };
       if (item.command === 'INSPECTION_RECORD' && item.photos?.length) {
         const requestId = Number(commandInput.requestId);
         const uploaded = [] as { fileKey: string; clientUuid: string; takenAt: string; criterionId?: number }[];
         for (const photo of item.photos) {
-          const response = await uploadInspectionPhoto({
-            localUri: photo.localUri,
-            clientUuid: photo.clientUuid,
-            requestId,
-            deviceTime: photo.takenAt,
-          }, token) as { data?: { fileKey?: string } };
-          const fileKey = response.data?.fileKey;
-          if (!fileKey) throw new Error('Máy chủ không trả về khóa ảnh');
+          let fileKey = photo.fileKey;
+          if (!fileKey) {
+            operation = 'PHOTO_UPLOAD';
+            const response = await uploadInspectionPhoto({
+              localUri: photo.localUri,
+              clientUuid: photo.clientUuid,
+              requestId,
+              deviceTime: photo.takenAt,
+            }, token) as { data?: { fileKey?: string } };
+            fileKey = response.data?.fileKey;
+            if (!fileKey) throw new Error('Máy chủ không trả về khóa ảnh');
+            await updateOutboxItem(accountId, item.id, (current) => ({
+              ...current,
+              photos: current.photos?.map((entry) => entry.clientUuid === photo.clientUuid
+                ? { ...entry, fileKey }
+                : entry),
+            }));
+          }
           uploaded.push({ fileKey, clientUuid: photo.clientUuid, takenAt: photo.takenAt,
             ...(photo.criterionId === undefined ? {} : { criterionId: photo.criterionId }) });
         }
         commandInput.photos = uploaded;
       }
+      operation = item.command;
       const result = await runCommand(item.command, commandInput as CommandInput<typeof item.command>, token);
       if (isNotApplied(result)) {
         await cleanupInspectionLocalData(item);
@@ -64,6 +77,12 @@ async function flushQueue(accountId: number, token: string): Promise<void> {
         await removeOutboxItem(accountId, item.id);
       }
     } catch (error) {
+      if (process.env.NODE_ENV !== 'production') {
+        const details = error instanceof ApiClientError
+          ? `HTTP ${error.status} ${error.body.error.code}: ${error.body.error.message}`
+          : error instanceof Error ? error.message : 'Lỗi không xác định';
+        console.warn('[VINACON đồng bộ]', operation, details);
+      }
       if (error instanceof ApiClientError && error.status === 401) {
         await updateOutboxItem(accountId, item.id, (current) => ({
           ...current,
@@ -77,7 +96,7 @@ async function flushQueue(accountId: number, token: string): Promise<void> {
         await updateOutboxItem(accountId, item.id, (current) => ({
           ...current,
           status: 'FAILED',
-          lastError: error instanceof ApiClientError ? error.body.error.message : 'Dữ liệu không hợp lệ, cần kiểm tra lại.',
+          lastError: terminalErrorMessage(error),
           nextAttemptAt: undefined,
         }));
         continue;
@@ -116,8 +135,16 @@ function isNotApplied(value: unknown): value is { applied?: string; notAppliedRe
 }
 
 function isTerminal(error: unknown): boolean {
+  if (error instanceof LocalPhotoUnavailableError || error instanceof ZodError) return true;
   if (!(error instanceof ApiClientError)) return false;
   const code = error.body.error.code;
   if (['RULE', 'VALIDATION', 'FORBIDDEN', 'NOT_FOUND'].includes(code)) return true;
   return error.status < 500 && error.status !== 409;
+}
+
+function terminalErrorMessage(error: unknown): string {
+  if (error instanceof ApiClientError) return error.body.error.message;
+  if (error instanceof LocalPhotoUnavailableError) return error.message;
+  if (error instanceof ZodError) return 'Dữ liệu lưu trên thiết bị không còn đúng định dạng. Vui lòng kiểm tra lại kết quả.';
+  return 'Dữ liệu không hợp lệ, cần kiểm tra lại.';
 }

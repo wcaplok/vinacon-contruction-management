@@ -26,13 +26,17 @@ export function NetworkStrip() {
 
   const connected = netInfo.isConnected !== false && netInfo.isInternetReachable !== false;
   const pending = items.filter((item) => item.status === 'PENDING' || item.status === 'SENDING').length;
+  const sending = items.some((item) => item.status === 'SENDING');
+  const retrying = items.some((item) => item.status === 'PENDING' && item.attempts > 0);
   const attention = items.filter((item) => item.status === 'NOT_APPLIED' || item.status === 'FAILED').length;
   const notApplied = items.filter((item) => item.status === 'NOT_APPLIED').length;
   if (connected && pending === 0 && attention === 0) return null;
   const tone = attention > 0 ? styles.attention : !connected ? styles.offline : styles.sending;
   const message = attention > 0
     ? notApplied > 0 ? `${notApplied} mục không áp dụng được` : `${attention} mục gửi lỗi`
-    : !connected ? `Mất kết nối · ${pending} mục chờ gửi` : `Đang gửi · ${pending} mục chờ gửi`;
+    : !connected ? `Mất kết nối · ${pending} mục chờ gửi`
+      : sending ? `Đang gửi · ${pending} mục chờ gửi`
+        : retrying ? `Chờ gửi lại · ${pending} mục` : `Chờ gửi · ${pending} mục`;
   return (
     <Pressable onPress={() => router.push('/m/outbox')} style={[styles.strip, tone]}>
       <Text style={[styles.text, styles.message, attention > 0 && styles.attentionText, connected && attention === 0 && styles.sendingText]}>{message}</Text>

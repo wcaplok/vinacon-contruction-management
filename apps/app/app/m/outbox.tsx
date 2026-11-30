@@ -35,12 +35,16 @@ export default function OutboxScreen() {
   const pending = items.filter((item) => item.status === 'PENDING' || item.status === 'SENDING');
   const notApplied = items.filter((item) => item.status === 'NOT_APPLIED');
   const failed = items.filter((item) => item.status === 'FAILED');
+  const sending = pending.some((item) => item.status === 'SENDING');
+  const retrying = pending.some((item) => item.status === 'PENDING' && item.attempts > 0);
   const banner = notApplied.length > 0
     ? { text: `${notApplied.length} mục không áp dụng được`, style: styles.bannerError, textStyle: styles.bannerErrorText }
     : !connected
       ? { text: `Mất kết nối · ${pending.length} mục chờ gửi`, style: styles.bannerOffline, textStyle: styles.bannerOfflineText }
       : pending.length > 0
-        ? { text: `Đang gửi · ${pending.length} mục chờ gửi`, style: styles.bannerSending, textStyle: styles.bannerSendingText }
+        ? { text: sending ? `Đang gửi · ${pending.length} mục chờ gửi`
+          : retrying ? `Chờ gửi lại · ${pending.length} mục` : `Chờ gửi · ${pending.length} mục`,
+        style: styles.bannerSending, textStyle: styles.bannerSendingText }
         : { text: 'Đã kết nối · Không còn mục chờ gửi', style: styles.bannerSending, textStyle: styles.bannerSendingText };
 
   return (
@@ -90,6 +94,8 @@ function OutboxCard({ item }: { item: OutboxItem }) {
     ? `Ghi trên máy ${recordedAt}. Khi máy chủ nhận, ${item.lastError ?? 'dữ liệu không còn áp dụng được'}. Dữ liệu vẫn được lưu để truy vết.`
     : item.status === 'FAILED'
       ? `${item.lastError ?? 'Không gửi được dữ liệu.'} · ghi trên máy ${recordedAt}`
+      : item.status === 'PENDING' && item.lastError
+        ? `${item.lastError}${item.nextAttemptAt ? ` · thử lại sau ${fmtDateTime(item.nextAttemptAt)}` : ''}`
       : `${step ? `${step} · ` : ''}ghi trên máy ${recordedAt}${quantity}`;
 
   return (

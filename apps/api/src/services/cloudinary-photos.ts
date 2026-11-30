@@ -43,7 +43,7 @@ export async function uploadCloudinaryPhoto(
 
   const response = await requestCloudinary(`${apiRoot(credentials)}/image/upload`, {
     method: 'POST', headers: basicAuth(credentials), body: form,
-  });
+  }, 'upload');
   const uploaded = uploadResponseSchema.safeParse(await readJson(response));
   if (!uploaded.success || uploaded.data.public_id !== publicId) {
     throw new ApiError('INTERNAL', 'Cloudinary trả về thông tin ảnh kiểm không hợp lệ');
@@ -65,7 +65,7 @@ export async function readCloudinaryManifest(fileKey: string): Promise<UploadMan
   const credentials = requireCredentials();
   const { publicId } = parsePhotoKey(fileKey);
   const url = `${apiRoot(credentials)}/resources/image/${deliveryType}/${publicId}?context=true`;
-  const response = await requestCloudinary(url, { headers: basicAuth(credentials) });
+  const response = await requestCloudinary(url, { headers: basicAuth(credentials) }, 'manifest');
   if (response.status === 404) return null;
   const resource = resourceSchema.safeParse(await readJson(response));
   const encoded = resource.success ? resource.data.context.custom[contextKey] : undefined;
@@ -85,7 +85,7 @@ export async function readCloudinaryPhoto(fileKey: string): Promise<Buffer | nul
   // Chữ ký URL phân phối theo Cloudinary. URL chỉ được dùng từ máy chủ API.
   const signature = createHash('sha1').update(name + credentials.apiSecret).digest('base64url').slice(0, 8);
   const url = `https://res.cloudinary.com/${credentials.cloudName}/image/${deliveryType}/s--${signature}--/${name}`;
-  const response = await requestCloudinary(url);
+  const response = await requestCloudinary(url, {}, 'photo');
   if (response.status === 404) return null;
   if (!response.ok) throw new ApiError('INTERNAL', `Không đọc được ảnh từ Cloudinary (HTTP ${response.status})`);
   try {
@@ -116,10 +116,20 @@ function basicAuth({ apiKey, apiSecret }: CloudinaryConfig): Record<string, stri
   return { Authorization: `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString('base64')}` };
 }
 
-async function requestCloudinary(url: string, options: RequestInit = {}): Promise<Response> {
+async function requestCloudinary(
+  url: string,
+  options: RequestInit = {},
+  operation: 'upload' | 'manifest' | 'photo',
+): Promise<Response> {
   try {
     return await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(15_000) });
-  } catch {
+  } catch (error) {
+    const errorMessage = error instanceof Error ? `${error.name}: ${error.message}` : 'Lỗi không xác định';
+    console.error('[Cloudinary] Request failed', {
+      operation,
+      hostname: new URL(url).hostname,
+      error: errorMessage,
+    });
     throw new ApiError('INTERNAL', 'Không kết nối được dịch vụ lưu ảnh Cloudinary');
   }
 }

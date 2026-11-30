@@ -47,6 +47,21 @@ class VinaconSchemaTransformer extends OperationNodeTransformer {
     };
   }
 
+  protected override transformSelectModifier(
+    node: Parameters<OperationNodeTransformer['transformSelectModifier']>[0],
+    queryId?: Parameters<OperationNodeTransformer['transformSelectModifier']>[1],
+  ): ReturnType<OperationNodeTransformer['transformSelectModifier']> {
+    const modifier = super.transformSelectModifier(node, queryId);
+    if (!node.of?.length) return modifier;
+
+    // PostgreSQL only accepts unqualified relation names in FOR UPDATE OF.
+    // The schema plugin also visits these table nodes, so keep their original names.
+    return {
+      ...modifier,
+      of: node.of,
+    };
+  }
+
   protected override transformRaw(node: RawNode, queryId?: Parameters<OperationNodeTransformer['transformRaw']>[1]): RawNode {
     const raw = super.transformRaw(node, queryId);
     return {

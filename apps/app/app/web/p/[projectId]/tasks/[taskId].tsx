@@ -246,7 +246,7 @@ export default function WebTaskDetailScreen() {
           : criterion?.defectDescription ?? null,
       };
     });
-    const issuesQuery = useQ('ISSUES', { projectId, taskId, page: 1, pageSize: 5 }, { enabled: projectId > 0 && taskId > 0 });
+    const issuesQuery = useQ('ISSUES', { projectId, taskId, page: 1, pageSize: 5 }, { enabled: projectId > 0 && taskId > 0, allPages: true });
     const parsedIssues = issuePageSchema.safeParse(issuesQuery.data);
     const issueRows = parsedIssues.success ? parsedIssues.data.items : [];
     const issueTotal = parsedIssues.success ? parsedIssues.data.total : 0;
@@ -664,7 +664,6 @@ export default function WebTaskDetailScreen() {
         {pdfExportError ? <Text accessibilityRole="alert" style={styles.error}>{pdfExportError}</Text> : null}
       </>;
       const supplementaryPoints = task.points.filter((point) => point.timing === 'AFTER');
-    const latestIssue = issueRows[0];
       const hasOtherActions = Boolean(createIssueAction || writeLogAction || reviewAction || revokeAction || changePlanAction || suspendAction || resumeAction || cancelAction || editDraftAction);
     const taskColumns: DataColumn<TaskCardDto>[] = [
         { key: 'code', label: 'Mã', width: 80, render: (row) => <Text style={styles.cellStrong}>{row.code}</Text> },
@@ -814,8 +813,14 @@ export default function WebTaskDetailScreen() {
                   <Text style={styles.sectionTitle}>Vướng mắc</Text>
                   {issuesQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
                   {issuesQuery.error ? <Text style={styles.error}>{issuesQuery.error instanceof Error ? issuesQuery.error.message : 'Không tải được vướng mắc.'}</Text> : null}
-                  {!issuesQuery.isLoading && !latestIssue ? <Text style={styles.meta}>Chưa ghi nhận vướng mắc.</Text> : null}
-                  {latestIssue ? <View style={styles.summaryIssueRow}><Text style={styles.body}>{latestIssue.content}</Text><Text style={styles.pendingPill}>{ISSUE_STATUS_LABEL[latestIssue.status]}</Text></View> : null}
+                  {!issuesQuery.isLoading && !issuesQuery.error && issueRows.length === 0 ? <Text style={styles.meta}>Chưa ghi nhận vướng mắc.</Text> : null}
+                  {issueRows.map((issue: IssueDto) => <View key={issue.id} style={styles.summaryIssueRow}>
+                    <View style={styles.summaryIssueCopy}>
+                      <Text style={styles.meta}>{ISSUE_CATEGORY_LABEL[issue.category]}</Text>
+                      <Text style={styles.body}>{issue.content}</Text>
+                    </View>
+                    <Text style={styles.pendingPill}>{ISSUE_STATUS_LABEL[issue.status]}</Text>
+                  </View>)}
                 </View>
                 <View style={styles.summaryCard}>
                   <Text style={styles.sectionTitle}>Thông tin</Text>
@@ -1510,7 +1515,8 @@ const styles = StyleSheet.create({
     inspectionFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
     photoCountLabel: { color: color.primary, fontFamily: font.family, fontSize: 13, lineHeight: 19, fontWeight: '600' },
     exportLabel: { color: color.primary, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-    summaryIssueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+    summaryIssueRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+    summaryIssueCopy: { flex: 1, gap: 4 },
   tableTitle: { color: color.text, fontFamily: font.family, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   table: { width: '100%', minWidth: 560 },
   tableHeader: { minHeight: 36, flexDirection: 'row', alignItems: 'center', backgroundColor: color.bgMuted },

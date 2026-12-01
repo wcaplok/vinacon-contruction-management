@@ -10,6 +10,8 @@ import {
   CONCLUSION_LABEL,
   INSPECTION_REQUEST_STATUS_LABEL,
   INSPECTION_REQUEST_TYPE_LABEL,
+  ISSUE_CATEGORY_LABEL,
+  ISSUE_LEVEL_LABEL,
   ISSUE_STATUS_LABEL,
   POINT_TIMING_LABEL,
   PROGRESS_STEP_LABEL,
@@ -95,7 +97,7 @@ export default function TaskDetailScreen() {
   );
   const canReadTimeline = me?.channel === 'WEB' || isTaskCrewLeader;
   const timelineQuery = useQ('TASK_TIMELINE', { taskId }, { enabled: validTaskId && task !== null && canReadTimeline });
-  const issuesQuery = useQ('ISSUES', { projectId: task?.projectId ?? 0, taskId, page: 1, pageSize: 5 }, { enabled: validTaskId && task !== null });
+  const issuesQuery = useQ('ISSUES', { projectId: task?.projectId ?? 0, taskId, page: 1, pageSize: 5 }, { enabled: validTaskId && task !== null, allPages: true });
   const photoQuery = useQ('INSPECTION', { inspectionId: photoViewer?.inspectionId ?? 0 }, { enabled: photoViewer !== null });
   const accept = useCmd('TASK_ACCEPT', { invalidate: ['TASK', 'MY_CREW_TASKS'] });
   const start = useCmd('TASK_START', { invalidate: ['TASK', 'MY_CREW_TASKS', 'TASK_START_BLOCKERS'] });
@@ -108,6 +110,7 @@ export default function TaskDetailScreen() {
   const parsedTimeline = timelineItemSchema.array().safeParse(timelineQuery.data);
   const parsedIssuePage = issuePageSchema.safeParse(issuesQuery.data);
   const issueRows = parsedIssuePage.success ? parsedIssuePage.data.items : [];
+  const issueTotal = parsedIssuePage.success ? parsedIssuePage.data.total : 0;
   const fallbackTimelineItems: TimelineItem[] = task && !canReadTimeline
     ? [
       ...task.progressUpdates.map((item): TimelineItem => ({
@@ -451,7 +454,6 @@ export default function TaskDetailScreen() {
   if (taskQuery.error || !task) return <Text accessibilityRole="alert" style={styles.error}>{taskQuery.error instanceof Error ? taskQuery.error.message : 'Không tải được chi tiết Công việc.'}</Text>;
   const projectName = project?.name ?? 'Dự án';
   const createIssueAction = task.allowedActions.find((action) => action.action === 'CREATE_ISSUE');
-  const issueEvents = timelineItems.filter((item) => item.kind === 'ISSUE');
   const latestCrewReportEvent = task.latestCrewReport
     ? timelineItems.find((item) => item.kind === 'CREW_REPORT' && item.refId === task.latestCrewReport?.id)
     : undefined;
@@ -459,7 +461,6 @@ export default function TaskDetailScreen() {
     .sort((left, right) => Date.parse(left.recordedAt) - Date.parse(right.recordedAt))
     .map((inspection, index) => ({ point, inspection, inspectionNo: index + 1 })))
     .sort((left, right) => Date.parse(right.inspection.recordedAt) - Date.parse(left.inspection.recordedAt));
-  const latestIssue = [...issueRows].sort((left, right) => Date.parse(right.recordedAt) - Date.parse(left.recordedAt))[0];
   const supplementaryPoints = task.points.filter((point) => point.timing === 'AFTER');
   const waitingRequest = task.points.find((point) => point.waitingRequest?.status === 'WAITING')?.waitingRequest ?? null;
 
@@ -537,11 +538,14 @@ export default function TaskDetailScreen() {
               <DetailSection title="Vướng mắc">
                 {issuesQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
                 {issuesQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{issuesQuery.error instanceof Error ? issuesQuery.error.message : 'Không tải được vướng mắc.'}</Text> : null}
-                {!issuesQuery.isLoading && !issuesQuery.error && !latestIssue ? <Text style={styles.meta}>Chưa ghi nhận vướng mắc.</Text> : null}
-                {latestIssue ? <View style={styles.summaryIssueRow}>
-                  <Text style={[styles.body, styles.summaryIssueText]}>{latestIssue.content}</Text>
-                  <StatusChip label={ISSUE_STATUS_LABEL[latestIssue.status]} colorName={latestIssue.status === 'CLOSED' || latestIssue.status === 'RESOLVED' ? 'green' : latestIssue.status === 'NEW' ? 'orange' : 'gray'} />
-                </View> : null}
+                {!issuesQuery.isLoading && !issuesQuery.error && issueRows.length === 0 ? <Text style={styles.meta}>Chưa ghi nhận vướng mắc.</Text> : null}
+                {issueRows.map((issue) => <View key={issue.id} style={styles.summaryIssueRow}>
+                  <View style={styles.summaryIssueCopy}>
+                    <Text style={styles.group}>{ISSUE_CATEGORY_LABEL[issue.category]}</Text>
+                    <Text style={styles.body}>{issue.content}</Text>
+                  </View>
+                  <StatusChip label={ISSUE_STATUS_LABEL[issue.status]} colorName={issue.status === 'CLOSED' || issue.status === 'RESOLVED' ? 'green' : issue.status === 'NEW' ? 'orange' : 'gray'} />
+                </View>)}
               </DetailSection>
             <View style={styles.summaryCard}>
               <View style={styles.rowBetween}>
@@ -621,12 +625,17 @@ export default function TaskDetailScreen() {
           </> : null}
 
           {activeTab === 'ISSUES' ? <DetailSection title="Vướng mắc">
-            {(canReadTimeline ? timelineQuery.isLoading : issuesQuery.isLoading) ? <ActivityIndicator color={color.primary} /> : null}
-            {(canReadTimeline ? timelineQuery.error : issuesQuery.error) ? <Text accessibilityRole="alert" style={styles.error}>{(canReadTimeline ? timelineQuery.error : issuesQuery.error) instanceof Error ? ((canReadTimeline ? timelineQuery.error : issuesQuery.error) as Error).message : 'Không tải được vướng mắc.'}</Text> : null}
-            {!(canReadTimeline ? timelineQuery.isLoading : issuesQuery.isLoading) && issueEvents.length === 0 ? <Text style={styles.meta}>Chưa ghi nhận vướng mắc cho Công việc này.</Text> : issueEvents.map((item) => <View key={`${item.refId}-${item.at}`} style={styles.timelineRow}>
-              <Text style={styles.itemTitle}>{item.title}</Text>
-              <Text style={styles.meta}>{fmtDateTime(item.at)} · {item.actorName}</Text>
-              {item.reason ? <Text style={styles.body}>{item.reason}</Text> : null}
+            {parsedIssuePage.success ? <Text style={styles.meta}>{`${issueTotal} vướng mắc`}</Text> : null}
+            {issuesQuery.isLoading ? <ActivityIndicator color={color.primary} /> : null}
+            {issuesQuery.error ? <Text accessibilityRole="alert" style={styles.error}>{issuesQuery.error instanceof Error ? issuesQuery.error.message : 'Không tải được vướng mắc.'}</Text> : null}
+            {!issuesQuery.isLoading && !issuesQuery.error && issueRows.length === 0 ? <Text style={styles.meta}>Chưa ghi nhận vướng mắc cho Công việc này.</Text> : issueRows.map((issue) => <View key={issue.id} style={styles.issueRow}>
+              <View style={styles.rowBetween}>
+                <StatusChip label={ISSUE_STATUS_LABEL[issue.status]} colorName={issue.status === 'CLOSED' || issue.status === 'RESOLVED' ? 'green' : issue.status === 'NEW' ? 'orange' : 'gray'} />
+                {issue.isBlocking ? <Text style={styles.issueBlocking}>Chặn Công việc</Text> : null}
+              </View>
+              <Text style={styles.itemTitle}>{`${ISSUE_CATEGORY_LABEL[issue.category]} · ${ISSUE_LEVEL_LABEL[issue.level]}`}</Text>
+              <Text style={styles.body}>{issue.content}</Text>
+              <Text style={styles.meta}>{`Người ghi: ${issue.reporterName} · ${fmtDateTime(issue.recordedAt)}`}</Text>
             </View>)}
             {createIssueAction ? <Button kind="secondary" label={createIssueAction.label} disabled={!createIssueAction.enabled} onPress={() => router.push(`/m/tasks/${task.id}/issue-new` as never)} /> : null}
           </DetailSection> : null}
@@ -949,7 +958,9 @@ const styles = StyleSheet.create({
     inspectionSummaryActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     photoCountButton: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignSelf: 'flex-start' },
     summaryIssueRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingTop: 10, borderTopWidth: 1, borderColor: color.border },
-    summaryIssueText: { flex: 1 },
+    summaryIssueCopy: { flex: 1, gap: 2 },
+    issueRow: { gap: 6, paddingVertical: 10, borderTopWidth: 1, borderColor: color.border },
+    issueBlocking: { color: '#991B1B', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '700' },
     warningNote: { color: '#9A3412', fontFamily: font.family, fontSize: 16, lineHeight: 24, fontWeight: '600' },
     revisionNote: { color: '#9A3412', fontFamily: font.family, fontSize: 16, lineHeight: 24 },
   infoRow: { gap: 4 },

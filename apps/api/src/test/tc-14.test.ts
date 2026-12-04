@@ -170,14 +170,15 @@ describe('TC-14: Quản lý danh mục chất lượng (FR-14)', () => {
     await expectError(cmd(qc, 'CATALOG_DRAFT_SAVE', { versionId: version2Id, ...weatherContent }), 'RULE', 'FR-14');
     const returnWithoutReason = await cmd(qc, 'CATALOG_RETURN', { versionId: version2Id, reason: '' });
     expect(returnWithoutReason.response.ok).toBe(false);
+    const returnReason = 'Checklist có mục theo dõi thời tiết không phù hợp, cần chỉnh sửa.';
     const returned = await cmd(manager, 'CATALOG_RETURN', {
       versionId: version2Id,
-      reason: 'Checklist có mục theo dõi thời tiết không phù hợp, cần chỉnh sửa.',
+      reason: returnReason,
     });
     expect(returned.response.status).toBe(200);
     const returnedDetail = await q<CatalogVersionDetail>(qc, 'CATALOG_VERSION', { versionId: version2Id });
     expect(returnedDetail.body.status).toBe('DRAFT');
-    expect(returnedDetail.body.returnReason).toContain('RL-20');
+    expect(returnedDetail.body.returnReason).toBe(returnReason);
 
     await cmd(qc, 'CATALOG_DRAFT_SAVE', {
       versionId: version2Id,

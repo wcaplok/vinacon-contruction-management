@@ -78,7 +78,7 @@ Mỗi điều kiện cài đặt đúng một lần trong `CONDITIONS` của `se
 | `NOT_OWN_CREW` | Người xem không phải Tổ trưởng hiệu lực của Tổ đang giữ Công việc | "Bạn đang là Tổ trưởng của Tổ thực hiện; không tự kiểm, không tự xác nhận (RL-05)" |
 | `START_READY` | `start_blockers(task)` rỗng | "Còn N điều kiện chưa đủ" + `blockers` |
 | `COMPLETE_READY` | `complete_blockers(task, người xem)` rỗng | "Còn N mục phải xử lý trước" + `blockers` |
-| `AREA_HAS_COORDINATOR` | Có `area_assignment` hiệu lực của Điều phối viên tài khoản Hoạt động cho khu vực | "Khu vực không còn Điều phối viên phụ trách; phân người trước (FR-43 (4))" |
+| `AREA_HAS_COORDINATOR` | Có `area_assignment` hiệu lực của Điều phối viên tài khoản Hoạt động cho khu vực | "Khu vực không còn Điều phối viên phụ trách; hãy phân người phụ trách trước." |
 
 `Blocker` lấy từ hàm CSDL và điền thêm `todo`, `screen` theo bảng:
 

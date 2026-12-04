@@ -247,6 +247,7 @@ async function prepare(suffix: string): Promise<Setup> {
     reviewWaitHours: 24,
     inspectionWaitHours: 24,
     consecutiveFailLimit: 3,
+    staleProgressDays: 2,
   })).response.status).toBe(200);
 
   const workType = await cmd<Created>(qc, 'WORK_TYPE_CREATE', {

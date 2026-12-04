@@ -177,6 +177,7 @@ describe('TC-19: Tiếp nhận Công việc (FR-19)', () => {
       reviewWaitHours: 24,
       inspectionWaitHours: 24,
       consecutiveFailLimit: 3,
+      staleProgressDays: 2,
     })).response.status).toBe(200);
     const assignmentNotification = await db.selectFrom('notification')
       .select('id')

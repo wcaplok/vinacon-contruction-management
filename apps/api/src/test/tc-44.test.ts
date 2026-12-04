@@ -208,7 +208,7 @@ describe('TC-44: Bảng tổng quan dự án (FR-44)', () => {
       ])
       .where('area.project_id', '=', projectKey)
       .groupBy(['area.id', 'area.section_id', 'area.code', 'area.name', 'section.code', 'section.name'])
-      .orderBy('area.id')
+      .orderBy('area.section_id').orderBy('area.code')
       .execute();
     const issueCountsByArea = await db.selectFrom('issue as issue')
       .innerJoin('task as task', 'task.id', 'issue.task_id')

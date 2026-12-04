@@ -1,4 +1,5 @@
 import type { TaskDetailDto } from '@vinacon/shared';
+import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { countTrailingInspectionFails } from '../services/inspection-fails';
@@ -135,6 +136,7 @@ describe('TC-40: Cảnh báo Không đạt lặp lại (FR-40)', () => {
         'review_wait_hours as reviewWaitHours',
         'inspection_wait_hours as inspectionWaitHours',
         'consecutive_fail_limit as consecutiveFailLimit',
+        sql<number>`stale_progress_days`.as('staleProgressDays'),
       ])
       .where('project_id', '=', String(setup.projectId))
       .executeTakeFirstOrThrow();

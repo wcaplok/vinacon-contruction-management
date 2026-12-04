@@ -247,6 +247,7 @@ async function prepare(suffix: string): Promise<Setup> {
     reviewWaitHours: 24,
     inspectionWaitHours: 1,
     consecutiveFailLimit: 3,
+    staleProgressDays: 2,
   });
   expect(thresholdUpdate.response.status).toBe(200);
 

@@ -13,6 +13,7 @@ interface ProjectInfo {
     reviewWaitHours: number;
     inspectionWaitHours: number;
     consecutiveFailLimit: number;
+    staleProgressDays: number;
     updatedAt: string;
   };
 }
@@ -41,6 +42,7 @@ describe('TC-15: Cấu hình ngưỡng (FR-15)', () => {
       reviewWaitHours: 24,
       inspectionWaitHours: 24,
       consecutiveFailLimit: 3,
+      staleProgressDays: 2,
     });
 
     const values = {
@@ -50,6 +52,7 @@ describe('TC-15: Cấu hình ngưỡng (FR-15)', () => {
       reviewWaitHours: 18,
       inspectionWaitHours: 36,
       consecutiveFailLimit: 2,
+      staleProgressDays: 3,
     };
     await expectError(cmd(qc, 'THRESHOLD_UPDATE', { projectId, ...values }), 'FORBIDDEN');
     await expectError(cmd(managerMobile, 'THRESHOLD_UPDATE', { projectId, ...values }), 'FORBIDDEN');

@@ -71,7 +71,7 @@ describe('TC-43: Mở lại Công việc đã Hoàn tất (FR-43)', () => {
       const withoutCoordinator = await q<TaskDetailDto>(setup.manager, 'TASK', { taskId });
       expect(withoutCoordinator.body.allowedActions.find((action) => action.action === 'REOPEN')).toMatchObject({
         enabled: false,
-        disabledReason: 'Khu vực không còn Điều phối viên phụ trách; phân người trước (FR-43 (4))',
+        disabledReason: 'Khu vực không còn Điều phối viên phụ trách; hãy phân người phụ trách trước.',
       });
       await expectError(cmd(setup.manager, 'TASK_REOPEN', { taskId, reasonType: 'OTHER', description: reason }), 'RULE', 'FR-43');
     } finally {

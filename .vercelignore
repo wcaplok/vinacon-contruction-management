@@ -3,3 +3,7 @@
 apps/app/android/
 apps/api/storage/
 Design/
+backup/
+.env*
+**/.env*
+*.xlsm

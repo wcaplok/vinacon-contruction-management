@@ -13,7 +13,7 @@ import {
 import { getStoredToken } from '../session-storage';
 import { File as ExpoFile } from 'expo-file-system';
 
-const productionApiRoot = 'https://vinacon-api.eszxcvfd.workers.dev/api/v1';
+const productionApiRoot = 'https://vinacon-management-api.wcaplok-vinacon.workers.dev/api/v1';
 const apiRoot = (process.env.EXPO_PUBLIC_API_URL ?? defaultApiRoot()).replace(/\/$/, '');
 const apiRequestTimeoutMs = 30_000;
 type SessionInvalidCode = 'SESSION_EXPIRED' | 'UNAUTHENTICATED';

@@ -120,6 +120,17 @@ pnpm dev:app                            # w: Web; a: Android
 - Trước khi áp migration production, tạo backup PostgreSQL Render và xác minh có thể đọc danh sách nội dung backup; áp dụng migration tăng dần bằng quyền chủ sở hữu, không chạy `db:reset` trên production.
 - Android: EAS project `@eszxcvfds-team/vinacon`, package `vn.vinacon.app`. Phiên bản trong mã nguồn là `1.0.19` (`versionCode` 20). Dựng APK bằng workflow GitHub Actions `Dựng APK Android và tạo GitHub Release`; thẻ release phải khớp phiên bản và chưa tồn tại.
 
+### Bản riêng `wcaplok/vinacon-contruction-management`
+
+- Web: project Vercel `vinacon-contruction-management`, địa chỉ `https://vinacon-contruction-management.vercel.app`. Cấu hình build ở `vercel.json` gốc: cài bằng pnpm, xuất Expo Web vào `apps/app/dist`.
+- API: `https://vinacon-management-api.wcaplok-vinacon.workers.dev`; dùng `apps/api/wrangler.management.jsonc` khi deploy, không dùng binding Hyperdrive của bản gốc.
+- PostgreSQL 16: Render `vinacon-management-db`, vùng Singapore. API dùng vai trò `vinacon_api`, không dùng chủ sở hữu. Khởi tạo từ migration, không nạp dữ liệu mẫu vào production. Bản sao lưu trước khởi tạo được lưu trong `backup/`, đã kiểm tra danh sách nội dung bằng `pg_restore --list`.
+- PostgreSQL đang dùng gói Free có hạn 30 ngày; cần nâng cấp hoặc chuyển dữ liệu trước khi hết hạn nếu sử dụng lâu dài.
+- Đặt `CLOUDINARY_URL` làm secret của Worker riêng; không đưa khóa vào Web, Git hoặc `EXPO_PUBLIC_*`.
+- Web đặt `EXPO_PUBLIC_API_URL=https://vinacon-management-api.wcaplok-vinacon.workers.dev/api/v1` cho Production và Preview.
+- Mobile chạy Expo dev: tạo `apps/app/.env.local` chứa cùng biến `EXPO_PUBLIC_API_URL`, rồi chạy `pnpm dev:mobile`. Điện thoại và máy tính cần cùng mạng khi dùng LAN. Khởi động lại Expo sau khi đổi biến môi trường. Cấu hình EAS và API mặc định của bản riêng cũng trỏ tới API này.
+- Triển khai API: `npx wrangler deploy --config apps/api/wrangler.management.jsonc`; triển khai Web: `npx vercel --prod`. Kiểm tra `/health`, phản hồi 401 cho phiên giả và CORS cho Web riêng sau khi deploy.
+
 ### Lưu ảnh kiểm trên Cloudinary
 
 1. Trong [Cloudinary Console](https://console.cloudinary.com/), chọn đúng Product Environment, mở **Settings → API Keys** và sao chép **API Environment Variable**. Chỉ dùng môi trường Cloudinary riêng dành cho kiểm thử khi chạy thử ngoài production.

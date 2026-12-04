@@ -1,0 +1,37 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "vinacon-management-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "fetch_redirect_error"
+  ],
+  "workers_dev": true,
+  "vars": {
+    "WEB_ORIGIN": "https://vinacon-contruction-management.vercel.app",
+    "ALLOW_MISSING_HANDLERS": "false"
+  },
+  "triggers": {
+    "crons": [
+      "* * * * *",
+      "*/5 * * * *"
+    ]
+  },
+  "rules": [
+    {
+      "type": "Data",
+      "globs": [
+        "**/*.ttf"
+      ],
+      "fallthrough": true
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "b41030df090f4fcca01eb87f6d665154"
+    }
+  ],
+  "account_id": "1a0d7151ade893f36497570762ac612c"
+}
